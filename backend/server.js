@@ -1,13 +1,14 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const { handleHomeworkUploadError } = require('./middleware/homeworkUpload');
 require('dotenv').config();
 
 const app = express();
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
 // Mount Routes
 app.use('/api/auth', require('./routes/auth'));
@@ -16,9 +17,23 @@ app.use('/api/dean-studies', require('./routes/deanStudies'));
 app.use('/api/headmaster', require('./routes/headmaster'));
 app.use('/api/dean-discipline', require('./routes/deanDiscipline'));
 app.use('/api/student', require('./routes/student'));
+app.use('/api/online-assessments', require('./routes/onlineAssessments'));
+app.use('/api/messages', require('./routes/messages'));
+app.use('/api/reports', require('./routes/reports'));
+app.use('/api/ml', require('./routes/ml'));
+app.use('/api/chatbot', require('./routes/chatbot'));
 
 // Health Check
 app.get('/', (req, res) => res.send('Mubuga SMS API is running...'));
+
+app.use(handleHomeworkUploadError);
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const status = Number.isInteger(error.status) && error.status >= 400 && error.status <= 599
+    ? error.status
+    : 500;
+  res.status(status).json({ message: status === 500 ? 'Internal server error' : error.message });
+});
 
 // Database Connection & Server Start
 mongoose.connect(process.env.MONGO_URI)

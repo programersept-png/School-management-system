@@ -1,5 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
 const router = express.Router();
 const User = require('../models/User');
 const Student = require('../models/Student');
@@ -8,10 +9,26 @@ const Incident = require('../models/Incident');
 const Mark = require('../models/Mark');
 const Attendance = require('../models/Attendance');
 const Message = require('../models/Message');
+const categorizeMessage = require('../utils/messageCategory');
 const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const recordActivity = require('../utils/recordActivity');
+const {
+  getAdjustmentTotal,
+  getDeductionTotal,
+  getFinalMarks,
+  getMarkBreakdown,
+  getOriginalMarks,
+  roundMark
+} = require('../utils/markCalculations');
+const {
+  getReportOptions,
+  loadLearnerReport,
+  validateReportRequest
+} = require('../utils/learnerAssessmentReport');
+const { buildClassRoster } = require('../utils/classRoster');
+const { selectAuthoritativeAttendance } = require('../utils/attendanceRecords');
 
 router.use(protect, authorize('headmaster'));
 
@@ -44,10 +61,11 @@ const getTodayAttendance = async () => {
   start.setHours(0, 0, 0, 0);
   const end = new Date(start);
   end.setDate(end.getDate() + 1);
-  const [present, total] = await Promise.all([
-    Attendance.countDocuments({ date: { $gte: start, $lt: end }, status: 'Present' }),
-    Attendance.countDocuments({ date: { $gte: start, $lt: end } })
-  ]);
+  const records = selectAuthoritativeAttendance(await Attendance.find({ date: { $gte: start, $lt: end } })
+    .select('student date status source markedByRole updatedAt createdAt')
+    .lean());
+  const present = records.filter((record) => record.status === 'Present').length;
+  const total = records.length;
   return { present, total, percentage: total ? Math.round((present / total) * 100) : 0 };
 };
 
@@ -59,20 +77,27 @@ const getStaffBreakdown = () => User.aggregate([
 // @route GET /api/headmaster/overview
 router.get('/overview', async (req, res) => {
   try {
-    const [totalStudents, totalStaff, totalTeachers, incidents, marks, attendanceToday, recentActivity, unreadNotifications] = await Promise.all([
+    const [totalStudents, registeredStudents, totalStaff, totalTeachers, incidents, marks, attendanceToday, recentActivity, unreadNotifications, recentRegistrations] = await Promise.all([
       Student.countDocuments(),
+      Student.countDocuments({ registrationSource: 'teacher_code' }),
       User.countDocuments(),
       User.countDocuments({ role: 'teacher' }),
       Incident.countDocuments(),
       getMarkSummary(),
       getTodayAttendance(),
       AuditLog.find().sort({ createdAt: -1 }).limit(5).lean(),
-      Notification.countDocuments({ recipient: req.user.id, isRead: false })
+      Notification.countDocuments({ recipient: req.user.id, isRead: false }),
+      Student.find({ registrationSource: 'teacher_code' })
+        .select('studentId name class registeredAt')
+        .sort({ registeredAt: -1 })
+        .limit(5)
+        .lean()
     ]);
     const summary = marks[0] || { overallAverage: 0, totalAssessments: 0, passedAssessments: 0 };
 
     res.json({
       totalStudents,
+      registeredStudents,
       totalStaff,
       totalTeachers,
       incidents,
@@ -82,7 +107,8 @@ router.get('/overview', async (req, res) => {
         : 0,
       attendanceToday,
       unreadNotifications,
-      recentActivity
+      recentActivity,
+      recentRegistrations
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -185,15 +211,19 @@ router.get('/reports', async (req, res) => {
 router.get('/performance', async (req, res) => {
   try {
     const [students, performance] = await Promise.all([
-      Student.find().select('_id studentId name class').sort({ class: 1, name: 1 }).lean(),
+      Student.find().select('_id studentId name class registrationSource registeredAt').sort({ class: 1, name: 1 }).lean(),
       Mark.aggregate([
         {
           $project: {
+            _id: 1,
             student: 1,
             subject: 1,
             term: 1,
             testName: 1,
             marks: 1,
+            originalMarks: 1,
+            markAdjustments: 1,
+            disciplineDeductions: 1,
             totalMarks: totalMarksExpression,
             date: '$createdAt',
             percentage: percentageExpression
@@ -206,10 +236,14 @@ router.get('/performance', async (req, res) => {
             _id: '$student',
             results: {
               $push: {
+                _id: '$_id',
                 subject: '$subject',
                 term: '$term',
                 testName: '$testName',
                 marks: '$marks',
+                originalMarks: '$originalMarks',
+                markAdjustments: '$markAdjustments',
+                disciplineDeductions: '$disciplineDeductions',
                 totalMarks: '$totalMarks',
                 date: '$date',
                 percentage: { $round: ['$percentage', 1] }
@@ -233,11 +267,128 @@ router.get('/performance', async (req, res) => {
         schoolStudentId: student.studentId,
         name: student.name,
         class: student.class,
+        registrationSource: student.registrationSource || 'school',
+        registeredAt: student.registeredAt || student.createdAt || null,
         average,
         assessments: results.length,
         results
       };
     }));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @route GET /api/headmaster/learner-reports
+router.get('/learner-reports', async (req, res) => {
+  if (!req.query.className && !req.query.studentId) {
+    try {
+      res.json(await getReportOptions());
+    } catch (error) {
+      res.status(500).json({ message: error.message });
+    }
+    return;
+  }
+
+  const validation = validateReportRequest({
+    className: req.query.className,
+    studentId: req.query.studentId,
+    term: req.query.term
+  });
+  if (validation.error) return res.status(400).json({ message: validation.error });
+
+  try {
+    const report = await loadLearnerReport(validation.value);
+    if (!report) return res.status(404).json({ message: 'Student not found in the selected class.' });
+    res.json(report);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/marks/:markId', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.markId)) {
+    return res.status(400).json({ message: 'Invalid student mark ID' });
+  }
+
+  const { marks, totalMarks, reason } = req.body;
+  const hasMarks = marks !== undefined && marks !== null && String(marks).trim() !== '';
+  const hasTotalMarks = totalMarks !== undefined && totalMarks !== null && String(totalMarks).trim() !== '';
+  const parsedMarks = Number(marks);
+  const parsedTotalMarks = Number(totalMarks);
+  const normalizedReason = typeof reason === 'string' ? reason.trim() : '';
+
+  if (!hasMarks || !hasTotalMarks || !Number.isFinite(parsedMarks) || !Number.isFinite(parsedTotalMarks)
+    || parsedTotalMarks <= 0 || parsedMarks < 0 || parsedMarks > parsedTotalMarks) {
+    return res.status(400).json({ message: 'Enter an obtained score between 0 and the maximum marks.' });
+  }
+
+  try {
+    const mark = await Mark.findById(req.params.markId);
+    if (!mark) return res.status(404).json({ message: 'Student mark not found' });
+
+    const originalMarks = getOriginalMarks(mark);
+    const previousObtained = roundMark(originalMarks + getAdjustmentTotal(mark));
+    const delta = roundMark(parsedMarks - previousObtained);
+    if (originalMarks > parsedTotalMarks) {
+      return res.status(400).json({ message: 'Maximum marks cannot be lower than the preserved original mark.' });
+    }
+    if (delta !== 0 && (!normalizedReason || normalizedReason.length > 500)) {
+      return res.status(400).json({ message: 'Enter a reason of 500 characters or fewer for this mark adjustment.' });
+    }
+
+    const previousFinalMarks = getFinalMarks(mark);
+    mark.originalMarks = originalMarks;
+    mark.totalMarks = parsedTotalMarks;
+    if (delta !== 0) {
+      mark.markAdjustments.push({
+        delta,
+        previousObtained,
+        adjustedObtained: parsedMarks,
+        previousFinalMarks,
+        finalMarks: roundMark(Math.max(0, Math.min(parsedTotalMarks, parsedMarks - getDeductionTotal(mark)))),
+        reason: normalizedReason,
+        adjustedBy: req.user.id,
+        adjustedAt: new Date()
+      });
+    }
+    mark.marks = getFinalMarks(mark);
+    await mark.save();
+
+    const student = await Student.findById(mark.student).select('name studentId').lean();
+    await recordActivity(req.user, {
+      action: 'Student mark updated',
+      details: `${mark.subject} - ${mark.testName || 'Assessment'} mark updated for ${student?.name || 'a student'}.${delta !== 0 ? ` Reason: ${normalizedReason}` : ''}`,
+      targetId: mark.id
+    });
+
+    res.json({
+      ...mark.toObject(),
+      ...getMarkBreakdown(mark),
+      percentage: Math.round((mark.marks / parsedTotalMarks) * 1000) / 10
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.delete('/marks/:markId', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.markId)) {
+    return res.status(400).json({ message: 'Invalid student mark ID' });
+  }
+
+  try {
+    const mark = await Mark.findByIdAndDelete(req.params.markId);
+    if (!mark) return res.status(404).json({ message: 'Student mark not found' });
+
+    const student = await Student.findById(mark.student).select('name studentId').lean();
+    await recordActivity(req.user, {
+      action: 'Student mark deleted',
+      details: `${mark.subject} - ${mark.testName || 'Assessment'} mark deleted for ${student?.name || 'a student'}.`,
+      targetId: mark.id
+    });
+
+    res.json({ message: 'Student mark deleted', markId: mark.id });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -302,11 +453,53 @@ router.get('/incidents', async (req, res) => {
   }
 });
 
+// @route GET /api/headmaster/attendance-history
+router.get('/attendance-history', async (req, res) => {
+  const status = typeof req.query.status === 'string' ? req.query.status : '';
+  const className = typeof req.query.className === 'string' ? req.query.className.trim() : '';
+  if (status && !['Present', 'Absent', 'Late'].includes(status)) {
+    return res.status(400).json({ message: 'Choose a valid attendance status.' });
+  }
+
+  try {
+    const query = {};
+    if (className) {
+      const students = await Student.find({ class: className }).select('_id').lean();
+      if (!students.length) return res.json([]);
+      query.student = { $in: students.map(({ _id }) => _id) };
+    }
+    const history = selectAuthoritativeAttendance(await Attendance.find(query)
+      .populate('student', 'name studentId class')
+      .populate('markedBy', 'name role')
+      .sort({ date: -1, createdAt: -1 })
+      .limit(1000)
+      .lean())
+      .filter((record) => !status || record.status === status)
+      .sort((left, right) => new Date(right.date) - new Date(left.date));
+    res.json(history);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // @route GET /api/headmaster/staff
 router.get('/staff', async (req, res) => {
   try {
-    const staff = await User.find().select('name email role createdAt').sort({ role: 1, name: 1 }).lean();
+    const staff = await User.find().select('name email role profilePic createdAt').sort({ role: 1, name: 1 }).lean();
     res.json(staff);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @route GET /api/headmaster/classes/roster
+router.get('/classes/roster', async (req, res) => {
+  try {
+    const [schoolClasses, students] = await Promise.all([
+      SchoolClass.find().select('_id name').lean(),
+      Student.find().select('_id studentId name class stream').lean()
+    ]);
+    res.json(buildClassRoster(schoolClasses, students));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -364,11 +557,10 @@ router.post('/classes', async (req, res) => {
 });
 
 const createSchoolAccount = async (req, res, fixedRole) => {
-  const { name, email, password, studentId, class: studentClass } = req.body;
+  const { name, email, password, class: studentClass } = req.body;
   const role = fixedRole || req.body.role;
   const normalizedName = typeof name === 'string' ? name.trim() : '';
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  const normalizedStudentId = typeof studentId === 'string' ? studentId.trim() : '';
   const normalizedClass = typeof studentClass === 'string' ? studentClass.trim() : '';
   const allowedRoles = ['teacher', 'dean_of_discipline', 'dean_of_studies', 'student'];
 
@@ -382,23 +574,19 @@ const createSchoolAccount = async (req, res, fixedRole) => {
   if (password.length < 8) {
     return res.status(400).json({ message: 'Password must be at least 8 characters long' });
   }
-  if (role === 'student' && (!normalizedStudentId || !normalizedClass)) {
-    return res.status(400).json({ message: 'Student ID and class are required for student accounts' });
+  if (role === 'student' && !normalizedClass) {
+    return res.status(400).json({ message: 'Class is required for student accounts' });
   }
 
   try {
-    const [existingUser, existingStudent, existingStudentId, matchingClass, studentClasses] = await Promise.all([
+    const [existingUser, existingStudent, matchingClass, studentClasses] = await Promise.all([
       User.findOne({ email: normalizedEmail }),
       Student.findOne({ email: normalizedEmail }),
-      role === 'student' ? Student.findOne({ studentId: normalizedStudentId }) : null,
       role === 'student' ? SchoolClass.findOne({ nameKey: normalizedClass.toLowerCase() }).select('name') : null,
       role === 'student' ? Student.distinct('class') : []
     ]);
     if (existingUser || existingStudent) {
       return res.status(409).json({ message: 'An account with this email already exists' });
-    }
-    if (existingStudentId) {
-      return res.status(409).json({ message: 'A student with this ID already exists' });
     }
     if (role === 'student' && !matchingClass
       && !studentClasses.some((className) => className.toLowerCase() === normalizedClass.toLowerCase())) {
@@ -412,8 +600,7 @@ const createSchoolAccount = async (req, res, fixedRole) => {
         ? studentClasses.find((className) => className.toLowerCase() === normalizedClass.toLowerCase())
         : normalizedClass;
     const account = role === 'student'
-      ? await Student.create({
-        studentId: normalizedStudentId,
+      ? await Student.createWithGeneratedStudentId({
         name: normalizedName,
         email: normalizedEmail,
         password: hashedPassword,
@@ -449,7 +636,7 @@ const createSchoolAccount = async (req, res, fixedRole) => {
     if (error.code === 11000) {
       return res.status(409).json({
         message: role === 'student' && error.keyPattern?.studentId
-          ? 'A student with this ID already exists'
+          ? 'Unable to generate a unique student ID. Please try again.'
           : 'An account with this email already exists'
       });
     }
@@ -514,7 +701,8 @@ router.get('/messages', async (req, res) => {
     res.json(messages.map((message) => ({
       ...message,
       senderName: names.get(String(message.sender)) || 'Unknown user',
-      receiverName: names.get(String(message.receiver)) || 'Unknown user'
+      receiverName: names.get(String(message.receiver)) || 'Unknown user',
+      direction: String(message.sender) === String(req.user.id) ? 'sent' : 'inbox'
     })));
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -524,31 +712,41 @@ router.get('/messages', async (req, res) => {
 // @route POST /api/headmaster/messages
 router.post('/messages', async (req, res) => {
   const { receiverId, receiverModel, subject, body } = req.body;
-  if (!receiverId || !['User', 'Student'].includes(receiverModel)
+  if ((!receiverId && receiverModel !== 'All') || !['User', 'Student', 'All'].includes(receiverModel)
     || typeof subject !== 'string' || !subject.trim()
     || typeof body !== 'string' || !body.trim()) {
     return res.status(400).json({ message: 'Recipient, subject, and message are required' });
   }
 
   try {
-    const Recipient = receiverModel === 'Student' ? Student : User;
-    const recipient = await Recipient.findById(receiverId).select('_id');
-    if (!recipient) return res.status(404).json({ message: 'Recipient not found' });
-
-    const message = await Message.create({
-      sender: req.user.id,
-      senderModel: 'User',
-      receiver: recipient.id,
-      receiverModel,
-      subject: subject.trim(),
-      body: body.trim()
-    });
+    const category = await categorizeMessage(subject.trim(), body.trim());
+    const content = { sender: req.user.id, senderModel: 'User', subject: subject.trim(), body: body.trim(), ...category };
+    let messages;
+    if (receiverModel === 'All') {
+      const [staff, students] = await Promise.all([
+        User.find({ _id: { $ne: req.user.id } }).select('_id').lean(),
+        Student.find().select('_id').lean()
+      ]);
+      const targets = [
+        ...staff.map((person) => ({ receiver: person._id, receiverModel: 'User' })),
+        ...students.map((person) => ({ receiver: person._id, receiverModel: 'Student' }))
+      ];
+      if (!targets.length) return res.status(404).json({ message: 'There are no staff or student accounts to message.' });
+      messages = await Message.insertMany(targets.map((target) => ({ ...content, ...target })));
+    } else {
+      const Recipient = receiverModel === 'Student' ? Student : User;
+      const recipient = await Recipient.findById(receiverId).select('_id');
+      if (!recipient) return res.status(404).json({ message: 'Recipient not found' });
+      messages = [await Message.create({ ...content, receiver: recipient.id, receiverModel })];
+    }
     await recordActivity(req.user, {
       action: 'Message sent',
-      details: 'A message was sent to a school account.',
-      targetId: message.id
+      details: receiverModel === 'All'
+        ? `A message was sent to all school accounts (${messages.length}).`
+        : 'A message was sent to a school account.',
+      targetId: messages[0].id
     });
-    res.status(201).json(message);
+    res.status(201).json({ ...messages[0].toObject(), recipientCount: messages.length });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -610,7 +808,7 @@ router.get('/logs', async (req, res) => {
 // @route GET /api/headmaster/settings
 router.get('/settings', async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('name email role').lean();
+    const user = await User.findById(req.user.id).select('name email role profilePic').lean();
     if (!user) return res.status(404).json({ message: 'Headmaster account not found' });
     res.json(user);
   } catch (error) {
@@ -656,7 +854,7 @@ router.patch('/settings', async (req, res) => {
       details: 'The headmaster updated account settings.',
       targetId: user.id
     });
-    res.json({ name: user.name, email: user.email, role: user.role });
+    res.json({ name: user.name, email: user.email, role: user.role, profilePic: user.profilePic });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

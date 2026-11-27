@@ -4,38 +4,174 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Student = require('../models/Student');
+const RegistrationCode = require('../models/RegistrationCode');
+const { protect } = require('../middleware/authMiddleware');
+const { MAX_PROFILE_IMAGE_BYTES, normalizeImageValue } = require('../utils/imageValidation');
+const {
+  normalizeRegistrationCode,
+  hashRegistrationCode
+} = require('../utils/registrationCode');
 
 const generateToken = (id, role, name) => jwt.sign({ id, role, name }, process.env.JWT_SECRET, { expiresIn: '30d' });
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const normalizedText = (value) => typeof value === 'string' ? value.trim() : '';
+
+const accountResponse = (account) => ({
+  _id: account.id,
+  name: account.name,
+  email: account.email,
+  role: account.role || 'student',
+  profilePic: account.profilePic || '',
+  themePreference: account.themePreference,
+  token: generateToken(account._id, account.role || 'student', account.name)
+});
 
 // @route POST /api/auth/login
 router.post('/login', async (req, res) => {
-  const { email, password, role } = req.body;
-  const allowedRoles = ['student', 'teacher', 'dean_of_studies', 'headmaster', 'dean_of_discipline'];
-  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const { email, password } = req.body || {};
+  const normalizedEmail = normalizedText(email).toLowerCase();
 
   try {
-    if (!normalizedEmail || typeof password !== 'string' || !allowedRoles.includes(role)) {
-      return res.status(400).json({ message: 'Email, password, and a valid role are required' });
+    if (!emailPattern.test(normalizedEmail) || typeof password !== 'string' || !password) {
+      return res.status(400).json({ message: 'Enter a valid email address and password.' });
     }
 
-    let user;
-    if (role === 'student') {
-      user = await Student.findOne({ email: normalizedEmail });
-    } else {
-      user = await User.findOne({ email: normalizedEmail, role });
+    const [staffAccount, studentAccount] = await Promise.all([
+      User.findOne({ email: normalizedEmail }),
+      Student.findOne({ email: normalizedEmail })
+    ]);
+    const accounts = [staffAccount, studentAccount].filter(Boolean);
+    const matchingAccounts = [];
+
+    for (const account of accounts) {
+      if (await bcrypt.compare(password, account.password)) matchingAccounts.push(account);
     }
 
-    if (user && (await bcrypt.compare(password, user.password))) {
-      res.json({
-        _id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role || 'student',
-        token: generateToken(user._id, user.role || 'student', user.name)
+    if (matchingAccounts.length > 1) {
+      return res.status(409).json({ message: 'This email is linked to multiple accounts. Contact your school administrator.' });
+    }
+    if (matchingAccounts.length === 0) {
+      return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    res.json(accountResponse(matchingAccounts[0]));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @route POST /api/auth/register
+router.post('/register', async (req, res) => {
+  const { name, email, password, registrationCode } = req.body || {};
+  const normalizedName = normalizedText(name);
+  const normalizedEmail = normalizedText(email).toLowerCase();
+  const normalizedRegistrationCode = normalizeRegistrationCode(registrationCode);
+
+  try {
+    if (!normalizedName || normalizedName.length > 120) {
+      return res.status(400).json({ message: 'Enter your full name using 120 characters or fewer.' });
+    }
+    if (!normalizedRegistrationCode) {
+      return res.status(400).json({
+        message: 'Enter a valid registration code from your teacher.',
+        fields: { registrationCode: 'Enter the registration code provided by your teacher.' }
       });
-    } else {
-      res.status(401).json({ message: 'Invalid email or password' });
     }
+    if (emailPattern.test(normalizedEmail) === false || normalizedEmail.length > 254) {
+      return res.status(400).json({ message: 'Enter a valid email address.' });
+    }
+    if (typeof password !== 'string' || password.length < 8 || password.length > 72) {
+      return res.status(400).json({ message: 'Use a password between 8 and 72 characters.' });
+    }
+
+    const codeRecord = await RegistrationCode.findOne({
+      codeHash: hashRegistrationCode(normalizedRegistrationCode),
+      expiresAt: { $gt: new Date() }
+    }).select('className').lean();
+    if (!codeRecord) {
+      return res.status(400).json({
+        message: 'This registration code is invalid or has expired. Ask your teacher for a new code.',
+        fields: { registrationCode: 'Enter a valid, unexpired code from your teacher.' }
+      });
+    }
+
+    const [existingStudent, existingStaff] = await Promise.all([
+      Student.exists({ email: normalizedEmail }),
+      User.exists({ email: normalizedEmail })
+    ]);
+    if (existingStudent || existingStaff) {
+      return res.status(409).json({ message: 'An account with this email already exists.' });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+    const student = await Student.createWithGeneratedStudentId({
+      name: normalizedName,
+      email: normalizedEmail,
+      password: hashedPassword,
+      class: codeRecord.className,
+      registrationSource: 'teacher_code',
+      registeredAt: new Date()
+    });
+
+    res.status(201).json(accountResponse(student));
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: error.keyPattern?.studentId
+          ? 'Unable to generate a unique student ID. Please try again.'
+          : 'An account with this email already exists.'
+      });
+    }
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @route PATCH /api/auth/profile-picture
+router.patch('/profile-picture', protect, async (req, res) => {
+  const validation = normalizeImageValue(req.body?.profilePic, {
+    label: 'Profile picture',
+    maxBytes: MAX_PROFILE_IMAGE_BYTES
+  });
+  if (validation.error) {
+    return res.status(400).json({ message: validation.error, fields: { profilePic: validation.error } });
+  }
+
+  try {
+    const Account = req.user.role === 'student' ? Student : User;
+    const account = await Account.findByIdAndUpdate(
+      req.user.id,
+      { profilePic: validation.value },
+      { new: true, runValidators: true }
+    ).select('name profilePic');
+    if (!account) return res.status(404).json({ message: 'Account not found' });
+    res.json({ profilePic: account.profilePic });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @route PATCH /api/auth/preferences
+router.patch('/preferences', protect, async (req, res) => {
+  const { themePreference } = req.body || {};
+
+  if (!['light', 'dark', 'system'].includes(themePreference)) {
+    return res.status(400).json({ message: 'Theme preference must be light, dark, or system.' });
+  }
+
+  const Account = req.user.role === 'student' ? Student : User;
+
+  try {
+    const updatedAccount = await Account.findByIdAndUpdate(
+      req.user.id,
+      { themePreference },
+      { new: true, runValidators: true }
+    );
+
+    if (!updatedAccount) {
+      return res.status(404).json({ message: 'Account not found' });
+    }
+
+    res.json({ themePreference: updatedAccount.themePreference });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

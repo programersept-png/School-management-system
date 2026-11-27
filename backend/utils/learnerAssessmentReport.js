@@ -1,0 +1,471 @@
+const mongoose = require('mongoose');
+const ConductMark = require('../models/ConductMark');
+const Mark = require('../models/Mark');
+const Student = require('../models/Student');
+const Module = require('../models/Module');
+const ModuleAssignment = require('../models/ModuleAssignment');
+const ReportSettings = require('../models/ReportSettings');
+const LearnerReportComment = require('../models/LearnerReportComment');
+const { selectApprovedComment, serializeApprovedComment } = require('./reportComments');
+
+const REPORT_TERMS = ['Term 1', 'Term 2', 'Term 3'];
+const REPORT_MODES = [...REPORT_TERMS, 'Annual'];
+const COMPETENCY_SECTIONS = [
+  'Elective Competencies',
+  'Complementary Competencies',
+  'Specific Competencies',
+  'General Competencies'
+];
+const MODULE_WEIGHT = 10;
+const PASS_PERCENTAGE = 50;
+const SCHOOL_DETAILS = {
+  name: 'Mubuga Technical Secondary School',
+  sector: 'ICT AND MULTIMEDIA',
+  trade: 'SOFTWARE DEVELOPMENT',
+  qualificationTitle: 'TVET CERTIFICATE IV IN SOFTWARE DEVELOPMENT',
+  rqfLevel: 'Level 4'
+};
+
+const getSchoolDetails = async () => {
+  const settings = await ReportSettings.getSingleton();
+  return {
+    ...SCHOOL_DETAILS,
+    name: settings.schoolName || SCHOOL_DETAILS.name,
+    address: settings.address || '',
+    phone: settings.phone || '',
+    email: settings.email || '',
+    motto: settings.motto || '',
+    logoUrl: settings.logoUrl || '',
+    headteacherName: settings.headteacherName || '',
+    classTeacherRemarks: settings.classTeacherRemarks || '',
+    sector: settings.sector || SCHOOL_DETAILS.sector,
+    trade: settings.trade || SCHOOL_DETAILS.trade,
+    qualificationTitle: settings.qualificationTitle || SCHOOL_DETAILS.qualificationTitle,
+    rqfLevel: settings.rqfLevel || SCHOOL_DETAILS.rqfLevel
+  };
+};
+
+const normalizeKey = (value) => String(value || '').trim().toLowerCase();
+const roundValue = (value) => Math.round(value * 10) / 10;
+const average = (values) => values.length
+  ? values.reduce((total, value) => total + value, 0) / values.length
+  : null;
+const getCompetencySection = (name, code) => (
+  /\bCOCA\b/i.test(`${name || ''} ${code || ''}`)
+    ? 'Complementary Competencies'
+    : 'Specific Competencies'
+);
+
+const getAcademicYear = (date = new Date()) => {
+  const year = date.getUTCFullYear();
+  const startYear = date.getUTCMonth() + 1 >= 8 ? year : year - 1;
+  return `${startYear}-${startYear + 1}`;
+};
+
+const getRemark = (percentage) => {
+  if (!Number.isFinite(percentage)) return 'N/A';
+  if (percentage >= 80) return 'Excellent';
+  if (percentage >= 70) return 'Very good';
+  if (percentage >= 60) return 'Good';
+  if (percentage >= PASS_PERCENTAGE) return 'Pass';
+  return 'Fail';
+};
+
+const validateReportRequest = ({ className, studentId, term }) => {
+  const normalizedClassName = typeof className === 'string' ? className.trim() : '';
+  const normalizedStudentId = typeof studentId === 'string' ? studentId.trim() : '';
+  if (!REPORT_MODES.includes(term)) {
+    return { error: 'Choose Term 1, Term 2, Term 3, or Annual.' };
+  }
+  if (!normalizedClassName || normalizedClassName.length > 50) {
+    return { error: 'Choose a valid class.' };
+  }
+  if (!mongoose.Types.ObjectId.isValid(normalizedStudentId)) {
+    return { error: 'Choose a valid student.' };
+  }
+  return {
+    value: {
+      className: normalizedClassName,
+      studentId: normalizedStudentId,
+      term
+    }
+  };
+};
+
+const getReportOptions = async () => {
+  const [students, school] = await Promise.all([
+    Student.find()
+      .select('_id studentId name class stream')
+      .sort({ class: 1, name: 1 })
+      .lean(),
+    getSchoolDetails()
+  ]);
+  const classesByName = new Map();
+
+  students.forEach((student) => {
+    const className = typeof student.class === 'string' ? student.class.trim() : '';
+    if (!className) return;
+    const key = normalizeKey(className);
+    if (!classesByName.has(key)) {
+      classesByName.set(key, { name: className, students: [] });
+    }
+    classesByName.get(key).students.push({
+      _id: String(student._id),
+      studentId: student.studentId || '',
+      name: student.name,
+      stream: student.stream || ''
+    });
+  });
+
+  return {
+    generatedAt: new Date(),
+    academicYear: getAcademicYear(),
+    terms: REPORT_MODES,
+    competencySections: COMPETENCY_SECTIONS,
+    school,
+    classes: [...classesByName.values()].sort((left, right) => left.name.localeCompare(right.name))
+  };
+};
+
+const getMarkPercentage = (mark) => {
+  const marks = Number(mark.marks);
+  const totalMarks = Number(mark.totalMarks ?? 100);
+  if (!Number.isFinite(marks) || !Number.isFinite(totalMarks) || totalMarks <= 0 || marks < 0) {
+    return null;
+  }
+  return (marks / totalMarks) * 100;
+};
+
+const createModuleRows = (curriculumModules, marks) => {
+  const modules = curriculumModules.map((module) => ({
+    _id: String(module._id),
+    code: module.code || '—',
+    name: module.name,
+    section: COMPETENCY_SECTIONS.includes(module.section)
+      ? module.section
+      : getCompetencySection(module.name, module.code),
+    weight: MODULE_WEIGHT
+  }));
+  const moduleKeys = new Set();
+  const modulesByKey = new Map();
+
+  const registerModuleKey = (key, module) => {
+    if (!key || moduleKeys.has(key)) return;
+    moduleKeys.add(key);
+    modulesByKey.set(key, module);
+  };
+
+  modules.forEach((module) => {
+    registerModuleKey(normalizeKey(module.name), module);
+    registerModuleKey(normalizeKey(module.code), module);
+  });
+
+  marks.forEach((mark) => {
+    const subject = typeof mark.subject === 'string' ? mark.subject.trim() : '';
+    const key = normalizeKey(subject);
+    if (!subject || modulesByKey.has(key)) return;
+    const module = {
+      _id: `subject:${key}`,
+      code: '—',
+      name: subject,
+      section: getCompetencySection(subject, ''),
+      weight: MODULE_WEIGHT
+    };
+    modules.push(module);
+    registerModuleKey(key, module);
+  });
+
+  return { modules, modulesByKey };
+};
+
+const buildLearnerReport = ({
+  students,
+  curriculumModules,
+  marks,
+  studentId,
+  term,
+  academicYear,
+  generatedAt = new Date(),
+  school = SCHOOL_DETAILS,
+  conductMarks = [],
+  approvedComments = []
+}) => {
+  const student = students.find((item) => String(item._id) === String(studentId));
+  if (!student) return null;
+
+  const { modules, modulesByKey } = createModuleRows(curriculumModules, marks);
+  const recordsByStudentModuleTerm = new Map();
+  const assessmentRecordsByStudentModuleTerm = new Map();
+  const conductByStudentTerm = new Map();
+  conductMarks.forEach((record) => {
+    conductByStudentTerm.set(`${String(record.student)}|${record.term}`, record);
+  });
+
+  marks.forEach((mark) => {
+    const percentage = getMarkPercentage(mark);
+    const module = modulesByKey.get(normalizeKey(mark.subject));
+    if (!Number.isFinite(percentage) || !module || !REPORT_TERMS.includes(mark.term)) return;
+    const key = `${String(mark.student)}|${module._id}|${mark.term}`;
+    if (!recordsByStudentModuleTerm.has(key)) {
+      recordsByStudentModuleTerm.set(key, []);
+    }
+    recordsByStudentModuleTerm.get(key).push(percentage);
+    const assessmentType = mark.assessment?.assessmentType || mark.testName || '';
+    const category = /^cat\b/i.test(assessmentType) ? 'CAT' : /^coca\b/i.test(assessmentType) ? 'COCA' : 'Other';
+    const assessmentCategory = mark.assessment?.assessmentCategory || 'Other';
+    if (!assessmentRecordsByStudentModuleTerm.has(key)) {
+      assessmentRecordsByStudentModuleTerm.set(key, {
+        CAT: [], COCA: [], Other: [],
+        formative: [], integrated: [], comprehensive: [], reassessment: []
+      });
+    }
+    const buckets = assessmentRecordsByStudentModuleTerm.get(key);
+    buckets[category].push(percentage);
+    const categoryField = {
+      'Formative Assessment': 'formative',
+      'Integrated Assessment': 'integrated',
+      'Comprehensive Assessment': 'comprehensive',
+      'Re-assessment': 'reassessment'
+    }[assessmentCategory];
+    if (categoryField) buckets[categoryField].push(percentage);
+  });
+
+  const buildStudentReport = (learner) => {
+    const moduleRows = modules.map((module) => {
+      const termResults = {};
+      REPORT_TERMS.forEach((reportTerm) => {
+        const percentages = recordsByStudentModuleTerm.get(`${String(learner._id)}|${module._id}|${reportTerm}`) || [];
+        const percentage = average(percentages);
+        const assessmentRecords = assessmentRecordsByStudentModuleTerm.get(`${String(learner._id)}|${module._id}|${reportTerm}`);
+        const catPercentage = average(assessmentRecords?.CAT || []);
+        const cocaPercentage = average(assessmentRecords?.COCA || []);
+        const otherPercentage = average(assessmentRecords?.Other || []);
+        const formativePercentage = average(assessmentRecords?.formative || []);
+        const integratedPercentage = average(assessmentRecords?.integrated || []);
+        const comprehensivePercentage = average(assessmentRecords?.comprehensive || []);
+        const reassessmentPercentage = average(assessmentRecords?.reassessment || []);
+        termResults[reportTerm] = Number.isFinite(percentage)
+          ? {
+            marks: roundValue(percentage),
+            percentage: roundValue(percentage),
+            catPercentage: Number.isFinite(catPercentage) ? roundValue(catPercentage) : null,
+            cocaPercentage: Number.isFinite(cocaPercentage) ? roundValue(cocaPercentage) : null,
+            otherPercentage: Number.isFinite(otherPercentage) ? roundValue(otherPercentage) : null,
+            formativePercentage: Number.isFinite(formativePercentage) ? roundValue(formativePercentage) : null,
+            integratedPercentage: Number.isFinite(integratedPercentage) ? roundValue(integratedPercentage) : null,
+            comprehensivePercentage: Number.isFinite(comprehensivePercentage) ? roundValue(comprehensivePercentage) : null,
+            reassessmentPercentage: Number.isFinite(reassessmentPercentage) ? roundValue(reassessmentPercentage) : null,
+            maximumMarks: 100,
+            assessmentCount: percentages.length,
+            remark: getRemark(percentage)
+          }
+          : null;
+      });
+      const assessedTerms = REPORT_TERMS
+        .map((reportTerm) => termResults[reportTerm]?.percentage)
+        .filter(Number.isFinite);
+      const annualPercentage = average(assessedTerms);
+      const annualCategoryPercentage = (category) => {
+        const values = REPORT_TERMS
+          .map((reportTerm) => termResults[reportTerm]?.[category])
+          .filter(Number.isFinite);
+        const value = average(values);
+        return Number.isFinite(value) ? roundValue(value) : null;
+      };
+      const annual = Number.isFinite(annualPercentage)
+        ? {
+          marks: roundValue(annualPercentage),
+          percentage: roundValue(annualPercentage),
+          catPercentage: annualCategoryPercentage('catPercentage'),
+          cocaPercentage: annualCategoryPercentage('cocaPercentage'),
+          otherPercentage: annualCategoryPercentage('otherPercentage'),
+          formativePercentage: annualCategoryPercentage('formativePercentage'),
+          integratedPercentage: annualCategoryPercentage('integratedPercentage'),
+          comprehensivePercentage: annualCategoryPercentage('comprehensivePercentage'),
+          reassessmentPercentage: annualCategoryPercentage('reassessmentPercentage'),
+          maximumMarks: 100,
+          assessmentCount: assessedTerms.length,
+          assessedTerms: REPORT_TERMS.filter((reportTerm) => termResults[reportTerm]),
+          remark: getRemark(annualPercentage)
+        }
+        : null;
+      return {
+        ...module,
+        terms: termResults,
+        annual,
+        selected: term === 'Annual' ? annual : termResults[term]
+      };
+    });
+
+    const assessedModules = moduleRows.filter((module) => Number.isFinite(module.selected?.percentage));
+    const total = assessedModules.reduce((sum, module) => sum + module.selected.percentage, 0);
+    const percentage = assessedModules.length ? roundValue(total / assessedModules.length) : null;
+    const selectedConductTerms = term === 'Annual' ? REPORT_TERMS : [term];
+    const conductTerms = selectedConductTerms
+      .map((conductTerm) => conductByStudentTerm.get(`${String(learner._id)}|${conductTerm}`))
+      .filter(Boolean)
+      .map((record) => ({
+        term: record.term,
+        maximumMarks: record.maximumMarks,
+        obtainedMarks: record.marks,
+        percentage: record.maximumMarks > 0 ? roundValue((record.marks / record.maximumMarks) * 100) : null,
+        remark: record.conductRemark || '',
+        teacherRemarks: record.teacherRemarks || '',
+        adjustmentCount: (record.adjustments || []).length
+      }));
+    const conductMaximum = conductTerms.reduce((sum, record) => sum + Number(record.maximumMarks || 0), 0);
+    const conductObtained = conductTerms.reduce((sum, record) => sum + Number(record.obtainedMarks || 0), 0);
+    const latestConductRemark = [...conductTerms].reverse().find((record) => record.remark)?.remark || '';
+    const latestTeacherRemarks = [...conductTerms].reverse().find((record) => record.teacherRemarks)?.teacherRemarks || '';
+    const conduct = conductTerms.length ? {
+      maximumMarks: roundValue(conductMaximum),
+      obtainedMarks: roundValue(conductObtained),
+      percentage: conductMaximum > 0 ? roundValue((conductObtained / conductMaximum) * 100) : null,
+      remark: latestConductRemark,
+      teacherRemarks: latestTeacherRemarks,
+      adjustmentCount: conductTerms.reduce((sum, record) => sum + record.adjustmentCount, 0),
+      terms: conductTerms
+    } : {
+      maximumMarks: 40,
+      obtainedMarks: 40,
+      percentage: 100,
+      remark: '',
+      teacherRemarks: '',
+      adjustmentCount: 0,
+      terms: [{ term: term === 'Annual' ? 'Annual' : term, maximumMarks: 40, obtainedMarks: 40, percentage: 100, remark: '', teacherRemarks: '', adjustmentCount: 0 }]
+    };
+
+    return {
+      student: {
+        _id: String(learner._id),
+        studentId: learner.studentId || '',
+        name: learner.name,
+        class: learner.class || '',
+        stream: learner.stream || ''
+      },
+      modules: moduleRows,
+      conduct,
+      summary: {
+        totalWeights: assessedModules.length * MODULE_WEIGHT,
+        total: assessedModules.length ? roundValue(total) : null,
+        maximumMarks: assessedModules.length * 100,
+        percentage,
+        status: Number.isFinite(percentage) ? (percentage >= PASS_PERCENTAGE ? 'Pass' : 'Fail') : 'Not assessed',
+        remark: getRemark(percentage),
+        assessedModules: assessedModules.length,
+        totalModules: moduleRows.length,
+        complete: moduleRows.length > 0 && assessedModules.length === moduleRows.length
+      }
+    };
+  };
+
+  const classReports = students.map(buildStudentReport);
+  const rankedReports = classReports
+    .filter((report) => Number.isFinite(report.summary.percentage))
+    .sort((left, right) => (
+      right.summary.percentage - left.summary.percentage
+      || left.student.name.localeCompare(right.student.name)
+    ));
+  let previousPercentage = null;
+  let previousPosition = 0;
+  rankedReports.forEach((report, index) => {
+    report.summary.position = report.summary.percentage === previousPercentage
+      ? previousPosition
+      : index + 1;
+    report.summary.classSize = rankedReports.length;
+    previousPercentage = report.summary.percentage;
+    previousPosition = report.summary.position;
+  });
+
+  const selectedReport = classReports.find((report) => report.student._id === String(studentId));
+  selectedReport.summary.position = selectedReport.summary.position ?? null;
+  selectedReport.summary.classSize = selectedReport.summary.classSize ?? 0;
+  const approvedComment = serializeApprovedComment(selectApprovedComment(approvedComments, studentId, term));
+  selectedReport.classTeacherRemarks = approvedComment
+    ? approvedComment.comments.classTeacherRemarks
+    : school.classTeacherRemarks || '';
+  selectedReport.approvedComments = approvedComment?.comments || null;
+  selectedReport.approvedComment = approvedComment;
+
+  return {
+    generatedAt,
+    academicYear,
+    reportType: term === 'Annual' ? 'annual' : 'term',
+    term,
+    school,
+    filters: { className: student.class || '', studentId, term },
+    competencySections: COMPETENCY_SECTIONS,
+    policy: {
+      moduleWeight: MODULE_WEIGHT,
+      passingPercentage: PASS_PERCENTAGE,
+      annualFormula: 'Average of the assessed Term 1, Term 2, and Term 3 module percentages.'
+    },
+    ...selectedReport
+  };
+};
+
+const loadLearnerReport = async ({ className, studentId, term }) => {
+  const students = await Student.find({ class: className })
+    .select('_id studentId name class stream')
+    .sort({ name: 1 })
+    .lean();
+  const academicYear = getAcademicYear();
+  const startYear = Number(academicYear.slice(0, 4));
+  const start = new Date(`${startYear}-08-01T00:00:00.000Z`);
+  const end = new Date(`${startYear + 1}-08-01T00:00:00.000Z`);
+  const studentIds = students.map((student) => student._id);
+  const terms = term === 'Annual' ? REPORT_TERMS : [term];
+  const [assignments, curriculumModules, marks, conductMarks, approvedCommentRecords, school] = await Promise.all([
+    ModuleAssignment.find({ className }).select('module competencySection').lean(),
+    Module.find().select('_id name code').sort({ name: 1 }).lean(),
+    studentIds.length
+      ? Mark.find({ student: { $in: studentIds }, term: { $in: terms }, createdAt: { $gte: start, $lt: end } })
+        .select('student subject term marks totalMarks testName assessment createdAt')
+        .populate('assessment', 'assessmentType assessmentCategory')
+        .sort({ createdAt: 1 })
+        .lean()
+      : Promise.resolve([]),
+    studentIds.length
+      ? ConductMark.find({ student: { $in: studentIds }, term: { $in: terms }, academicYear }).lean()
+      : Promise.resolve([]),
+    studentIds.length
+      ? LearnerReportComment.find({ student: { $in: studentIds }, academicYear, term: { $in: terms } })
+        .populate({ path: 'approvedBy', select: 'name' })
+        .sort({ approvedAt: -1 })
+        .lean()
+      : Promise.resolve([]),
+    getSchoolDetails()
+  ]);
+  const assignedSections = new Map();
+  assignments.forEach((assignment) => {
+    const moduleId = String(assignment.module);
+    if (COMPETENCY_SECTIONS.includes(assignment.competencySection)) {
+      assignedSections.set(moduleId, assignment.competencySection);
+    } else if (!assignedSections.has(moduleId)) assignedSections.set(moduleId, null);
+  });
+  const classModules = curriculumModules
+    .filter((module) => assignedSections.has(String(module._id)))
+    .map((module) => ({ ...module, section: assignedSections.get(String(module._id)) || undefined }));
+
+  return buildLearnerReport({
+    students,
+    curriculumModules: classModules,
+    marks,
+    studentId,
+    term,
+    academicYear,
+    school,
+    conductMarks,
+    approvedComments: approvedCommentRecords
+  });
+};
+
+module.exports = {
+  REPORT_TERMS,
+  REPORT_MODES,
+  COMPETENCY_SECTIONS,
+  buildLearnerReport,
+  getReportOptions,
+  loadLearnerReport,
+  validateReportRequest
+};
