@@ -20,13 +20,19 @@ class MubugaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => AuthController()..restore(),
-      child: MaterialApp(
-        title: 'Mubuga SMS',
-        debugShowCheckedModeBanner: false,
-        theme: _theme(Brightness.light),
-        darkTheme: _theme(Brightness.dark),
-        themeMode: ThemeMode.system,
-        home: const AuthGate(),
+      child: Consumer<AuthController>(
+        builder: (context, auth, _) => MaterialApp(
+          title: 'Mubuga SMS',
+          debugShowCheckedModeBanner: false,
+          theme: _theme(Brightness.light),
+          darkTheme: _theme(Brightness.dark),
+          themeMode: switch (auth.session?.themePreference) {
+            'light' => ThemeMode.light,
+            'dark' => ThemeMode.dark,
+            _ => ThemeMode.system,
+          },
+          home: const AuthGate(),
+        ),
       ),
     );
   }

@@ -26,10 +26,16 @@ class _TeacherShellState extends State<TeacherShell> {
   bool _loading = true;
   bool _attendanceLoading = false;
   bool _saving = false;
+  bool _sectionLoading = false;
   String? _error;
+  String _activeSection = 'Dashboard';
+  Map<String, dynamic> _sectionData = {};
+  List<Map<String, dynamic>> _sectionRows = [];
+  String _themePreference = 'system';
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   String _className = '';
+  String _conductTerm = 'Term 1';
   DateTime _attendanceDate = DateTime.now();
-  int _index = 0;
 
   List<String> get _classes => asStringList(_dashboard['classes']);
   List<Map<String, dynamic>> get _students => asMapList(_dashboard['students']);
@@ -39,6 +45,7 @@ class _TeacherShellState extends State<TeacherShell> {
   void initState() {
     super.initState();
     _repository = TeacherRepository(context.read<AuthController>().api);
+    _themePreference = widget.session.themePreference;
     _load();
   }
 
@@ -93,30 +100,137 @@ class _TeacherShellState extends State<TeacherShell> {
     }
   }
 
+  Future<void> _openSection(String section) async {
+    _scaffoldKey.currentState?.closeDrawer();
+    if (section == 'Online Assessments') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TeacherAssessmentsScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _activeSection = section;
+      _error = null;
+    });
+    switch (section) {
+      case 'Take Attendance':
+        await _loadAttendance();
+      case 'Assignments':
+        await _loadRows(_repository.homework);
+      case 'Registration Codes':
+        await _loadRows(_repository.registrationCodes);
+      case 'Messages':
+        await _loadWorkspace();
+      case 'Conduct':
+        await _loadConduct();
+      default:
+        break;
+    }
+  }
+
+  Future<void> _loadRows(
+    Future<List<Map<String, dynamic>>> Function() load,
+  ) async {
+    setState(() {
+      _sectionLoading = true;
+      _error = null;
+    });
+    try {
+      final rows = await load();
+      if (mounted)
+        setState(() {
+          _sectionRows = rows;
+          _sectionLoading = false;
+        });
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _error = error.toString();
+          _sectionLoading = false;
+        });
+    }
+  }
+
+  Future<void> _loadWorkspace() async {
+    setState(() {
+      _sectionLoading = true;
+      _error = null;
+    });
+    try {
+      final data = await _repository.messages();
+      if (mounted)
+        setState(() {
+          _sectionData = data;
+          _sectionLoading = false;
+        });
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _error = error.toString();
+          _sectionLoading = false;
+        });
+    }
+  }
+
+  Future<void> _loadConduct() async {
+    if (_classes.isEmpty) return;
+    final now = DateTime.now();
+    final year = now.month >= 8 ? now.year : now.year - 1;
+    setState(() {
+      _sectionLoading = true;
+      _error = null;
+    });
+    try {
+      final data = await _repository.conduct(
+        className: _className.isEmpty ? _classes.first : _className,
+        term: _conductTerm,
+        academicYear: '$year-${year + 1}',
+      );
+      if (mounted)
+        setState(() {
+          _sectionData = data;
+          _sectionLoading = false;
+        });
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _error = error.toString();
+          _sectionLoading = false;
+        });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = [_home(), _attendancePage(), _marksPage()];
-    const destinations = [
-      NavigationDestination(
-        icon: Icon(Icons.dashboard_outlined),
-        selectedIcon: Icon(Icons.dashboard),
-        label: 'Home',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.event_available_outlined),
-        selectedIcon: Icon(Icons.event_available),
-        label: 'Attendance',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.grade_outlined),
-        selectedIcon: Icon(Icons.grade),
-        label: 'Marks',
-      ),
+    const sections = [
+      'Dashboard',
+      'Take Attendance',
+      'Manage Marks',
+      'Assessments',
+      'Online Assessments',
+      'Conduct',
+      'Assignments',
+      'My Classes',
+      'Registration Codes',
+      'Messages',
+      'Student Records',
+      'Settings',
     ];
+    final pages = sections.map(_sectionPage).toList();
     return Scaffold(
+      key: _scaffoldKey,
       appBar: AppBar(
-        title: const Text('Teacher Portal'),
+        title: Text(
+          _activeSection == 'Dashboard' ? 'Teacher Portal' : _activeSection,
+        ),
         actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _refreshSection,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.account_circle_outlined),
             onSelected: (value) {
@@ -132,14 +246,920 @@ class _TeacherShellState extends State<TeacherShell> {
           ),
         ],
       ),
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: destinations,
+      drawer: NavigationDrawer(
+        selectedIndex: sections.indexOf(_activeSection),
+        onDestinationSelected: (index) => _openSection(sections[index]),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 20, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.school_rounded, size: 32),
+                const SizedBox(height: 8),
+                Text(
+                  widget.session.name,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  'Teacher · Mubuga SMS',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const Divider(),
+          for (var i = 0; i < sections.length; i++)
+            NavigationDrawerDestination(
+              icon: Icon(_sectionIcon(i)),
+              label: Text(sections[i]),
+            ),
+        ],
+      ),
+      body: IndexedStack(
+        index: sections.indexOf(_activeSection),
+        children: pages,
       ),
     );
   }
+
+  IconData _sectionIcon(int index) => const [
+    Icons.dashboard_outlined,
+    Icons.event_available_outlined,
+    Icons.analytics_outlined,
+    Icons.fact_check_outlined,
+    Icons.assignment_outlined,
+    Icons.verified_user_outlined,
+    Icons.menu_book_outlined,
+    Icons.groups_outlined,
+    Icons.key_outlined,
+    Icons.mail_outline,
+    Icons.badge_outlined,
+    Icons.settings_outlined,
+  ][index];
+
+  Widget _sectionPage(String section) => switch (section) {
+    'Dashboard' => _home(),
+    'Take Attendance' => _attendancePage(),
+    'Manage Marks' || 'Assessments' => _marksPage(),
+    'Online Assessments' => Center(
+      child: FilledButton.icon(
+        onPressed: () => _openSection(section),
+        icon: const Icon(Icons.open_in_new),
+        label: const Text('Open online assessments'),
+      ),
+    ),
+    'My Classes' || 'Student Records' => _recordsPage(section == 'My Classes'),
+    'Assignments' => _assignmentsPage(),
+    'Registration Codes' => _registrationCodesPage(),
+    'Messages' => _messagesPage(),
+    'Conduct' => _conductPage(),
+    'Settings' => _settingsPage(),
+    _ => const SizedBox.shrink(),
+  };
+
+  Future<void> _refreshSection() async {
+    switch (_activeSection) {
+      case 'Dashboard':
+      case 'Manage Marks':
+      case 'Assessments':
+      case 'My Classes':
+      case 'Student Records':
+        await _load();
+      case 'Take Attendance':
+        await _loadAttendance();
+      case 'Assignments':
+        await _loadRows(_repository.homework);
+      case 'Registration Codes':
+        await _loadRows(_repository.registrationCodes);
+      case 'Messages':
+        await _loadWorkspace();
+      case 'Conduct':
+        await _loadConduct();
+    }
+  }
+
+  Widget _recordsPage(bool classesOnly) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) return DataErrorView(message: _error!, onRetry: _load);
+    final visibleStudents = _students;
+    if (classesOnly) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              'Assigned modules and classes',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            if (_modules.isEmpty)
+              const DataEmptyView(
+                title: 'No classes assigned',
+                message: 'Your class and module assignments appear here.',
+              ),
+            ..._modules.map(
+              (module) => Card(
+                child: ListTile(
+                  leading: const Icon(Icons.menu_book_outlined),
+                  title: Text(asString(module['name'])),
+                  subtitle: Text(
+                    '${asString(module['className'])} · ${asString(module['code'])}',
+                  ),
+                  trailing: Text(
+                    '${visibleStudents.where((student) => asString(student['class']) == asString(module['className'])).length} learners',
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Class rosters',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            ..._classes.map(
+              (className) => Card(
+                child: ExpansionTile(
+                  title: Text(className),
+                  subtitle: Text(
+                    '${visibleStudents.where((student) => asString(student['class']) == className).length} learners',
+                  ),
+                  children: visibleStudents
+                      .where(
+                        (student) => asString(student['class']) == className,
+                      )
+                      .map(
+                        (student) => ListTile(
+                          leading: LearnerAvatar(
+                            asString(student['name']),
+                            size: 36,
+                          ),
+                          title: Text(asString(student['name'])),
+                          subtitle: Text(asString(student['studentId'])),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Student records',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          if (visibleStudents.isEmpty)
+            const DataEmptyView(
+              title: 'No students found',
+              message: 'Students in your assigned classes appear here.',
+            ),
+          ...visibleStudents.map(
+            (student) => Card(
+              child: ListTile(
+                leading: LearnerAvatar(asString(student['name']), size: 38),
+                title: Text(asString(student['name'])),
+                subtitle: Text(
+                  '${asString(student['studentId'])} · ${asString(student['class'])}${asString(student['stream']).isEmpty ? '' : ' · ${asString(student['stream'])}'}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'View marks',
+                  icon: const Icon(Icons.grade_outlined),
+                  onPressed: () =>
+                      setState(() => _activeSection = 'Manage Marks'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _assignmentsPage() {
+    if (_sectionLoading)
+      return const Center(child: CircularProgressIndicator());
+    if (_error != null)
+      return DataErrorView(message: _error!, onRetry: _refreshSection);
+    return RefreshIndicator(
+      onRefresh: _refreshSection,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Assignments',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              IconButton.filledTonal(
+                onPressed: _showAssignmentDialog,
+                tooltip: 'Create assignment',
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text('Your assigned homework and student submissions.'),
+          if (_sectionRows.isEmpty)
+            const DataEmptyView(
+              title: 'No assignments yet',
+              message: 'Homework you create for your classes will appear here.',
+              icon: Icons.menu_book_outlined,
+            ),
+          ..._sectionRows.map((assignment) {
+            final module = asMap(assignment['module']);
+            final submissions = asMapList(assignment['submissions']);
+            return Card(
+              child: ExpansionTile(
+                leading: const Icon(Icons.menu_book_outlined),
+                title: Text(asString(assignment['title'])),
+                subtitle: Text(
+                  '${asString(module['name'])} · ${asString(assignment['className'])} · ${submissions.length} submissions',
+                ),
+                children: [
+                  ListTile(
+                    title: const Text('Instructions'),
+                    subtitle: Text(
+                      asString(assignment['instructions']).isEmpty
+                          ? 'No extra instructions'
+                          : asString(assignment['instructions']),
+                    ),
+                  ),
+                  ...submissions.map((submission) {
+                    final student = asMap(submission['student']);
+                    return ListTile(
+                      leading: const Icon(Icons.person_outline),
+                      title: Text(
+                        asString(student['name']).isEmpty
+                            ? 'Student submission'
+                            : asString(student['name']),
+                      ),
+                      subtitle: Text(asString(submission['answer'])),
+                    );
+                  }),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAssignmentDialog() async {
+    final title = TextEditingController();
+    final instructions = TextEditingController();
+    String? assignmentKey = _modules.isEmpty
+        ? null
+        : '${asString(_modules.first['moduleId'])}|${asString(_modules.first['className'])}';
+    String? moduleId = _modules.isEmpty
+        ? null
+        : asString(_modules.first['moduleId']);
+    String? className = _modules.isEmpty
+        ? null
+        : asString(_modules.first['className']);
+    bool saving = false;
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Create assignment'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: title,
+                    decoration: const InputDecoration(labelText: 'Title'),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: assignmentKey,
+                    decoration: const InputDecoration(labelText: 'Module'),
+                    items: _modules
+                        .map(
+                          (module) => DropdownMenuItem(
+                            value:
+                                '${asString(module['moduleId'])}|${asString(module['className'])}',
+                            child: Text(
+                              '${asString(module['name'])} · ${asString(module['className'])}',
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: saving
+                        ? null
+                        : (value) => setDialogState(() {
+                            assignmentKey = value;
+                            final selected = _modules.firstWhere(
+                              (module) =>
+                                  '${asString(module['moduleId'])}|${asString(module['className'])}' ==
+                                  value,
+                            );
+                            moduleId = asString(selected['moduleId']);
+                            className = asString(selected['className']);
+                          }),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: instructions,
+                    maxLines: 5,
+                    maxLength: 5000,
+                    decoration: const InputDecoration(
+                      labelText: 'Instructions',
+                    ),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (title.text.trim().isEmpty ||
+                          instructions.text.trim().isEmpty ||
+                          moduleId == null ||
+                          className == null) {
+                        setDialogState(
+                          () => error =
+                              'Enter a title, instructions, module, and class.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        saving = true;
+                        error = null;
+                      });
+                      try {
+                        await _repository.createHomework(
+                          title: title.text.trim(),
+                          moduleId: moduleId!,
+                          className: className!,
+                          instructions: instructions.text.trim(),
+                        );
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        await _loadRows(_repository.homework);
+                      } catch (exception) {
+                        setDialogState(() {
+                          error = exception.toString();
+                          saving = false;
+                        });
+                      }
+                    },
+              child: Text(saving ? 'Saving…' : 'Create'),
+            ),
+          ],
+        ),
+      ),
+    );
+    title.dispose();
+    instructions.dispose();
+  }
+
+  Widget _registrationCodesPage() {
+    if (_sectionLoading)
+      return const Center(child: CircularProgressIndicator());
+    if (_error != null)
+      return DataErrorView(message: _error!, onRetry: _refreshSection);
+    return RefreshIndicator(
+      onRefresh: _refreshSection,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Student registration codes',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Generate a class code for learners to create their school accounts.',
+          ),
+          const SizedBox(height: 10),
+          if (_sectionRows.isEmpty)
+            const DataEmptyView(
+              title: 'No assigned classes',
+              message: 'Registration codes require an assigned class.',
+            ),
+          ..._sectionRows.map(
+            (record) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.key_outlined),
+                title: Text(asString(record['className'])),
+                subtitle: Text(
+                  asString(record['code']).isEmpty
+                      ? 'No active code'
+                      : '${asString(record['code'])}\n${asInt(record['registrationCount'])} registrations',
+                ),
+                isThreeLine: true,
+                trailing: IconButton(
+                  tooltip: 'Generate or renew code',
+                  onPressed: () => _createCode(asString(record['className'])),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _createCode(String className) async {
+    try {
+      final record = await _repository.createRegistrationCode(className);
+      if (!mounted) return;
+      await _loadRows(_repository.registrationCodes);
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Code for $className'),
+          content: SelectableText(asString(record['code'])),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+    }
+  }
+
+  Widget _conductPage() {
+    if (_sectionLoading)
+      return const Center(child: CircularProgressIndicator());
+    if (_error != null)
+      return DataErrorView(message: _error!, onRetry: _loadConduct);
+    final students = asMapList(_sectionData['students']);
+    return RefreshIndicator(
+      onRefresh: _loadConduct,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Conduct', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 10),
+          if (_classes.isNotEmpty)
+            DropdownButtonFormField<String>(
+              initialValue: _className.isEmpty ? _classes.first : _className,
+              decoration: const InputDecoration(labelText: 'Class'),
+              items: _classes
+                  .map(
+                    (value) =>
+                        DropdownMenuItem(value: value, child: Text(value)),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _className = value);
+                _loadConduct();
+              },
+            ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: _conductTerm,
+            decoration: const InputDecoration(labelText: 'Term'),
+            items: const ['Term 1', 'Term 2', 'Term 3']
+                .map((term) => DropdownMenuItem(value: term, child: Text(term)))
+                .toList(),
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _conductTerm = value);
+              _loadConduct();
+            },
+          ),
+          const SizedBox(height: 8),
+          const Text('Conduct marks for the current academic year.'),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed:
+                students.any((student) => asMap(student['conduct']).isEmpty)
+                ? _showConductDialog
+                : null,
+            icon: const Icon(Icons.add_task_outlined),
+            label: const Text('Enter conduct marks'),
+          ),
+          if (students.isEmpty)
+            const DataEmptyView(
+              title: 'No conduct records',
+              message: 'No students are in the selected class.',
+              icon: Icons.verified_user_outlined,
+            ),
+          ...students.map((student) {
+            final conduct = asMap(student['conduct']);
+            return Card(
+              child: ListTile(
+                leading: const Icon(Icons.verified_user_outlined),
+                title: Text(asString(student['name'])),
+                subtitle: Text(
+                  '${asString(student['studentId'])} · ${asString(student['class'])}',
+                ),
+                trailing: Text(
+                  conduct.isEmpty
+                      ? 'Not entered'
+                      : '${asString(conduct['marks'])}/${asString(conduct['maximumMarks'])}',
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showConductDialog() async {
+    final students = asMapList(_sectionData['students']);
+    final pending = students
+        .where((student) => asMap(student['conduct']).isEmpty)
+        .toList();
+    if (pending.isEmpty) return;
+    final scores = {
+      for (final student in pending)
+        asString(student['_id']): TextEditingController(text: '100'),
+    };
+    final reason = TextEditingController();
+    bool saving = false;
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Conduct · ${asString(_sectionData['className'])}'),
+          content: SizedBox(
+            width: 500,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Enter each learner’s score out of 100. Scores already recorded are left unchanged.',
+                  ),
+                  const SizedBox(height: 8),
+                  ...pending.map(
+                    (student) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(asString(student['name']))),
+                          SizedBox(
+                            width: 90,
+                            child: TextField(
+                              controller: scores[asString(student['_id'])],
+                              enabled: !saving,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Score',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  TextField(
+                    controller: reason,
+                    enabled: !saving,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'Reason for conduct scores',
+                    ),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (reason.text.trim().isEmpty) {
+                        setDialogState(
+                          () => error = 'Enter a reason for these scores.',
+                        );
+                        return;
+                      }
+                      final records = <Map<String, dynamic>>[];
+                      for (final student in pending) {
+                        final id = asString(student['_id']);
+                        final score = double.tryParse(scores[id]?.text ?? '');
+                        if (score == null ||
+                            !score.isFinite ||
+                            score < 0 ||
+                            score > 100) {
+                          setDialogState(
+                            () => error = 'Enter a valid score from 0 to 100 for every learner.',
+                          );
+                          return;
+                        }
+                        records.add({
+                          'studentId': id,
+                          'marks': score,
+                          'reason': reason.text.trim(),
+                        });
+                      }
+                      setDialogState(() {
+                        saving = true;
+                        error = null;
+                      });
+                      try {
+                        await _repository.saveConduct(
+                          className: asString(_sectionData['className']),
+                          term: asString(_sectionData['term']),
+                          academicYear: asString(_sectionData['academicYear']),
+                          maximumMarks: 100,
+                          records: records,
+                        );
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        await _loadConduct();
+                      } catch (exception) {
+                        setDialogState(() {
+                          error = exception.toString();
+                          saving = false;
+                        });
+                      }
+                    },
+              child: Text(saving ? 'Saving…' : 'Save scores'),
+            ),
+          ],
+        ),
+      ),
+    );
+    for (final controller in scores.values) {
+      controller.dispose();
+    }
+    reason.dispose();
+  }
+
+  Widget _messagesPage() {
+    if (_sectionLoading)
+      return const Center(child: CircularProgressIndicator());
+    if (_error != null)
+      return DataErrorView(message: _error!, onRetry: _loadWorkspace);
+    final messages = asMapList(_sectionData['messages']);
+    return RefreshIndicator(
+      onRefresh: _loadWorkspace,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Messages',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              IconButton.filledTonal(
+                onPressed: _showMessageDialog,
+                tooltip: 'New message',
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (messages.isEmpty)
+            const DataEmptyView(
+              title: 'No messages',
+              message: 'Messages to and from school accounts will appear here.',
+              icon: Icons.mail_outline,
+            ),
+          ...messages.map(
+            (message) => Card(
+              child: ListTile(
+                leading: Icon(
+                  asString(message['direction']) == 'inbox' &&
+                          message['isRead'] != true
+                      ? Icons.mark_email_unread_outlined
+                      : Icons.mail_outline,
+                ),
+                title: Text(asString(message['subject'])),
+                subtitle: Text(
+                  '${asString(message['direction']) == 'sent' ? 'To' : 'From'} ${asString(message['direction']) == 'sent' ? asString(message['receiverName']) : asString(message['senderName'])}\n${asString(message['body'])}',
+                ),
+                isThreeLine: true,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showMessageDialog() async {
+    final recipients = asMapList(_sectionData['recipients']);
+    final subject = TextEditingController();
+    final body = TextEditingController();
+    String? recipientId = recipients.isEmpty
+        ? null
+        : asString(recipients.first['id']);
+    String? recipientModel = recipients.isEmpty
+        ? null
+        : asString(recipients.first['model']);
+    bool sending = false;
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('New message'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (recipients.isEmpty)
+                    const Text('No message recipients are available.'),
+                  DropdownButtonFormField<String>(
+                    initialValue: recipientId,
+                    decoration: const InputDecoration(labelText: 'Recipient'),
+                    items: recipients
+                        .map(
+                          (recipient) => DropdownMenuItem(
+                            value: asString(recipient['id']),
+                            child: Text(
+                              '${asString(recipient['name'])} · ${asString(recipient['role'])}',
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: sending
+                        ? null
+                        : (value) => setDialogState(() {
+                            recipientId = value;
+                            recipientModel = recipients
+                                .where(
+                                  (recipient) =>
+                                      asString(recipient['id']) == value,
+                                )
+                                .map(
+                                  (recipient) => asString(recipient['model']),
+                                )
+                                .firstOrNull;
+                          }),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: subject,
+                    decoration: const InputDecoration(labelText: 'Subject'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: body,
+                    minLines: 3,
+                    maxLines: 6,
+                    maxLength: 5000,
+                    decoration: const InputDecoration(labelText: 'Message'),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: sending || recipientId == null
+                  ? null
+                  : () async {
+                      if (subject.text.trim().isEmpty ||
+                          body.text.trim().isEmpty) {
+                        setDialogState(
+                          () => error = 'Enter a subject and message.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        sending = true;
+                        error = null;
+                      });
+                      try {
+                        await _repository.sendMessage(
+                          receiverId: recipientId!,
+                          receiverModel: recipientModel ?? 'User',
+                          subject: subject.text.trim(),
+                          body: body.text.trim(),
+                        );
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        await _loadWorkspace();
+                      } catch (exception) {
+                        setDialogState(() {
+                          error = exception.toString();
+                          sending = false;
+                        });
+                      }
+                    },
+              child: Text(sending ? 'Sending…' : 'Send'),
+            ),
+          ],
+        ),
+      ),
+    );
+    subject.dispose();
+    body.dispose();
+  }
+
+  Widget _settingsPage() => ListView(
+    padding: const EdgeInsets.all(16),
+    children: [
+      Text('Settings', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        initialValue: _themePreference,
+        decoration: const InputDecoration(labelText: 'Theme preference'),
+        items: const [
+          DropdownMenuItem(value: 'system', child: Text('Use device setting')),
+          DropdownMenuItem(value: 'light', child: Text('Light')),
+          DropdownMenuItem(value: 'dark', child: Text('Dark')),
+        ],
+        onChanged: (value) async {
+          if (value == null) return;
+          setState(() => _themePreference = value);
+          try {
+            await context.read<AuthController>().updateThemePreference(value);
+          } catch (error) {
+            if (mounted)
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(error.toString())));
+          }
+        },
+      ),
+      const SizedBox(height: 18),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.account_circle_outlined),
+          title: Text(widget.session.name),
+          subtitle: Text(
+            '${widget.session.roleLabel} · ${widget.session.email}',
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _home() {
     if (_loading) return const Center(child: CircularProgressIndicator());

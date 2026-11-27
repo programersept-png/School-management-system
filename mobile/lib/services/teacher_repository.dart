@@ -34,6 +34,80 @@ class TeacherRepository {
     body: {'date': dateInputValue(date), 'records': records},
   );
 
+  Future<List<Map<String, dynamic>>> homework() =>
+      _api.getList('/teacher/homework');
+
+  Future<Map<String, dynamic>> createHomework({
+    required String title,
+    required String moduleId,
+    required String className,
+    required String instructions,
+  }) => _api.post(
+    '/teacher/homework',
+    body: {
+      'title': title,
+      'moduleId': moduleId,
+      'className': className,
+      'targetType': 'class',
+      'instructions': instructions,
+    },
+  );
+
+  Future<List<Map<String, dynamic>>> registrationCodes() =>
+      _api.getList('/teacher/registration-codes');
+
+  Future<Map<String, dynamic>> createRegistrationCode(String className) =>
+      _api.post('/teacher/registration-codes', body: {'className': className});
+
+  Future<Map<String, dynamic>> conduct({
+    required String className,
+    required String term,
+    required String academicYear,
+  }) => _api.get(
+    '/teacher/conduct',
+    query: {'className': className, 'term': term, 'academicYear': academicYear},
+  );
+
+  Future<Map<String, dynamic>> saveConduct({
+    required String className,
+    required String term,
+    required String academicYear,
+    required double maximumMarks,
+    required List<Map<String, dynamic>> records,
+  }) => _api.post(
+    '/teacher/conduct',
+    body: {
+      'className': className,
+      'term': term,
+      'academicYear': academicYear,
+      'maximumMarks': maximumMarks,
+      'records': records,
+    },
+  );
+
+  Future<Map<String, dynamic>> messages() => _api.get('/messages/workspace');
+
+  Future<Map<String, dynamic>> sendMessage({
+    required String receiverId,
+    required String receiverModel,
+    required String subject,
+    required String body,
+  }) => _api.post(
+    '/messages',
+    body: {
+      'receiverId': receiverId,
+      'receiverModel': receiverModel,
+      'subject': subject,
+      'body': body,
+    },
+  );
+
+  Future<Map<String, dynamic>> markMessagesRead(List<String> messageIds) =>
+      _api.patch('/messages/read', body: {'messageIds': messageIds});
+
+  Future<Map<String, dynamic>> saveTheme(String preference) =>
+      _api.patch('/auth/preferences', body: {'themePreference': preference});
+
   Future<Map<String, dynamic>> recordMark({
     required String studentId,
     required String subject,

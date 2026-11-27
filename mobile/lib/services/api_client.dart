@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -30,7 +31,7 @@ class ApiClient {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           if (options.extra['skipAuth'] != true) {
-            final token = await _storage.read();
+            final token = await _storedToken();
             if (token != null && token.isNotEmpty) {
               options.headers['Authorization'] = 'Bearer $token';
             }
@@ -41,8 +42,16 @@ class ApiClient {
           final path = error.requestOptions.path;
           final isLogin = path.endsWith('/auth/login');
           if (error.response?.statusCode == 401 && !isLogin) {
-            await _storage.delete();
-            _onUnauthorized?.call();
+            final authorization = error.requestOptions.headers['Authorization'];
+            final failedToken =
+                authorization is String && authorization.startsWith('Bearer ')
+                ? authorization.substring(7)
+                : null;
+            final currentToken = await _storedToken();
+            if (failedToken != null && failedToken == currentToken) {
+              await _storage.delete();
+              _onUnauthorized?.call();
+            }
           }
           handler.reject(error);
         },
@@ -53,6 +62,20 @@ class ApiClient {
   final TokenStorage _storage;
   final void Function()? _onUnauthorized;
   late final Dio _dio;
+
+  Future<String?> _storedToken() async {
+    final stored = await _storage.read();
+    if (stored == null || stored.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(stored);
+      if (decoded is Map && decoded['token'] is String) {
+        return decoded['token'] as String;
+      }
+    } on FormatException {
+      // Accept a raw token for sessions saved by older app versions.
+    }
+    return stored;
+  }
 
   Future<Map<String, dynamic>> get(
     String path, {
@@ -82,9 +105,7 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
   }) async {
-    final response = await _request(
-      () => _dio.put<dynamic>(path, data: body),
-    );
+    final response = await _request(() => _dio.put<dynamic>(path, data: body));
     return _asMap(response.data);
   }
 
@@ -134,9 +155,7 @@ class ApiClient {
       ...fields,
       fileField: MultipartFile.fromBytes(bytes, filename: filename),
     });
-    final response = await _request(
-      () => _dio.post<dynamic>(path, data: form),
-    );
+    final response = await _request(() => _dio.post<dynamic>(path, data: form));
     return _asMap(response.data);
   }
 

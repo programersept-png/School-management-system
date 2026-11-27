@@ -76,6 +76,20 @@ class AuthController extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> updateThemePreference(String preference) async {
+    final session = _session;
+    if (session == null || !['light', 'dark', 'system'].contains(preference))
+      return;
+    await _api.patch(
+      '/auth/preferences',
+      body: {'themePreference': preference},
+    );
+    final updated = session.copyWith(themePreference: preference);
+    await _storage.write(jsonEncode(updated.toJson()));
+    _session = updated;
+    _notify();
+  }
+
   void _handleUnauthorized() {
     if (_disposed) return;
     _session = null;

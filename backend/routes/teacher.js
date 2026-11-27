@@ -425,7 +425,7 @@ const getAcademicYear = (date = new Date()) => {
 const isValidAcademicYear = (value) => (
   typeof value === 'string'
   && /^\d{4}-\d{4}$/.test(value)
-  && Number(value.slice(4)) === Number(value.slice(0, 4)) + 1
+  && Number(value.slice(5)) === Number(value.slice(0, 4)) + 1
 );
 
 const serializeRegistrationCode = (record, registrationCount = 0) => ({

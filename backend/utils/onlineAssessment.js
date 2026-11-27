@@ -5,6 +5,7 @@ const QUESTION_TYPES = [
   'mathematics', 'programming', 'diagram', 'file'
 ];
 const ASSESSMENT_TYPES = ['CAT', 'COCA'];
+const ASSESSMENT_CATEGORIES = ['Formative Assessment', 'Integrated Assessment', 'Comprehensive Assessment', 'Re-assessment'];
 const TERMS = ['Term 1', 'Term 2', 'Term 3'];
 const ASSESSMENT_NUMBERS = Array.from({ length: 10 }, (_, index) => `Assessment ${index + 1}`);
 const RICH_TEXT_OPTIONS = {
@@ -129,6 +130,7 @@ const validateAssessmentInput = (body) => {
   const topic = typeof body.topic === 'string' ? body.topic.trim() : '';
   const description = sanitizeRichText(body.description);
   const assessmentType = body.assessmentType;
+  const assessmentCategory = body.assessmentCategory || 'Formative Assessment';
   const term = body.term;
   const assessmentNumber = body.assessmentNumber;
   const maximumMarks = Number(body.maximumMarks);
@@ -143,6 +145,7 @@ const validateAssessmentInput = (body) => {
   if (topic.length > 120) fields.topic = 'Enter a topic of 120 characters or fewer.';
   if (!description || htmlToPlainText(description).length > 5000) fields.description = 'Enter instructions of 5,000 characters or fewer.';
   if (!ASSESSMENT_TYPES.includes(assessmentType)) fields.assessmentType = 'Select CAT or COCA.';
+  if (!ASSESSMENT_CATEGORIES.includes(assessmentCategory)) fields.assessmentCategory = 'Select a valid assessment category.';
   if (!TERMS.includes(term)) fields.term = 'Select Term 1, Term 2, or Term 3.';
   if (!ASSESSMENT_NUMBERS.includes(assessmentNumber)) fields.assessmentNumber = 'Select an assessment number from 1 to 10.';
   if (!isNumericInput(body.maximumMarks) || maximumMarks <= 0 || !hasAtMostTwoDecimalPlaces(maximumMarks)) {
@@ -187,6 +190,7 @@ const validateAssessmentInput = (body) => {
       topic,
       description,
       assessmentType,
+      assessmentCategory,
       term,
       assessmentNumber,
       maximumMarks: roundMark(maximumMarks),

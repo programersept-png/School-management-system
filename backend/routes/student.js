@@ -11,6 +11,7 @@ const Message = require('../models/Message');
 const categorizeMessage = require('../utils/messageCategory');
 const ModuleAssignment = require('../models/ModuleAssignment');
 const Student = require('../models/Student');
+const GeneratedReport = require('../models/GeneratedReport');
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const { verifyAttendanceQrToken } = require('../utils/attendanceQr');
@@ -33,6 +34,59 @@ const {
 } = require('../utils/homework');
 
 router.use(protect, authorize('student'));
+
+router.get('/published-reports', async (req, res) => {
+  try {
+    const student = await Student.findById(req.user.id).select('_id name studentId class').lean();
+    if (!student) return res.status(404).json({ message: 'Student account not found.' });
+
+    const reports = await GeneratedReport.find({
+      publishedAt: { $ne: null },
+      status: 'Successful',
+      publishable: 'Yes',
+      $or: [
+        { targetType: 'Student', student: student._id },
+        { targetType: 'Class', className: student.class }
+      ]
+    })
+      .populate('generatedBy', 'name')
+      .sort({ publishedAt: -1 })
+      .limit(100)
+      .lean();
+
+    const visibleReports = reports.flatMap((report) => {
+      let payload = report.payload;
+      if (report.targetType === 'Class') {
+        if (payload?.kind !== 'class-report-cards' || !Array.isArray(payload.cards)) return [];
+        const cards = payload.cards.filter((card) => (
+          String(card.student?._id || '') === String(student._id)
+          || (student.studentId && card.student?.studentId === student.studentId)
+        ));
+        if (!cards.length) return [];
+        payload = { ...payload, cards };
+      }
+
+      return [{
+        _id: report._id,
+        reportTypeLabel: report.reportTypeLabel,
+        format: report.format,
+        targetType: report.targetType,
+        academicYear: report.academicYear,
+        term: report.term,
+        className: report.className,
+        generatedBy: report.generatedBy?.name || '',
+        generatedAt: report.generatedAt,
+        publishedAt: report.publishedAt,
+        payload
+      }];
+    });
+
+    res.set('Cache-Control', 'no-store');
+    res.json({ reports: visibleReports });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
 
 router.get('/homework', async (req, res) => {
   try {
