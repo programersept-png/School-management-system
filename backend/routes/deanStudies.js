@@ -15,6 +15,7 @@ const Message = require('../models/Message');
 const categorizeMessage = require('../utils/messageCategory');
 const Notification = require('../models/Notification');
 const SupportPlan = require('../models/SupportPlan');
+const LearnerReportApproval = require('../models/LearnerReportApproval');
 const AuditLog = require('../models/AuditLog');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const recordActivity = require('../utils/recordActivity');
@@ -1188,9 +1189,51 @@ router.get('/learner-reports', async (req, res) => {
   if (validation.error) return res.status(400).json({ message: validation.error });
 
   try {
+    const approval = await LearnerReportApproval.findOne({
+      className: validation.value.className,
+      term: validation.value.term,
+      requestedBy: req.user.id,
+      status: 'Approved',
+      $or: [{ student: null }, { student: validation.value.studentId }]
+    }).sort({ reviewedAt: -1 }).lean();
+    if (!approval) return res.status(403).json({ message: 'Headmaster approval is required before generating this learner report.' });
     const report = await loadLearnerReport(validation.value);
     if (!report) return res.status(404).json({ message: 'Student not found in the selected class.' });
     res.json(report);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/learner-reports/approval-requests', async (req, res) => {
+  const className = typeof req.body?.className === 'string' ? req.body.className.trim() : '';
+  const studentId = typeof req.body?.studentId === 'string' && req.body.studentId ? req.body.studentId : null;
+  const term = req.body?.term;
+  if (!className || className.length > 100 || !['Term 1', 'Term 2', 'Term 3', 'Annual'].includes(term)) {
+    return res.status(400).json({ message: 'Choose a class and valid report term.' });
+  }
+  try {
+    let student = null;
+    if (studentId) {
+      if (!mongoose.Types.ObjectId.isValid(studentId)) return res.status(400).json({ message: 'Choose a valid student.' });
+      student = await Student.findOne({ _id: studentId, class: className }).select('_id name').lean();
+      if (!student) return res.status(404).json({ message: 'Student not found in the selected class.' });
+    }
+    const scope = { className, term, student: student?._id || null };
+    const existing = await LearnerReportApproval.findOne({ ...scope, status: { $in: ['Pending', 'Approved'] } })
+      .sort({ createdAt: -1 }).lean();
+    if (existing) return res.json({ request: existing, alreadyApproved: existing.status === 'Approved' });
+    const request = await LearnerReportApproval.create({
+      ...scope,
+      studentName: student?.name || '',
+      requestedBy: req.user.id
+    });
+    await recordActivity(req.user, {
+      action: 'Learner report approval requested',
+      details: `${term} learner report approval requested for ${student ? `${student.name} (${className})` : `class ${className}`}.`,
+      targetId: request.id
+    });
+    res.status(201).json({ request, alreadyApproved: false });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

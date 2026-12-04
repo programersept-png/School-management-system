@@ -12,6 +12,7 @@ const Message = require('../models/Message');
 const categorizeMessage = require('../utils/messageCategory');
 const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
+const LearnerReportApproval = require('../models/LearnerReportApproval');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const recordActivity = require('../utils/recordActivity');
 const {
@@ -301,6 +302,47 @@ router.get('/learner-reports', async (req, res) => {
     const report = await loadLearnerReport(validation.value);
     if (!report) return res.status(404).json({ message: 'Student not found in the selected class.' });
     res.json(report);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/learner-report-approval-requests', async (req, res) => {
+  try {
+    const requests = await LearnerReportApproval.find({ status: 'Pending' })
+      .populate('requestedBy', 'name')
+      .sort({ requestedAt: 1 })
+      .lean();
+    res.json({ requests: requests.map((request) => ({
+      _id: request._id,
+      className: request.className,
+      studentName: request.studentName || '',
+      term: request.term,
+      requestedBy: request.requestedBy?.name || 'Dean of Studies',
+      requestedAt: request.requestedAt
+    })) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/learner-report-approval-requests/:id', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid approval request.' });
+  const status = req.body?.approved === true ? 'Approved' : req.body?.approved === false ? 'Rejected' : '';
+  if (!status) return res.status(400).json({ message: 'Choose approve or reject.' });
+  try {
+    const request = await LearnerReportApproval.findOneAndUpdate(
+      { _id: req.params.id, status: 'Pending' },
+      { $set: { status, reviewedBy: req.user.id, reviewedAt: new Date() } },
+      { new: true }
+    );
+    if (!request) return res.status(404).json({ message: 'Pending approval request not found.' });
+    await recordActivity(req.user, {
+      action: `Learner report request ${status.toLowerCase()}`,
+      details: `${request.term} report request for ${request.studentName || request.className} was ${status.toLowerCase()}.`,
+      targetId: request.id
+    });
+    res.json({ message: `Learner report request ${status.toLowerCase()}.` });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

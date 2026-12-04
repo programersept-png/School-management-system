@@ -53,6 +53,29 @@ const htmlToPlainText = (value) => sanitizeRichText(value)
   .replace(/\s+/g, ' ')
   .trim();
 
+const getTrueFalseStatements = (value) => {
+  const text = htmlToPlainText(value);
+  const markers = [...text.matchAll(/(\d{1,2})[.)]\s+/g)];
+  if (markers.length < 2 || markers[0][1] !== '1') return null;
+  if (!markers.every((marker, index) => Number(marker[1]) === index + 1)) return null;
+  const statements = markers.map((marker, index) => ({
+    id: String(index),
+    text: text.slice(marker.index + marker[0].length, markers[index + 1]?.index ?? text.length).trim()
+  }));
+  return statements.some((statement) => !statement.text)
+    ? null
+    : { introduction: text.slice(0, markers[0].index).trim(), statements };
+};
+
+const parseTrueFalseMap = (value) => {
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
 const normalizeForComparison = (value) => htmlToPlainText(value)
   .toLowerCase()
   .normalize('NFKD')
@@ -102,7 +125,15 @@ const sanitizeQuestion = (question, index) => {
       }
     }
   } else if (type === 'true_false') {
-    if (!['true', 'false'].includes(correctAnswer)) fields[`${prefix}.correctAnswer`] = 'Select the correct true/false answer.';
+    const promptStatements = getTrueFalseStatements(prompt);
+    const answerMap = parseTrueFalseMap(correctAnswer);
+    if (promptStatements) {
+      if (!answerMap || promptStatements.statements.some(({ id }) => !['true', 'false'].includes(answerMap[id]))) {
+        fields[`${prefix}.correctAnswer`] = 'Choose the correct answer for every statement.';
+      }
+    } else if (!['true', 'false', 'both'].includes(correctAnswer)) {
+      fields[`${prefix}.correctAnswer`] = 'Select True, False, or Both true/false.';
+    }
   }
 
   if (Object.keys(fields).length) return { fields, value: null };
@@ -222,8 +253,19 @@ const sanitizeAnswers = (input, questions, existingAnswers = []) => {
     if (question.type === 'multiple_choice' && selectedOption && !question.options.some((option) => option.id === selectedOption)) {
       fields[`answers.${question.id}.selectedOption`] = 'Select a valid option.';
     }
-    if (question.type === 'true_false' && selectedOption && !['true', 'false'].includes(selectedOption)) {
-      fields[`answers.${question.id}.selectedOption`] = 'Select true or false.';
+    if (question.type === 'true_false' && selectedOption) {
+      const promptStatements = getTrueFalseStatements(question.prompt);
+      const answerMap = promptStatements ? parseTrueFalseMap(selectedOption) : null;
+      const isValidStatementMap = promptStatements && answerMap
+        && Object.entries(answerMap).every(([id, value]) => (
+          promptStatements.statements.some((statement) => statement.id === id)
+          && ['true', 'false'].includes(value)
+        ));
+      if (promptStatements ? !isValidStatementMap : !['true', 'false'].includes(selectedOption)) {
+        fields[`answers.${question.id}.selectedOption`] = promptStatements
+          ? 'Select a valid answer for each statement.'
+          : 'Select True or False.';
+      }
     }
     return {
       questionId: question.id,
@@ -239,7 +281,12 @@ const sanitizeAnswers = (input, questions, existingAnswers = []) => {
 const isAnswerComplete = (question, answer) => {
   if (!answer) return false;
   if (question.type === 'multiple_choice') return Boolean(answer.selectedOption);
-  if (question.type === 'true_false') return ['true', 'false'].includes(answer.selectedOption);
+  if (question.type === 'true_false') {
+    const promptStatements = getTrueFalseStatements(question.prompt);
+    if (!promptStatements) return ['true', 'false'].includes(answer.selectedOption);
+    const answerMap = parseTrueFalseMap(answer.selectedOption);
+    return Boolean(answerMap && promptStatements.statements.every(({ id }) => ['true', 'false'].includes(answerMap[id])));
+  }
   if (['diagram', 'file'].includes(question.type)) return Boolean(answer.attachment?.storedName);
   return Boolean(htmlToPlainText(answer.text));
 };
@@ -321,7 +368,16 @@ const buildLocalSuggestion = (assessment, submission) => {
     const answer = answerByQuestion.get(question.id);
     let score = null;
     let feedback = 'Manual teacher review is required for this response.';
-    if (question.type === 'multiple_choice' || question.type === 'true_false') {
+    const promptStatements = question.type === 'true_false' ? getTrueFalseStatements(question.prompt) : null;
+    if (promptStatements) {
+      const answerMap = parseTrueFalseMap(answer?.selectedOption);
+      const correctMap = parseTrueFalseMap(question.correctAnswer);
+      if (answerMap && correctMap) {
+        const correctCount = promptStatements.statements.filter(({ id }) => answerMap[id] === correctMap[id]).length;
+        score = roundMark(question.marks * correctCount / promptStatements.statements.length);
+        feedback = `${correctCount} of ${promptStatements.statements.length} statements match the marking scheme.`;
+      }
+    } else if (question.type === 'multiple_choice' || question.type === 'true_false') {
       const isCorrect = answer?.selectedOption && answer.selectedOption === question.correctAnswer;
       score = isCorrect ? question.marks : 0;
       feedback = isCorrect ? 'The selected answer matches the marking scheme.' : 'The selected answer does not match the marking scheme.';

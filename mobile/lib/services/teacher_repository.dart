@@ -15,6 +15,41 @@ class TeacherRepository {
   Future<List<Map<String, dynamic>>> modules() =>
       _api.getList('/teacher/modules');
 
+  Future<List<Map<String, dynamic>>> assessments() =>
+      _api.getList('/teacher/assessments');
+
+  Future<Map<String, dynamic>> createAssessment({
+    required String module,
+    required String className,
+    required String assessmentType,
+    required String term,
+    required double maximumMarks,
+    required String assessmentNumber,
+    String assessmentCategory = 'Formative Assessment',
+    String description = '',
+  }) => _api.post(
+    '/teacher/assessments',
+    body: {
+      'module': module,
+      'className': className,
+      'assessmentType': assessmentType,
+      'assessmentCategory': assessmentCategory,
+      'term': term,
+      'maximumMarks': maximumMarks,
+      'assessmentNumber': assessmentNumber,
+      'description': description,
+    },
+  );
+
+  Future<Map<String, dynamic>> saveAssessmentMarks({
+    required String assessmentId,
+    required String term,
+    required List<Map<String, dynamic>> records,
+  }) => _api.post(
+    '/teacher/marks/bulk',
+    body: {'assessmentId': assessmentId, 'term': term, 'records': records},
+  );
+
   Future<List<Map<String, dynamic>>> attendance({
     required DateTime date,
     String className = '',

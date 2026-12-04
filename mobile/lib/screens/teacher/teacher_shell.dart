@@ -1,3 +1,9 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -31,6 +37,10 @@ class _TeacherShellState extends State<TeacherShell> {
   String _activeSection = 'Dashboard';
   Map<String, dynamic> _sectionData = {};
   List<Map<String, dynamic>> _sectionRows = [];
+  List<Map<String, dynamic>> _assessmentRows = [];
+  bool _assessmentsLoading = false;
+  bool _profileSaving = false;
+  String? _profileError;
   String _themePreference = 'system';
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   String _className = '';
@@ -125,8 +135,32 @@ class _TeacherShellState extends State<TeacherShell> {
         await _loadWorkspace();
       case 'Conduct':
         await _loadConduct();
+      case 'Manage Marks':
+      case 'Assessments':
+        await _loadAssessments();
       default:
         break;
+    }
+  }
+
+  Future<void> _loadAssessments() async {
+    setState(() {
+      _assessmentsLoading = true;
+      _error = null;
+    });
+    try {
+      final rows = await _repository.assessments();
+      if (mounted)
+        setState(() {
+          _assessmentRows = rows;
+          _assessmentsLoading = false;
+        });
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _error = error.toString();
+          _assessmentsLoading = false;
+        });
     }
   }
 
@@ -255,7 +289,7 @@ class _TeacherShellState extends State<TeacherShell> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.school_rounded, size: 32),
+                _profilePhoto(size: 54),
                 const SizedBox(height: 8),
                 Text(
                   widget.session.name,
@@ -321,8 +355,6 @@ class _TeacherShellState extends State<TeacherShell> {
   Future<void> _refreshSection() async {
     switch (_activeSection) {
       case 'Dashboard':
-      case 'Manage Marks':
-      case 'Assessments':
       case 'My Classes':
       case 'Student Records':
         await _load();
@@ -336,6 +368,9 @@ class _TeacherShellState extends State<TeacherShell> {
         await _loadWorkspace();
       case 'Conduct':
         await _loadConduct();
+      case 'Manage Marks':
+      case 'Assessments':
+        await _loadAssessments();
     }
   }
 
@@ -1150,6 +1185,63 @@ class _TeacherShellState extends State<TeacherShell> {
       ),
       const SizedBox(height: 18),
       Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Profile photo',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Choose a square PNG, JPEG, or WebP photo for your school account.',
+              ),
+              const SizedBox(height: 16),
+              Center(child: _profilePhoto(size: 88)),
+              const SizedBox(height: 12),
+              if (_profileError != null)
+                Text(
+                  _profileError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _profileSaving
+                          ? null
+                          : () => _changeProfilePicture(),
+                      icon: _profileSaving
+                          ? const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.photo_camera_back_outlined),
+                      label: Text(
+                        _profileSaving ? 'Saving photo…' : 'Change photo',
+                      ),
+                    ),
+                  ),
+                  if (widget.session.profilePic.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    IconButton.filledTonal(
+                      tooltip: 'Remove photo',
+                      onPressed: _profileSaving
+                          ? null
+                          : () => _changeProfilePicture(remove: true),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 18),
+      Card(
         child: ListTile(
           leading: const Icon(Icons.account_circle_outlined),
           title: Text(widget.session.name),
@@ -1160,6 +1252,36 @@ class _TeacherShellState extends State<TeacherShell> {
       ),
     ],
   );
+
+  Widget _profilePhoto({double size = 48}) {
+    final value = widget.session.profilePic;
+    Widget image;
+    if (value.startsWith('data:image/') && value.contains(',')) {
+      image = Image.memory(
+        base64Decode(value.substring(value.indexOf(',') + 1)),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Icon(Icons.person_rounded, size: size * .65),
+      );
+    } else if (value.startsWith('http')) {
+      image = Image.network(
+        value,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Icon(Icons.person_rounded, size: size * .65),
+      );
+    } else {
+      image = Icon(Icons.person_rounded, size: size * .65);
+    }
+    return CircleAvatar(
+      radius: size / 2,
+      child: ClipOval(
+        child: SizedBox(width: size, height: size, child: image),
+      ),
+    );
+  }
 
   Widget _home() {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -1399,8 +1521,65 @@ class _TeacherShellState extends State<TeacherShell> {
             children: [
               Expanded(
                 child: Text(
-                  'Marks entered',
+                  'Manage marks & assessments',
                   style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: _modules.isEmpty
+                    ? null
+                    : _showCreateAssessmentDialog,
+                icon: const Icon(Icons.add_task_rounded),
+                label: const Text('New assessment'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          Text(
+            'Previous assessments',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          if (_assessmentsLoading)
+            const LinearProgressIndicator()
+          else if (_assessmentRows.isEmpty)
+            const DataEmptyView(
+              title: 'No assessment records yet',
+              message: 'Create an assessment or refresh to load existing class records.',
+              icon: Icons.assignment_outlined,
+            )
+          else
+            ..._assessmentRows.map((assessment) {
+              final students = asMapList(assessment['students']);
+              final saved = asInt(assessment['savedCount']);
+              final complete = students.isNotEmpty && saved >= students.length;
+              return Card(
+                child: ListTile(
+                  leading: CircleAvatar(
+                    child: Icon(
+                      complete ? Icons.check_rounded : Icons.play_arrow_rounded,
+                    ),
+                  ),
+                  title: Text(
+                    '${asString(assessment['assessmentType'])} ${asString(assessment['assessmentNumber'])} · ${asString(assessment['module'])}',
+                  ),
+                  subtitle: Text(
+                    '${asString(assessment['className'])} · ${asString(assessment['term'])}\n$saved of ${students.length} marks saved',
+                    maxLines: 2,
+                  ),
+                  isThreeLine: true,
+                  trailing: Text(complete ? 'Review' : 'Resume'),
+                  onTap: () => _resumeAssessment(assessment),
+                ),
+              );
+            }),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Marks entered',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
               IconButton.filledTonal(
@@ -1408,11 +1587,10 @@ class _TeacherShellState extends State<TeacherShell> {
                     ? null
                     : _showMarkDialog,
                 icon: const Icon(Icons.add),
-                tooltip: 'Record a mark',
+                tooltip: 'Record a standalone mark',
               ),
             ],
           ),
-          const SizedBox(height: 8),
           if (_marks.isEmpty)
             const DataEmptyView(
               title: 'No marks recorded',
@@ -1481,6 +1659,107 @@ class _TeacherShellState extends State<TeacherShell> {
       ),
     );
     if (created == true && mounted) await _load();
+  }
+
+  Future<void> _showCreateAssessmentDialog() async {
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CreateTeacherAssessmentDialog(
+        modules: _modules,
+        repository: _repository,
+      ),
+    );
+    if (created == true && mounted) await _loadAssessments();
+  }
+
+  Future<void> _resumeAssessment(Map<String, dynamic> assessment) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _ResumeAssessmentDialog(
+        assessment: assessment,
+        repository: _repository,
+      ),
+    );
+    if (saved == true && mounted) await _loadAssessments();
+  }
+
+  Future<void> _changeProfilePicture({bool remove = false}) async {
+    final authController = context.read<AuthController>();
+    setState(() {
+      _profileSaving = true;
+      _profileError = null;
+    });
+    try {
+      var profilePic = '';
+      if (!remove) {
+        final file = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp'],
+        );
+        if (file == null) return;
+        final bytes = await file.readAsBytes();
+        profilePic = await _profileDataUrl(bytes);
+      }
+      if (!mounted) return;
+      await authController.updateProfilePicture(profilePic);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              remove ? 'Profile photo removed.' : 'Profile photo updated.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _profileError = error.toString());
+    } finally {
+      if (mounted) setState(() => _profileSaving = false);
+    }
+  }
+
+  Future<String> _profileDataUrl(List<int> sourceBytes) async {
+    if (sourceBytes.isEmpty) throw Exception('The selected image is empty.');
+    for (final dimension in [512, 384, 256, 192, 128]) {
+      final codec = await ui.instantiateImageCodec(
+        Uint8List.fromList(sourceBytes),
+        targetWidth: dimension,
+        targetHeight: dimension,
+      );
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final side = math.min(image.width, image.height).toDouble();
+      final source = ui.Rect.fromLTWH(
+        (image.width - side) / 2,
+        (image.height - side) / 2,
+        side,
+        side,
+      );
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawImageRect(
+        image,
+        source,
+        ui.Rect.fromLTWH(0, 0, dimension.toDouble(), dimension.toDouble()),
+        ui.Paint()..filterQuality = ui.FilterQuality.high,
+      );
+      final cropped = await recorder.endRecording().toImage(
+        dimension,
+        dimension,
+      );
+      final data = await cropped.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      cropped.dispose();
+      codec.dispose();
+      if (data == null) continue;
+      final bytes = data.buffer.asUint8List();
+      if (bytes.length <= 400 * 1024) {
+        return 'data:image/png;base64,${base64Encode(bytes)}';
+      }
+    }
+    throw Exception(
+      'This image is too detailed to fit the 400 KB photo limit. Choose another image.',
+    );
   }
 }
 
@@ -1694,6 +1973,420 @@ class _RecordMarkDialogState extends State<_RecordMarkDialog> {
         testName: _testController.text.trim(),
         marks: mark,
         totalMarks: maximum,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _error = error.toString();
+          _saving = false;
+        });
+    }
+  }
+}
+
+class _CreateTeacherAssessmentDialog extends StatefulWidget {
+  const _CreateTeacherAssessmentDialog({
+    required this.modules,
+    required this.repository,
+  });
+
+  final List<Map<String, dynamic>> modules;
+  final TeacherRepository repository;
+
+  @override
+  State<_CreateTeacherAssessmentDialog> createState() =>
+      _CreateTeacherAssessmentDialogState();
+}
+
+class _CreateTeacherAssessmentDialogState
+    extends State<_CreateTeacherAssessmentDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _maximum = TextEditingController(text: '100');
+  final _description = TextEditingController();
+  String? _moduleAssignmentId;
+  String _type = 'CAT';
+  String _category = 'Formative Assessment';
+  String _term = 'Term 1';
+  String _number = 'Assessment 1';
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.modules.isNotEmpty)
+      _moduleAssignmentId = asString(widget.modules.first['_id']);
+  }
+
+  @override
+  void dispose() {
+    _maximum.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  Map<String, dynamic>? get _assignment =>
+      widget.modules.cast<Map<String, dynamic>?>().firstWhere(
+        (module) => asString(module?['_id']) == _moduleAssignmentId,
+        orElse: () => null,
+      );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Create class assessment'),
+    content: SizedBox(
+      width: 460,
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: _moduleAssignmentId,
+                decoration: const InputDecoration(
+                  labelText: 'Assigned module and class',
+                ),
+                items: widget.modules
+                    .map(
+                      (module) => DropdownMenuItem(
+                        value: asString(module['_id']),
+                        child: Text(
+                          '${asString(module['name'])} · ${asString(module['className'])}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _moduleAssignmentId = value),
+                validator: (value) =>
+                    value == null ? 'Choose an assigned module.' : null,
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _type,
+                decoration: const InputDecoration(labelText: 'Assessment type'),
+                items: const [
+                  DropdownMenuItem(value: 'CAT', child: Text('CAT')),
+                  DropdownMenuItem(value: 'COCA', child: Text('COCA')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _type = value);
+                      },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'Formative Assessment',
+                    child: Text('Formative assessment'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Integrated Assessment',
+                    child: Text('Integrated assessment'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Comprehensive Assessment',
+                    child: Text('Comprehensive assessment'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Re-assessment',
+                    child: Text('Re-assessment'),
+                  ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _category = value);
+                      },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _term,
+                decoration: const InputDecoration(labelText: 'Term'),
+                items: const [
+                  DropdownMenuItem(value: 'Term 1', child: Text('Term 1')),
+                  DropdownMenuItem(value: 'Term 2', child: Text('Term 2')),
+                  DropdownMenuItem(value: 'Term 3', child: Text('Term 3')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _term = value);
+                      },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _number,
+                decoration: const InputDecoration(
+                  labelText: 'Assessment number',
+                ),
+                items: [
+                  for (var i = 1; i <= 10; i++)
+                    DropdownMenuItem(
+                      value: 'Assessment $i',
+                      child: Text('Assessment $i'),
+                    ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _number = value);
+                      },
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _maximum,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Maximum marks'),
+                validator: (value) {
+                  final maximum = double.tryParse(value ?? '');
+                  return maximum == null || maximum <= 0
+                      ? 'Enter a maximum greater than zero.'
+                      : null;
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _description,
+                maxLength: 5000,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Instructions (optional)',
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _saving ? null : () => Navigator.pop(context, false),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _saving ? null : _create,
+        child: Text(_saving ? 'Creating…' : 'Create assessment'),
+      ),
+    ],
+  );
+
+  Future<void> _create() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final assignment = _assignment;
+    if (assignment == null) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.repository.createAssessment(
+        module: asString(assignment['name']),
+        className: asString(assignment['className']),
+        assessmentType: _type,
+        assessmentCategory: _category,
+        term: _term,
+        maximumMarks: double.parse(_maximum.text),
+        assessmentNumber: _number,
+        description: _description.text.trim(),
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _error = error.toString();
+          _saving = false;
+        });
+    }
+  }
+}
+
+class _ResumeAssessmentDialog extends StatefulWidget {
+  const _ResumeAssessmentDialog({
+    required this.assessment,
+    required this.repository,
+  });
+
+  final Map<String, dynamic> assessment;
+  final TeacherRepository repository;
+
+  @override
+  State<_ResumeAssessmentDialog> createState() =>
+      _ResumeAssessmentDialogState();
+}
+
+class _ResumeAssessmentDialogState extends State<_ResumeAssessmentDialog> {
+  final Map<String, TextEditingController> _scores = {};
+  final Set<String> _savedStudents = {};
+  bool _saving = false;
+  String? _error;
+
+  List<Map<String, dynamic>> get _students =>
+      asMapList(widget.assessment['students']);
+  Map<String, dynamic> get _savedMarks {
+    final result = <String, Map<String, dynamic>>{};
+    for (final mark in asMapList(widget.assessment['marks'])) {
+      result[asString(mark['student'])] = mark;
+    }
+    return result;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final marks = _savedMarks;
+    for (final student in _students) {
+      final id = asString(student['_id']);
+      final mark = marks[id];
+      final savedValue = mark?['originalMarks'] ?? mark?['marks'];
+      _scores[id] = TextEditingController(text: savedValue?.toString() ?? '');
+      if (mark != null) _savedStudents.add(id);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _scores.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(
+      'Resume ${asString(widget.assessment['assessmentType'])} ${asString(widget.assessment['assessmentNumber'])}',
+    ),
+    content: SizedBox(
+      width: 520,
+      height: math.min(560, MediaQuery.sizeOf(context).height * .65),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${asString(widget.assessment['module'])} · ${asString(widget.assessment['className'])} · ${asString(widget.assessment['term'])}  |  ${asString(widget.assessment['maximumMarks'])} marks',
+          ),
+          const SizedBox(height: 10),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: _students.length,
+              itemBuilder: (context, index) {
+                final student = _students[index];
+                final id = asString(student['_id']);
+                final saved = _savedStudents.contains(id);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          asString(student['name']),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 100,
+                        child: TextField(
+                          controller: _scores[id],
+                          enabled: !saved && !_saving,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: saved ? 'Saved' : 'Score',
+                            suffixText:
+                                '/${asString(widget.assessment['maximumMarks'])}',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      if (saved)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 8),
+                          child: Icon(Icons.lock_outline, size: 18),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _saving ? null : () => Navigator.pop(context, false),
+        child: const Text('Close'),
+      ),
+      FilledButton(
+        onPressed: _saving ? null : _save,
+        child: Text(_saving ? 'Saving…' : 'Save marks'),
+      ),
+    ],
+  );
+
+  Future<void> _save() async {
+    final maximumMarks = asDouble(widget.assessment['maximumMarks']) ?? 0;
+    final records = <Map<String, dynamic>>[];
+    for (final student in _students) {
+      final id = asString(student['_id']);
+      if (_savedStudents.contains(id)) continue;
+      final value = _scores[id]?.text.trim() ?? '';
+      if (value.isEmpty) continue;
+      final score = double.tryParse(value);
+      if (score == null || score < 0 || score > maximumMarks) {
+        setState(
+          () => _error =
+              'Enter a valid score from 0 to ${asString(widget.assessment['maximumMarks'])}.',
+        );
+        return;
+      }
+      records.add({'studentId': id, 'marks': score});
+    }
+    if (records.isEmpty) {
+      setState(() => _error = 'Enter at least one new score before saving.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.repository.saveAssessmentMarks(
+        assessmentId: asString(widget.assessment['_id']),
+        term: asString(widget.assessment['term']),
+        records: records,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (error) {

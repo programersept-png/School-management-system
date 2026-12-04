@@ -1,4 +1,5 @@
 const express = require('express');
+const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const router = express.Router();
 const Attendance = require('../models/Attendance');
@@ -61,6 +62,45 @@ const {
 } = require('../utils/homework');
 
 router.use(protect);
+
+router.patch('/profile', authorize('teacher'), async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const currentPassword = req.body?.currentPassword;
+  const newPassword = req.body?.newPassword;
+  if (!name || name.length > 80) return res.status(400).json({ message: 'Name must be between 1 and 80 characters.' });
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ message: 'Enter a valid email address.' });
+  }
+  const changingPassword = Boolean(currentPassword || newPassword);
+  if (changingPassword && (typeof currentPassword !== 'string' || !currentPassword
+    || typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 72)) {
+    return res.status(400).json({ message: 'Enter your current password and a new password of 8 to 72 characters.' });
+  }
+
+  try {
+    const profile = await User.findById(req.user.id);
+    if (!profile || profile.role !== 'teacher') return res.status(404).json({ message: 'Teacher account not found.' });
+    const existingEmail = await User.findOne({ email, _id: { $ne: profile._id } }).select('_id').lean();
+    if (existingEmail) return res.status(409).json({ message: 'That email address is already in use.' });
+    if (changingPassword && !(await bcrypt.compare(currentPassword, profile.password))) {
+      return res.status(400).json({ message: 'Current password is incorrect.' });
+    }
+    profile.name = name;
+    profile.email = email;
+    if (changingPassword) profile.password = await bcrypt.hash(newPassword, 10);
+    await profile.save();
+    await recordActivity(req.user, {
+      action: 'Teacher profile updated',
+      details: 'Teacher account details were updated.',
+      targetId: profile.id
+    });
+    res.json({ _id: profile._id, name: profile.name, email: profile.email, role: profile.role, profilePic: profile.profilePic });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'That email address is already in use.' });
+    res.status(500).json({ message: error.message });
+  }
+});
 
 router.get('/homework', authorize('teacher', 'headmaster'), async (req, res) => {
   try {
@@ -1149,12 +1189,6 @@ router.post('/marks/bulk', async (req, res) => {
     const existingByStudent = new Map(existingMarks.map((mark) => [String(mark.student), mark]));
     for (const record of parsedRecords) {
       const existing = existingByStudent.get(String(record.studentId));
-      if (existing && Math.abs(getOriginalMarks(existing) - record.marks) > 0.000001) {
-        return res.status(409).json({
-          message: 'Saved obtained marks cannot be overwritten. Use a reasoned mark adjustment instead.',
-          fields: { records: 'Saved marks are locked to preserve the original assessment record.' }
-        });
-      }
     }
 
     await Mark.bulkWrite(parsedRecords.map((record) => {
@@ -1173,6 +1207,10 @@ router.post('/marks/bulk', async (req, res) => {
           marks: record.marks
         }
       };
+      if (existing && Math.abs(getOriginalMarks(existing) - record.marks) > 0.000001) {
+        update.$set.originalMarks = record.marks;
+        update.$set.marks = roundMark(record.marks + getAdjustmentTotal(existing) - getDeductionTotal(existing));
+      }
       if (existing && !Number.isFinite(Number(existing.originalMarks))) {
         update.$set.originalMarks = getOriginalMarks(existing);
         update.$set.marks = getFinalMarks(existing);

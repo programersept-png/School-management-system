@@ -90,6 +90,21 @@ class AuthController extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> updateProfilePicture(String profilePic) async {
+    final session = _session;
+    if (session == null) return;
+    final response = await _api.patch(
+      '/auth/profile-picture',
+      body: {'profilePic': profilePic},
+    );
+    final updated = session.copyWith(
+      profilePic: response['profilePic']?.toString() ?? '',
+    );
+    await _storage.write(jsonEncode(updated.toJson()));
+    _session = updated;
+    _notify();
+  }
+
   void _handleUnauthorized() {
     if (_disposed) return;
     _session = null;

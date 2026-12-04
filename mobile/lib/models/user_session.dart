@@ -17,15 +17,16 @@ class UserSession {
   final String profilePic;
   final String themePreference;
 
-  UserSession copyWith({String? themePreference}) => UserSession(
-    id: id,
-    name: name,
-    email: email,
-    role: role,
-    token: token,
-    profilePic: profilePic,
-    themePreference: themePreference ?? this.themePreference,
-  );
+  UserSession copyWith({String? themePreference, String? profilePic}) =>
+      UserSession(
+        id: id,
+        name: name,
+        email: email,
+        role: role,
+        token: token,
+        profilePic: profilePic ?? this.profilePic,
+        themePreference: themePreference ?? this.themePreference,
+      );
 
   String get roleLabel => switch (role) {
     'dean_of_studies' => 'Dean of Studies',

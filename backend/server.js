@@ -15,6 +15,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/teacher', require('./routes/teacher'));
 app.use('/api/dean-studies', require('./routes/deanStudies'));
 app.use('/api/headmaster', require('./routes/headmaster'));
+app.use('/api/super-admin', require('./routes/superAdmin'));
 app.use('/api/dean-discipline', require('./routes/deanDiscipline'));
 app.use('/api/student', require('./routes/student'));
 app.use('/api/online-assessments', require('./routes/onlineAssessments'));

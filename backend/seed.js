@@ -14,6 +14,7 @@ mongoose.connect(process.env.MONGO_URI).then(async () => {
     { name: 'Dr. Kayitare Jean', email: 'dean.studies@mubuga.edu', password: hashedPassword, role: 'dean_of_studies' },
     { name: 'Mr. Kayitare Jean', email: 'headmaster@mubuga.edu', password: hashedPassword, role: 'headmaster' },
     { name: 'Mr. Hakizimana', email: 'dean.discipline@mubuga.edu', password: hashedPassword, role: 'dean_of_discipline' },
+    { name: 'Mubuga Platform Admin', email: 'superadmin@mubuga.edu', password: hashedPassword, role: 'super_admin' },
   ];
 
   await Promise.all(staffAccounts.map(({ email, ...account }) => User.updateOne(

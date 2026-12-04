@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const AnswerSchema = new mongoose.Schema({
   questionId: { type: String, required: true, trim: true, maxlength: 80 },
   text: { type: String, default: '', maxlength: 50000 },
-  selectedOption: { type: String, default: '', maxlength: 80 },
+  selectedOption: { type: String, default: '', maxlength: 5000 },
   attachment: {
     originalName: { type: String, default: '', maxlength: 255 },
     storedName: { type: String, default: '', maxlength: 128 },

@@ -7,7 +7,7 @@ const UserSchema = new mongoose.Schema({
   password: { type: String, required: true },
   role: { 
     type: String, 
-    enum: ['teacher', 'dean_of_studies', 'headmaster', 'dean_of_discipline'], 
+    enum: ['teacher', 'dean_of_studies', 'headmaster', 'dean_of_discipline', 'super_admin'],
     required: true 
   },
   profilePic: {
