@@ -14,7 +14,6 @@ mongoose.connect(process.env.MONGO_URI).then(async () => {
     { name: 'Dr. Kayitare Jean', email: 'dean.studies@mubuga.edu', password: hashedPassword, role: 'dean_of_studies' },
     { name: 'Mr. Kayitare Jean', email: 'headmaster@mubuga.edu', password: hashedPassword, role: 'headmaster' },
     { name: 'Mr. Hakizimana', email: 'dean.discipline@mubuga.edu', password: hashedPassword, role: 'dean_of_discipline' },
-    { name: 'Mubuga Platform Admin', email: 'superadmin@mubuga.edu', password: hashedPassword, role: 'super_admin' },
   ];
 
   await Promise.all(staffAccounts.map(({ email, ...account }) => User.updateOne(
@@ -22,6 +21,18 @@ mongoose.connect(process.env.MONGO_URI).then(async () => {
     { $setOnInsert: { email, ...account } },
     { upsert: true }
   )));
+
+  // Keep the local development Super Admin credentials in sync when the seed
+  // script is rerun, including when an older account already exists.
+  await User.updateOne(
+    { email: 'superadmin@mubuga.edu' },
+    { $set: {
+      name: 'Mubuga Platform Admin',
+      password: hashedPassword,
+      role: 'super_admin'
+    } },
+    { upsert: true }
+  );
 
   const [teacher, mathematics] = await Promise.all([
     User.findOne({ email: 'teacher@mubuga.edu' }).select('_id'),

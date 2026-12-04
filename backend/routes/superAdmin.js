@@ -3,6 +3,7 @@ const router = express.Router();
 const Assessment = require('../models/Assessment');
 const AuditLog = require('../models/AuditLog');
 const GeneratedReport = require('../models/GeneratedReport');
+const LearnerReportApproval = require('../models/LearnerReportApproval');
 const Module = require('../models/Module');
 const ReportSettings = require('../models/ReportSettings');
 const SchoolClass = require('../models/SchoolClass');
@@ -133,6 +134,48 @@ router.get('/users', async (req, res) => {
       }))
     ].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
     res.set('Cache-Control', 'no-store').json({ accounts });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/operations', async (req, res) => {
+  try {
+    const [classes, modules, approvals, reports, reportCounts, assessmentCounts, auditCount] = await Promise.all([
+      SchoolClass.find().select('name createdAt').sort({ name: 1 }).lean(),
+      Module.find().select('name code description createdAt').sort({ name: 1 }).lean(),
+      LearnerReportApproval.find().select('className studentName term status requestedAt reviewedAt')
+        .populate('requestedBy', 'name role').populate('student', 'name studentId')
+        .sort({ requestedAt: -1 }).limit(30).lean(),
+      GeneratedReport.find().select('category reportTypeLabel format publishable targetType status reportingDate academicYear term className generatedAt publishedAt')
+        .populate('generatedBy', 'name role').sort({ generatedAt: -1 }).limit(30).lean(),
+      GeneratedReport.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+      Assessment.aggregate([
+        { $match: { deliveryMode: 'online' } },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ]),
+      AuditLog.countDocuments()
+    ]);
+    res.set('Cache-Control', 'no-store').json({
+      classes,
+      modules,
+      approvals: approvals.map((item) => ({
+        _id: String(item._id), className: item.className, studentName: item.student?.name || item.studentName || 'Whole class',
+        studentId: item.student?.studentId || '', term: item.term, status: item.status,
+        requestedAt: item.requestedAt, reviewedAt: item.reviewedAt,
+        requestedBy: item.requestedBy?.name || 'Staff', requestedByRole: item.requestedBy?.role || ''
+      })),
+      reports: reports.map((item) => ({
+        _id: String(item._id), category: item.category, reportType: item.reportTypeLabel,
+        format: item.format, publishable: item.publishable, targetType: item.targetType,
+        status: item.status, reportingDate: item.reportingDate, academicYear: item.academicYear,
+        term: item.term, className: item.className, generatedAt: item.generatedAt,
+        publishedAt: item.publishedAt, generatedBy: item.generatedBy?.name || 'Staff'
+      })),
+      reportCounts: Object.fromEntries(reportCounts.map(({ _id, count }) => [_id, count])),
+      assessmentCounts: Object.fromEntries(assessmentCounts.map(({ _id, count }) => [_id || 'unspecified', count])),
+      auditCount
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

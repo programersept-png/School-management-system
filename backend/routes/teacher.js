@@ -1187,10 +1187,6 @@ router.post('/marks/bulk', async (req, res) => {
       student: { $in: studentIds }
     }).lean();
     const existingByStudent = new Map(existingMarks.map((mark) => [String(mark.student), mark]));
-    for (const record of parsedRecords) {
-      const existing = existingByStudent.get(String(record.studentId));
-    }
-
     await Mark.bulkWrite(parsedRecords.map((record) => {
       const existing = existingByStudent.get(String(record.studentId));
       const update = {
@@ -1201,19 +1197,19 @@ router.post('/marks/bulk', async (req, res) => {
           totalMarks: parsedTotal,
           enteredBy: new mongoose.Types.ObjectId(req.user.id),
           assessment: new mongoose.Types.ObjectId(assessment.id)
-        },
-        $setOnInsert: {
-          originalMarks: record.marks,
-          marks: record.marks
         }
       };
-      if (existing && Math.abs(getOriginalMarks(existing) - record.marks) > 0.000001) {
-        update.$set.originalMarks = record.marks;
-        update.$set.marks = roundMark(record.marks + getAdjustmentTotal(existing) - getDeductionTotal(existing));
-      }
-      if (existing && !Number.isFinite(Number(existing.originalMarks))) {
-        update.$set.originalMarks = getOriginalMarks(existing);
-        update.$set.marks = getFinalMarks(existing);
+      if (existing) {
+        if (Math.abs(getOriginalMarks(existing) - record.marks) > 0.000001
+          || !Number.isFinite(Number(existing.originalMarks))) {
+          update.$set.originalMarks = record.marks;
+          update.$set.marks = roundMark(record.marks + getAdjustmentTotal(existing) - getDeductionTotal(existing));
+        }
+      } else {
+        update.$setOnInsert = {
+          originalMarks: record.marks,
+          marks: record.marks
+        };
       }
       return {
         updateOne: {
