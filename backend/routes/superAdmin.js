@@ -141,12 +141,13 @@ router.get('/users', async (req, res) => {
 
 router.get('/operations', async (req, res) => {
   try {
-    const [classes, modules, approvals, reports, reportCounts, assessmentCounts, auditCount] = await Promise.all([
+    const [classes, modules, approvals, approvalCounts, reports, reportCounts, assessmentCounts, auditCount] = await Promise.all([
       SchoolClass.find().select('name createdAt').sort({ name: 1 }).lean(),
       Module.find().select('name code description createdAt').sort({ name: 1 }).lean(),
       LearnerReportApproval.find().select('className studentName term status requestedAt reviewedAt')
         .populate('requestedBy', 'name role').populate('student', 'name studentId')
         .sort({ requestedAt: -1 }).limit(30).lean(),
+      LearnerReportApproval.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
       GeneratedReport.find().select('category reportTypeLabel format publishable targetType status reportingDate academicYear term className generatedAt publishedAt')
         .populate('generatedBy', 'name role').sort({ generatedAt: -1 }).limit(30).lean(),
       GeneratedReport.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
@@ -165,6 +166,7 @@ router.get('/operations', async (req, res) => {
         requestedAt: item.requestedAt, reviewedAt: item.reviewedAt,
         requestedBy: item.requestedBy?.name || 'Staff', requestedByRole: item.requestedBy?.role || ''
       })),
+      approvalCounts: Object.fromEntries(approvalCounts.map(({ _id, count }) => [_id, count])),
       reports: reports.map((item) => ({
         _id: String(item._id), category: item.category, reportType: item.reportTypeLabel,
         format: item.format, publishable: item.publishable, targetType: item.targetType,
