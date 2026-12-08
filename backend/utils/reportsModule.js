@@ -652,6 +652,7 @@ const getDeliveryNote = (format) => {
   if (format === 'SMS') return 'SMS summary prepared; no SMS gateway is configured, so nothing was sent.';
   if (format === 'PDF') return 'PDF output is produced client-side using the browser print dialog.';
   if (format === 'Excel') return 'Excel output is prepared client-side from this report payload.';
+  if (format === 'JSON') return 'JSON output is prepared client-side for API and application exchange.';
   return '';
 };
 

@@ -203,7 +203,12 @@ const guidanceReply = (intent, role) => {
   if (intent === 'messages') return 'Open Messages, choose a recipient, write your message, and send it. Use the inbox to read replies.';
   if (intent === 'reports') return role === 'student'
     ? 'Open Reports and choose Download CSV to export your assessment results.'
-    : 'Open the reports section for your role and choose the available report or export option.';
+    : `I see. Your system currently has four export formats:\n\n`
+      + `PDF | Portable Document Format | Print or share student report cards.\n`
+      + `Excel | Spreadsheet | View, calculate, edit and analyze marks.\n`
+      + `SMS | Short Message Service | Send student results or summaries to parents by phone.\n`
+      + `JSON | JavaScript Object Notation | Exchange student results between your web application, mobile app and API.\n\n`
+      + `Open the reports section, generate the learner report card, and select the format you need.`;
   if (intent === 'assessments') return role === 'teacher'
     ? 'Open Assessments to create an assessment, then use Manage Marks to enter and save student scores.'
     : 'Assessments are created by teachers. Open the academic report sections to review results.';

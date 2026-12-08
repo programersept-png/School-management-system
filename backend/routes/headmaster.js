@@ -604,7 +604,7 @@ const createSchoolAccount = async (req, res, fixedRole) => {
   const normalizedName = typeof name === 'string' ? name.trim() : '';
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const normalizedClass = typeof studentClass === 'string' ? studentClass.trim() : '';
-  const allowedRoles = ['teacher', 'dean_of_discipline', 'dean_of_studies', 'student'];
+  const allowedRoles = ['teacher', 'dean_of_discipline', 'dean_of_studies', 'admission_officer', 'student'];
 
   if (!normalizedName || !normalizedEmail || typeof password !== 'string'
     || !allowedRoles.includes(role)) {
@@ -658,6 +658,7 @@ const createSchoolAccount = async (req, res, fixedRole) => {
       teacher: 'Teacher',
       dean_of_discipline: 'Dean of Discipline',
       dean_of_studies: 'Dean of Studies',
+      admission_officer: 'Admission Officer',
       student: 'Student'
     }[role];
     await recordActivity(req.user, {
