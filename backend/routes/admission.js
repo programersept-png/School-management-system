@@ -59,6 +59,12 @@ router.post('/records', async (req, res) => {
   }
 
   try {
+    let assignedClass = normalize(body.class);
+    if (assignedClass) {
+      const matchingClass = await SchoolClass.findOne({ nameKey: assignedClass.toLowerCase() }).select('name');
+      if (!matchingClass) return res.status(400).json({ message: 'Select a class from the school class list.' });
+      assignedClass = matchingClass.name;
+    }
     const admission = await Admission.createWithGeneratedAdmissionNumber({
       name,
       dateOfBirth,
@@ -68,7 +74,7 @@ router.post('/records', async (req, res) => {
       parentGuardianPhone,
       parentGuardianEmail,
       academicYear,
-      class: normalize(body.class),
+      class: assignedClass,
       academicRecords: normalize(body.academicRecords),
       documents
     });
@@ -112,6 +118,9 @@ router.patch('/records/:id', async (req, res) => {
     if (!updates.documents) return res.status(400).json({ message: 'Student document verification details are invalid.' });
   }
   if (body.class !== undefined) updates.class = normalize(body.class);
+  if (updates.parentGuardianEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updates.parentGuardianEmail)) {
+    return res.status(400).json({ message: 'Enter a valid parent or guardian email address.' });
+  }
   if (body.admissionStatus !== undefined) {
     if (!statuses.includes(body.admissionStatus)) return res.status(400).json({ message: 'Select a valid admission status.' });
     updates.admissionStatus = body.admissionStatus;
