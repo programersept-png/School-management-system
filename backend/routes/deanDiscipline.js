@@ -26,6 +26,7 @@ const {
 const {
   getReportOptions,
   loadLearnerReport,
+  refreshRankingsForMarks,
   validateReportRequest
 } = require('../utils/learnerAssessmentReport');
 
@@ -944,6 +945,7 @@ router.post('/mark-deductions', async (req, res) => {
     const updatedMarks = await Mark.find({ _id: { $in: marks.map((mark) => mark._id) } })
       .populate('student', 'name studentId class')
       .lean();
+    await refreshRankingsForMarks(updatedMarks);
     const totalPoints = roundMark(parsedRecords.reduce((total, record) => total + record.points, 0));
     await recordActivity(req.user, {
       action: 'Behavior mark deduction applied',
@@ -1026,6 +1028,7 @@ router.delete('/mark-deductions/:deductionId', async (req, res) => {
     mark.originalMarks = originalMarks;
     mark.marks = getFinalMarks(mark);
     await mark.save();
+    await refreshRankingsForMarks([mark]);
     await recordActivity(req.user, {
       action: 'Behavior mark deduction reversed',
       details: `${deduction.points} mark(s) restored for ${mark.student} in ${mark.subject}. Reason: ${deduction.reason}`,

@@ -22,6 +22,16 @@ mongoose.connect(process.env.MONGO_URI).then(async () => {
     { upsert: true }
   )));
 
+  await User.updateOne(
+    { email: 'academicofficer@mubuga.edu' },
+    { $set: {
+      name: 'Academic Officer',
+      password: hashedPassword,
+      role: 'admission_officer'
+    } },
+    { upsert: true }
+  );
+
   // Keep the local development Super Admin credentials in sync when the seed
   // script is rerun, including when an older account already exists.
   await User.updateOne(

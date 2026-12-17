@@ -50,6 +50,7 @@ const {
   serializeTeacherGrade
 } = require('../utils/homeworkGrading');
 const { uploadHomework, handleHomeworkUploadError } = require('../middleware/homeworkUpload');
+const { refreshRankingsForMarks } = require('../utils/learnerAssessmentReport');
 const {
   deleteHomeworkAttachment,
   generateStoredName,
@@ -934,7 +935,7 @@ router.post('/attendance', async (req, res) => {
   }
 });
 
-router.get('/assessments', async (req, res) => {
+router.get('/assessments', authorize('teacher', 'headmaster'), async (req, res) => {
   try {
     const assignments = await ModuleAssignment.find({ teacher: req.user.id })
       .populate('module', 'name')
@@ -1029,7 +1030,7 @@ router.get('/assessments', async (req, res) => {
   }
 });
 
-router.post('/assessments', async (req, res) => {
+router.post('/assessments', authorize('teacher', 'headmaster'), async (req, res) => {
   if (!isRecord(req.body)) {
     return res.status(400).json({ message: 'Assessment details are required', fields: {} });
   }
@@ -1097,7 +1098,7 @@ router.post('/assessments', async (req, res) => {
   }
 });
 
-router.post('/marks/bulk', async (req, res) => {
+router.post('/marks/bulk', authorize('teacher', 'headmaster'), async (req, res) => {
   if (!isRecord(req.body)) {
     return res.status(400).json({ message: 'Assessment mark details are required', fields: {} });
   }
@@ -1238,6 +1239,8 @@ router.post('/marks/bulk', async (req, res) => {
       ...mark,
       ...getMarkBreakdown(mark)
     }));
+    // Run rankings refresh in background to avoid blocking response
+    refreshRankingsForMarks(storedMarks).catch(() => {});
 
     await recordActivity(req.user, {
       action: 'Assessment marks recorded',
@@ -1256,7 +1259,7 @@ router.post('/marks/bulk', async (req, res) => {
   }
 });
 
-router.post('/marks/adjustments', async (req, res) => {
+router.post('/marks/adjustments', authorize('teacher', 'headmaster'), async (req, res) => {
   if (!isRecord(req.body)) {
     return res.status(400).json({ message: 'Mark adjustment details are required', fields: {} });
   }
@@ -1316,6 +1319,7 @@ router.post('/marks/adjustments', async (req, res) => {
     });
     mark.marks = mark.markAdjustments[mark.markAdjustments.length - 1].finalMarks;
     await mark.save();
+    await refreshRankingsForMarks([mark]);
 
     await recordActivity(req.user, {
       action: 'Assessment mark adjusted',
@@ -1331,7 +1335,7 @@ router.post('/marks/adjustments', async (req, res) => {
   }
 });
 
-router.post('/marks', async (req, res) => {
+router.post('/marks', authorize('teacher', 'headmaster'), async (req, res) => {
   if (!isRecord(req.body)) {
     return res.status(400).json({ message: 'Student mark details are required', fields: {} });
   }
@@ -1371,6 +1375,8 @@ router.post('/marks', async (req, res) => {
       totalMarks: parsedTotal,
       enteredBy: req.user.id
     });
+    // Run rankings refresh in background to avoid blocking response
+    refreshRankingsForMarks([mark]).catch(() => {});
     await recordActivity(req.user, {
       action: 'Assessment mark recorded',
       details: `${subject.trim()} mark recorded for ${testName.trim()}.`,

@@ -69,17 +69,41 @@ test('calculates annual results only from Terms 1 to 3', () => {
   assert.equal(report.summary.classSize, 2);
 });
 
-test('uses competition ranking for tied class positions', () => {
-  const first = buildReport('Term 1', 'student-1');
-  const second = buildReport('Term 1', 'student-2');
+test('ranks complete students within their class using competition ranking', () => {
+  const classStudents = [
+    ...students,
+    { _id: 'student-3', studentId: 'STU003', name: 'Carol', class: 'L5 SOD', stream: 'A' },
+    { _id: 'student-4', studentId: 'STU004', name: 'Dora', class: 'L5 SOD', stream: 'A' },
+    { _id: 'other-class', studentId: 'STU005', name: 'Eve', class: 'L5 ICT', stream: 'A' }
+  ];
+  const reportInput = {
+    students: classStudents,
+    curriculumModules: [curriculumModules[0]],
+    marks: [
+      { student: 'student-1', subject: 'Mathematics', term: 'Term 1', marks: 90, totalMarks: 100 },
+      { student: 'student-2', subject: 'Mathematics', term: 'Term 1', marks: 90, totalMarks: 100 },
+      { student: 'student-3', subject: 'Mathematics', term: 'Term 1', marks: 75, totalMarks: 100 },
+      { student: 'other-class', subject: 'Mathematics', term: 'Term 1', marks: 100, totalMarks: 100 }
+    ],
+    term: 'Term 1',
+    academicYear: '2026-2027'
+  };
+  const first = buildLearnerReport({ ...reportInput, studentId: 'student-1' });
+  const tied = buildLearnerReport({ ...reportInput, studentId: 'student-2' });
+  const third = buildLearnerReport({ ...reportInput, studentId: 'student-3' });
+  const incomplete = buildLearnerReport({ ...reportInput, studentId: 'student-4' });
 
-  assert.equal(first.summary.position, 2);
-  assert.equal(second.summary.position, 1);
+  assert.equal(first.summary.position, 1);
+  assert.equal(tied.summary.position, 1);
+  assert.equal(third.summary.position, 3);
+  assert.equal(first.summary.classSize, 4);
+  assert.equal(first.summary.rankedStudentCount, 3);
+  assert.equal(incomplete.summary.position, null);
+  assert.equal(incomplete.summary.rankedStudentCount, 3);
 
-  const tiedFirst = buildReport('Annual', 'student-1');
-  const tiedSecond = buildReport('Annual', 'student-2');
-  assert.equal(tiedFirst.summary.position, 1);
-  assert.equal(tiedSecond.summary.position, 1);
+  const otherClass = buildLearnerReport({ ...reportInput, studentId: 'other-class' });
+  assert.equal(otherClass.summary.position, 1);
+  assert.equal(otherClass.summary.classSize, 1);
 });
 
 test('includes observed mark subjects that are not in the class curriculum', () => {

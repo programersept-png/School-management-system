@@ -478,7 +478,8 @@ router.patch('/profile', async (req, res) => {
       studentId: student.studentId,
       class: student.class,
       stream: student.stream,
-      phone: student.phone
+      phone: student.phone,
+      profilePic: student.profilePic
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

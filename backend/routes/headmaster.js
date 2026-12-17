@@ -26,6 +26,7 @@ const {
 const {
   getReportOptions,
   loadLearnerReport,
+  refreshRankingsForMarks,
   validateReportRequest
 } = require('../utils/learnerAssessmentReport');
 const { buildClassRoster } = require('../utils/classRoster');
@@ -396,6 +397,7 @@ router.patch('/marks/:markId', async (req, res) => {
     }
     mark.marks = getFinalMarks(mark);
     await mark.save();
+    await refreshRankingsForMarks([mark]);
 
     const student = await Student.findById(mark.student).select('name studentId').lean();
     await recordActivity(req.user, {
@@ -422,6 +424,7 @@ router.delete('/marks/:markId', async (req, res) => {
   try {
     const mark = await Mark.findByIdAndDelete(req.params.markId);
     if (!mark) return res.status(404).json({ message: 'Student mark not found' });
+    await refreshRankingsForMarks([mark]);
 
     const student = await Student.findById(mark.student).select('name studentId').lean();
     await recordActivity(req.user, {

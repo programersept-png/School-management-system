@@ -39,6 +39,7 @@ const {
 const {
   getReportOptions,
   loadLearnerReport,
+  refreshRankingsForMarks,
   validateReportRequest
 } = require('../utils/learnerAssessmentReport');
 
@@ -1005,6 +1006,7 @@ router.post('/attendance-deductions', async (req, res) => {
       if (result.matchedCount !== updatesByMark.size) {
         return res.status(409).json({ message: 'Marks changed while this attendance was being saved. Refresh the roster and try again.' });
       }
+      await refreshRankingsForMarks([...updatesByMark.values()].map(({ original }) => original));
     }
 
     const skippedNames = skipped.map((item) => item.name).join(', ');
