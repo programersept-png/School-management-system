@@ -1,0 +1,373 @@
+.wrapper {
+  display: grid;
+  gap: 18px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e5eaf1;
+}
+
+.headerIcon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: #eaf2ff;
+  color: #1769e0;
+  font-size: 19px;
+}
+
+.header h2 {
+  margin: 0 0 6px;
+  color: #172b4d;
+  font-size: 20px;
+}
+
+.header p {
+  max-width: 720px;
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.codeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.codeCard {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #dfe7f0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 16px rgba(23, 43, 71, .05);
+}
+
+.cardHeading,
+.cardHeading > div,
+.codeRow,
+.codeFacts,
+.confirmation > div {
+  display: flex;
+  align-items: center;
+}
+
+.cardHeading {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cardHeading > div {
+  min-width: 0;
+  gap: 9px;
+  color: #1769e0;
+}
+
+.cardHeading strong {
+  overflow: hidden;
+  color: #172b4d;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activeBadge,
+.inactiveBadge {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.activeBadge {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.inactiveBadge {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.codeRow {
+  gap: 8px;
+}
+
+.codeInput {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #cbd8e8;
+  border-radius: 8px;
+  outline: none;
+  background: #f8fbff;
+  color: #0b2265;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.codeInput:focus {
+  border-color: #1769e0;
+  box-shadow: 0 0 0 3px rgba(23, 105, 224, .12);
+}
+
+.copyButton,
+.generateButton,
+.confirmButton,
+.cancelButton {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 13px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.copyButton {
+  flex: 0 0 auto;
+  border: 1px solid #cbd8e8;
+  background: #fff;
+  color: #344761;
+}
+
+.copyButton:hover:not(:disabled) {
+  border-color: #93b4e8;
+  background: #f1f6ff;
+}
+
+.noCode {
+  display: flex;
+  min-height: 44px;
+  flex: 1;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px dashed #cbd8e8;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.codeFacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid #edf1f6;
+  border-bottom: 1px solid #edf1f6;
+}
+
+.codeFacts > div {
+  min-width: 0;
+}
+
+.codeFacts dt {
+  margin-bottom: 4px;
+  color: #718198;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.codeFacts dd {
+  margin: 0;
+  color: #172b4d;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.generateButton,
+.confirmButton {
+  justify-self: start;
+  border: 1px solid #1769e0;
+  background: #1769e0;
+  color: #fff;
+}
+
+.generateButton:hover:not(:disabled),
+.confirmButton:hover:not(:disabled) {
+  border-color: #0b56bd;
+  background: #0b56bd;
+  transform: translateY(-1px);
+}
+
+.cancelButton {
+  border: 1px solid #d7e0eb;
+  background: #fff;
+  color: #475569;
+}
+
+.cancelButton:hover:not(:disabled) {
+  border-color: #aebed2;
+  background: #f8fafc;
+}
+
+.copyButton:disabled,
+.generateButton:disabled,
+.confirmButton:disabled,
+.cancelButton:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.confirmation {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #fed7aa;
+  border-radius: 9px;
+  background: #fff7ed;
+}
+
+.confirmation p {
+  margin: 0;
+  color: #9a3412;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.confirmation > div {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.error,
+.notice,
+.emptyState {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.error {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.error button {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 750;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.notice {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.emptyState {
+  border: 1px dashed #cbd8e8;
+  background: #f8fafc;
+  color: #64748b;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .codeGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .codeCard {
+    padding: 15px;
+  }
+
+  .codeRow,
+  .confirmation > div {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .copyButton,
+  .generateButton,
+  .confirmButton,
+  .cancelButton {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copyButton,
+  .generateButton,
+  .confirmButton,
+  .cancelButton {
+    transition: none;
+  }
+}
+
+:global(html[data-theme='dark']) .header {
+  border-color: #2a3b55;
+}
+
+:global(html[data-theme='dark']) .header h2,
+:global(html[data-theme='dark']) .cardHeading strong,
+:global(html[data-theme='dark']) .codeFacts dd {
+  color: #e8eef8;
+}
+
+:global(html[data-theme='dark']) .header p,
+:global(html[data-theme='dark']) .codeFacts dt {
+  color: #a8b6ca;
+}
+
+:global(html[data-theme='dark']) .codeCard {
+  border-color: #2a3b55;
+  background: #16243a;
+  box-shadow: none;
+}
+
+:global(html[data-theme='dark']) .codeInput {
+  border-color: #3b506d;
+  background: #101c30;
+  color: #dbeafe;
+}
+
+:global(html[data-theme='dark']) .noCode,
+:global(html[data-theme='dark']) .emptyState {
+  border-color: #3b506d;
+  background: #101c30;
+  color: #a8b6ca;
+}
+
+:global(html[data-theme='dark']) .codeFacts {
+  border-color: #2a3b55;
+}
+
+:global(html[data-theme='dark']) .copyButton,
+:global(html[data-theme='dark']) .cancelButton {
+  border-color: #3b506d;
+  background: #16243a;
+  color: #dbeafe;
+}

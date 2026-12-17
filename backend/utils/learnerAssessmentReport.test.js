@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const {
   REPORT_MODES,
   buildLearnerReport,
+  getAcademicYear,
+  validateClassReportRequest,
   validateReportRequest
 } = require('./learnerAssessmentReport');
 
@@ -37,6 +39,11 @@ test('exposes fixed term cards and annual mode', () => {
   assert.deepEqual(REPORT_MODES, ['Term 1', 'Term 2', 'Term 3', 'Annual']);
 });
 
+test('falls back to the current academic year for an invalid mark timestamp', () => {
+  assert.match(getAcademicYear(new Date('invalid')), /^\d{4}-\d{4}$/);
+  assert.match(getAcademicYear('invalid'), /^\d{4}-\d{4}$/);
+});
+
 test('averages assessments within a term without treating missing terms as zero', () => {
   const report = buildReport('Term 1');
   const mathematics = report.modules.find((module) => module.name === 'Mathematics');
@@ -65,6 +72,26 @@ test('calculates annual results only from Terms 1 to 3', () => {
   assert.deepEqual(mathematics.annual.assessedTerms, ['Term 1', 'Term 2']);
   assert.equal(report.summary.percentage, 75);
   assert.equal(report.summary.status, 'Pass');
+  assert.equal(report.summary.position, null);
+  assert.equal(report.summary.classSize, 2);
+});
+
+test('ranks complete annual results using the average of assessed terms', () => {
+  const report = buildLearnerReport({
+    students,
+    curriculumModules: [curriculumModules[0]],
+    marks: [
+      { student: 'student-1', subject: 'Mathematics', term: 'Term 1', marks: 90, totalMarks: 100 },
+      { student: 'student-1', subject: 'Mathematics', term: 'Term 2', marks: 80, totalMarks: 100 },
+      { student: 'student-2', subject: 'Mathematics', term: 'Term 1', marks: 80, totalMarks: 100 },
+      { student: 'student-2', subject: 'Mathematics', term: 'Term 2', marks: 80, totalMarks: 100 }
+    ],
+    studentId: 'student-1',
+    term: 'Annual',
+    academicYear: '2026-2027'
+  });
+
+  assert.equal(report.summary.percentage, 85);
   assert.equal(report.summary.position, 1);
   assert.equal(report.summary.classSize, 2);
 });
@@ -104,6 +131,23 @@ test('ranks complete students within their class using competition ranking', () 
   const otherClass = buildLearnerReport({ ...reportInput, studentId: 'other-class' });
   assert.equal(otherClass.summary.position, 1);
   assert.equal(otherClass.summary.classSize, 1);
+});
+
+test('builds every class report card from one shared report calculation', () => {
+  const report = buildLearnerReport({
+    students,
+    curriculumModules,
+    marks,
+    studentId: 'student-1',
+    term: 'Term 1',
+    academicYear: '2026-2027',
+    includeAllReports: true
+  });
+
+  assert.deepEqual(report.reports.map((item) => item.student._id), ['student-1', 'student-2']);
+  assert.equal(report.reports[0].student.name, 'Alice');
+  assert.equal(report.reports[1].student.name, 'Bob');
+  assert.equal(report.reports[0].summary.classSize, 2);
 });
 
 test('includes observed mark subjects that are not in the class curriculum', () => {
@@ -224,4 +268,8 @@ test('validates report mode, class, and student ID', () => {
   assert.equal(validateReportRequest({ term: 'Annual', className: '', studentId: '507f1f77bcf86cd799439011' }).error, 'Choose a valid class.');
   assert.equal(validateReportRequest({ term: 'Annual', className: 'L5 SOD', studentId: 'invalid' }).error, 'Choose a valid student.');
   assert.equal(validateReportRequest({ term: 'Annual', className: 'L5 SOD', studentId: '507f1f77bcf86cd799439011' }).error, undefined);
+  assert.deepEqual(validateClassReportRequest({ term: 'Term 1', className: ' L5 SOD ' }).value, {
+    className: 'L5 SOD',
+    term: 'Term 1'
+  });
 });

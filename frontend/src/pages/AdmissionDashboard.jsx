@@ -1,0 +1,354 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  FaChartBar, FaClipboardCheck, FaFileAlt, FaExchangeAlt, FaRedo,
+  FaUserEdit, FaUserPlus, FaUsers
+} from 'react-icons/fa';
+import Sidebar from '../components/Sidebar';
+import api from '../services/api';
+import styles from './AdmissionDashboard.module.css';
+
+const documentNames = ['Birth certificate', 'Previous school report', 'Transfer certificate'];
+const tabs = [
+  { name: 'Dashboard', icon: <FaChartBar /> },
+  { name: 'Register Student', icon: <FaUserPlus /> },
+  { name: 'Student Records', icon: <FaUsers /> },
+  { name: 'Class Assignment', icon: <FaClipboardCheck /> },
+  { name: 'Transfers', icon: <FaExchangeAlt /> },
+  { name: 'Admission Reports', icon: <FaFileAlt /> }
+];
+
+const emptyForm = () => ({
+  name: '',
+  dateOfBirth: '',
+  gender: '',
+  address: '',
+  parentGuardianName: '',
+  parentGuardianPhone: '',
+  parentGuardianEmail: '',
+  class: '',
+  academicYear: `${new Date().getFullYear()}`,
+  academicRecords: '',
+  admissionStatus: 'Pending',
+  documents: documentNames.map((name) => ({ name, verified: false }))
+});
+
+const formatDate = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+};
+
+const readStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem('userInfo') || 'null');
+  } catch {
+    localStorage.removeItem('userInfo');
+    return null;
+  }
+};
+
+const exportCsv = (records) => {
+  const columns = ['Admission number', 'Student', 'Date of birth', 'Gender', 'Class', 'Academic year', 'Guardian', 'Guardian phone', 'Status'];
+  const rows = records.map((record) => [
+    record.admissionNumber, record.name, formatDate(record.dateOfBirth), record.gender,
+    record.class, record.academicYear, record.parentGuardianName, record.parentGuardianPhone,
+    record.admissionStatus
+  ]);
+  const csv = [columns, ...rows].map((row) => row.map((value) => `"${String(value || '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  link.download = 'admission-report.csv';
+  link.click();
+  URL.revokeObjectURL(link.href);
+};
+
+const RecordForm = ({ value, onChange, classes, onSubmit, submitLabel, submitting, onCancel, editMode = false }) => {
+  const setField = (field, fieldValue) => onChange((current) => ({ ...current, [field]: fieldValue }));
+  const updateDocument = (name, verified) => setField('documents', value.documents.map((document) => (
+    document.name === name ? { ...document, verified } : document
+  )));
+
+  return (
+    <form className={styles.form} onSubmit={onSubmit}>
+      <div className={styles.formGrid}>
+        <label>Student full name
+          <input required maxLength="120" value={value.name} onChange={(event) => setField('name', event.target.value)} />
+        </label>
+        <label>Date of birth
+          <input required type="date" max={new Date().toISOString().slice(0, 10)} value={value.dateOfBirth ? value.dateOfBirth.slice(0, 10) : ''} onChange={(event) => setField('dateOfBirth', event.target.value)} />
+        </label>
+        <label>Gender
+          <select required value={value.gender} onChange={(event) => setField('gender', event.target.value)}>
+            <option value="">Select gender</option><option>Female</option><option>Male</option><option>Other</option>
+          </select>
+        </label>
+        <label>Academic year
+          <input required maxLength="20" placeholder="e.g. 2026" value={value.academicYear} onChange={(event) => setField('academicYear', event.target.value)} />
+        </label>
+        <label>Parent / guardian name
+          <input required maxLength="120" value={value.parentGuardianName} onChange={(event) => setField('parentGuardianName', event.target.value)} />
+        </label>
+        <label>Parent / guardian phone
+          <input required maxLength="40" type="tel" value={value.parentGuardianPhone} onChange={(event) => setField('parentGuardianPhone', event.target.value)} />
+        </label>
+        <label>Parent / guardian email <span className={styles.optional}>Optional</span>
+          <input type="email" maxLength="254" value={value.parentGuardianEmail} onChange={(event) => setField('parentGuardianEmail', event.target.value)} />
+        </label>
+        <label>Class <span className={styles.optional}>Can assign later</span>
+          <select value={value.class} onChange={(event) => setField('class', event.target.value)}>
+            <option value="">Unassigned</option>
+            {classes.map((className) => <option key={className} value={className}>{className}</option>)}
+          </select>
+        </label>
+        <label className={styles.fullWidth}>Home address
+          <textarea required maxLength="500" rows="2" value={value.address} onChange={(event) => setField('address', event.target.value)} />
+        </label>
+        <label className={styles.fullWidth}>Previous academic records / notes
+          <textarea maxLength="4000" rows="3" value={value.academicRecords} onChange={(event) => setField('academicRecords', event.target.value)} />
+        </label>
+      </div>
+      <fieldset className={styles.documents}>
+        <legend>Document verification</legend>
+        <p>Mark documents that have been received and verified.</p>
+        <div className={styles.documentList}>
+          {documentNames.map((name) => {
+            const document = value.documents.find((item) => item.name === name);
+            return (
+              <label key={name}>
+                <input type="checkbox" checked={Boolean(document?.verified)} onChange={(event) => updateDocument(name, event.target.checked)} />
+                <span>{name}</span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      {editMode && (
+        <label className={styles.statusField}>Admission status
+          <select value={value.admissionStatus} onChange={(event) => setField('admissionStatus', event.target.value)}>
+            <option>Pending</option><option>Approved</option><option>Rejected</option>
+          </select>
+        </label>
+      )}
+      <div className={styles.formActions}>
+        {onCancel && <button type="button" className={styles.secondaryButton} onClick={onCancel}>Cancel</button>}
+        <button type="submit" className={styles.primaryButton} disabled={submitting}>{submitting ? 'Saving…' : submitLabel}</button>
+      </div>
+    </form>
+  );
+};
+
+const AdmissionDashboard = () => {
+  const navigate = useNavigate();
+  const [user, setUser] = useState(readStoredUser);
+  const [activeTab, setActiveTab] = useState('Dashboard');
+  const [records, setRecords] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [form, setForm] = useState(emptyForm);
+  const [editing, setEditing] = useState(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [classDrafts, setClassDrafts] = useState({});
+  const [transfer, setTransfer] = useState({ admissionId: '', direction: 'Inbound', schoolName: '', transferDate: '', details: '' });
+
+  useEffect(() => {
+    const syncSession = () => {
+      const current = readStoredUser();
+      setUser(current);
+      if (!current?.token || current.role !== 'admission_officer') navigate('/', { replace: true });
+    };
+    window.addEventListener('storage', syncSession);
+    window.addEventListener('auth-session-expired', syncSession);
+    return () => {
+      window.removeEventListener('storage', syncSession);
+      window.removeEventListener('auth-session-expired', syncSession);
+    };
+  }, [navigate]);
+
+  useEffect(() => {
+    if (!user?.token || user.role !== 'admission_officer') {
+      navigate('/', { replace: true });
+      return undefined;
+    }
+    let active = true;
+    setLoading(true);
+    setError('');
+    Promise.all([api.get('/admission/records'), api.get('/admission/classes')])
+      .then(([recordResponse, classResponse]) => {
+        if (!Array.isArray(recordResponse.data) || !Array.isArray(classResponse.data)) {
+          throw new Error('The server returned admission data in an unexpected format.');
+        }
+        if (active) {
+          setRecords(recordResponse.data);
+          setClasses(classResponse.data);
+        }
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.response?.data?.message || requestError.message || 'Unable to load admission records.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [navigate, refreshKey, user?.role, user?.token]);
+
+  const filteredRecords = useMemo(() => records.filter((record) => {
+    const matchesSearch = `${record.name} ${record.admissionNumber} ${record.parentGuardianName} ${record.class || ''}`.toLowerCase().includes(search.toLowerCase());
+    return matchesSearch && (statusFilter === 'All' || record.admissionStatus === statusFilter);
+  }), [records, search, statusFilter]);
+
+  const updateRecord = (record) => setRecords((current) => current.map((item) => item._id === record._id ? record : item));
+  const showError = (requestError, fallback) => setError(requestError.response?.data?.message || fallback);
+
+  const registerStudent = async (event) => {
+    event.preventDefault();
+    setSubmitting(true); setError(''); setSuccess('');
+    try {
+      const { data } = await api.post('/admission/records', form);
+      setRecords((current) => [data, ...current]);
+      setForm(emptyForm());
+      setSuccess(`${data.name} registered with admission number ${data.admissionNumber}.`);
+      setActiveTab('Student Records');
+    } catch (requestError) {
+      showError(requestError, 'Unable to register this student.');
+    } finally { setSubmitting(false); }
+  };
+
+  const saveRecord = async (event) => {
+    event.preventDefault();
+    setSubmitting(true); setError(''); setSuccess('');
+    try {
+      const { data } = await api.patch(`/admission/records/${editing._id}`, editing);
+      updateRecord(data);
+      setEditing(null);
+      setSuccess(`Admission record ${data.admissionNumber} updated.`);
+    } catch (requestError) {
+      showError(requestError, 'Unable to update this admission record.');
+    } finally { setSubmitting(false); }
+  };
+
+  const patchRecord = async (id, updates, successMessage) => {
+    setSubmitting(true); setError(''); setSuccess('');
+    try {
+      const { data } = await api.patch(`/admission/records/${id}`, updates);
+      updateRecord(data);
+      setSuccess(successMessage(data));
+    } catch (requestError) {
+      showError(requestError, 'Unable to update this admission record.');
+    } finally { setSubmitting(false); }
+  };
+
+  const recordTransfer = async (event) => {
+    event.preventDefault();
+    setSubmitting(true); setError(''); setSuccess('');
+    try {
+      const { data } = await api.post(`/admission/records/${transfer.admissionId}/transfers`, transfer);
+      updateRecord(data);
+      setTransfer({ admissionId: '', direction: 'Inbound', schoolName: '', transferDate: '', details: '' });
+      setSuccess(`${data.name}'s transfer was recorded.`);
+    } catch (requestError) {
+      showError(requestError, 'Unable to record this transfer.');
+    } finally { setSubmitting(false); }
+  };
+
+  const logout = () => {
+    localStorage.removeItem('userInfo');
+    setUser(null);
+    navigate('/', { replace: true });
+  };
+
+  if (!user?.token || user.role !== 'admission_officer') return null;
+
+  const pendingCount = records.filter((record) => record.admissionStatus === 'Pending').length;
+  const approvedCount = records.filter((record) => record.admissionStatus === 'Approved').length;
+  const unassignedCount = records.filter((record) => !record.class).length;
+  const studentTable = (rows, includeActions = false) => (
+    <div className={styles.tableWrap}>
+      <table>
+        <thead><tr><th>Admission no.</th><th>Student</th><th>Class</th><th>Academic year</th><th>Guardian contact</th><th>Status</th>{includeActions && <th>Action</th>}</tr></thead>
+        <tbody>{rows.map((record) => (
+          <tr key={record._id}>
+            <td><strong>{record.admissionNumber}</strong><small>{formatDate(record.createdAt)}</small></td>
+            <td><strong>{record.name}</strong><small>{record.gender} · Born {formatDate(record.dateOfBirth)}</small></td>
+            <td>{record.class || 'Unassigned'}</td>
+            <td>{record.academicYear}</td>
+            <td>{record.parentGuardianName}<small>{record.parentGuardianPhone}</small></td>
+            <td><span className={`${styles.status} ${styles[`status${record.admissionStatus}`]}`}>{record.admissionStatus}</span></td>
+            {includeActions && <td><button type="button" className={styles.textButton} onClick={() => setEditing({ ...record, dateOfBirth: record.dateOfBirth?.slice(0, 10), documents: record.documents || [] })}><FaUserEdit /> Edit</button></td>}
+          </tr>
+        ))}</tbody>
+      </table>
+      {!rows.length && <p className={styles.emptyState}>No admission records match your search.</p>}
+    </div>
+  );
+
+  return (
+    <div className={styles.layout}>
+      <Sidebar userName={user.name || 'Admission Officer'} userTitle="Admission Officer" profilePic={user.profilePic || ''} menuItems={tabs.map((tab) => ({ ...tab, active: activeTab === tab.name }))} onNavigate={(name) => { setActiveTab(name); setError(''); setSuccess(''); }} onLogout={logout} />
+      <main className={styles.main}>
+        <header className={styles.header}>
+          <div><span className={styles.eyebrow}>Student services</span><h1>{activeTab}</h1><p>Manage student admissions, records, class placements, and transfers.</p></div>
+          <div className={styles.headerRight}><button type="button" className={styles.secondaryButton} onClick={() => setRefreshKey((current) => current + 1)} disabled={loading}><FaRedo /> Refresh</button><span className={styles.userChip}>{user.name || 'Admission Officer'}</span></div>
+        </header>
+        {error && <div className={styles.alertError} role="alert">{error}</div>}
+        {success && <div className={styles.alertSuccess} role="status">{success}</div>}
+        {loading ? <section className={styles.panel}><p className={styles.emptyState}>Loading admission records…</p></section> : (
+          <>
+            {activeTab === 'Dashboard' && (
+              <>
+                <section className={styles.welcome}><div><span>Admissions workspace</span><h2>Every student journey starts here.</h2><p>Register students, check their documents, and keep class placements up to date.</p></div><button type="button" className={styles.primaryButton} onClick={() => setActiveTab('Register Student')}><FaUserPlus /> Register student</button></section>
+                <section className={styles.stats}>
+                  <article><span>Total admission records</span><strong>{records.length}</strong><small>All academic years</small></article>
+                  <article><span>Pending review</span><strong>{pendingCount}</strong><small>Applications awaiting a decision</small></article>
+                  <article><span>Approved</span><strong>{approvedCount}</strong><small>Approved admissions</small></article>
+                  <article><span>Need class assignment</span><strong>{unassignedCount}</strong><small>Students without a class</small></article>
+                </section>
+                <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Recent admissions</h2><p>Latest student records added to the system.</p></div><button type="button" className={styles.textButton} onClick={() => setActiveTab('Student Records')}>View records</button></div>{studentTable(records.slice(0, 6))}</section>
+              </>
+            )}
+            {activeTab === 'Register Student' && <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Register a new student</h2><p>A unique admission number is generated when the record is saved.</p></div></div><RecordForm value={form} onChange={setForm} classes={classes} onSubmit={registerStudent} submitLabel="Register student" submitting={submitting} /></section>}
+            {activeTab === 'Student Records' && (
+              <section className={styles.panel}>
+                <div className={styles.panelHeading}><div><h2>Student records</h2><p>Review and update student details, documents, and admission decisions.</p></div></div>
+                <div className={styles.filters}><input aria-label="Search student records" placeholder="Search name, admission number, guardian…" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter by admission status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option><option>Pending</option><option>Approved</option><option>Rejected</option></select></div>
+                {studentTable(filteredRecords, true)}
+              </section>
+            )}
+            {activeTab === 'Class Assignment' && (
+              <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Class assignment</h2><p>Place each student in a class for their selected academic year.</p></div></div>
+                {!classes.length && <div className={styles.alertError} role="alert">No school classes are available. Ask the headmaster to create classes first.</div>}
+                <div className={styles.tableWrap}><table><thead><tr><th>Admission no.</th><th>Student</th><th>Academic year</th><th>Class</th><th /></tr></thead><tbody>
+                  {records.map((record) => <tr key={record._id}><td><strong>{record.admissionNumber}</strong></td><td>{record.name}</td><td>{record.academicYear}</td><td><select aria-label={`Class for ${record.name}`} value={classDrafts[record._id] ?? record.class} onChange={(event) => setClassDrafts((current) => ({ ...current, [record._id]: event.target.value }))}><option value="">Unassigned</option>{classes.map((className) => <option key={className}>{className}</option>)}</select></td><td><button type="button" className={styles.smallButton} disabled={submitting || !(classDrafts[record._id] ?? record.class)} onClick={() => patchRecord(record._id, { class: classDrafts[record._id] ?? record.class }, (updated) => `${updated.name} assigned to ${updated.class}.`)}>Save</button></td></tr>)}
+                </tbody></table>{!records.length && <p className={styles.emptyState}>No student records are available.</p>}</div>
+              </section>
+            )}
+            {activeTab === 'Transfers' && (
+              <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Record a student transfer</h2><p>Keep inbound and outbound transfer history with the student record.</p></div></div>
+                <form className={styles.form} onSubmit={recordTransfer}><div className={styles.formGrid}>
+                  <label>Student<select required value={transfer.admissionId} onChange={(event) => setTransfer((current) => ({ ...current, admissionId: event.target.value }))}><option value="">Select a student</option>{records.map((record) => <option key={record._id} value={record._id}>{record.admissionNumber} · {record.name}</option>)}</select></label>
+                  <label>Transfer direction<select value={transfer.direction} onChange={(event) => setTransfer((current) => ({ ...current, direction: event.target.value }))}><option>Inbound</option><option>Outbound</option></select></label>
+                  <label>School name<input required maxLength="160" value={transfer.schoolName} onChange={(event) => setTransfer((current) => ({ ...current, schoolName: event.target.value }))} /></label>
+                  <label>Transfer date<input required type="date" max={new Date().toISOString().slice(0, 10)} value={transfer.transferDate} onChange={(event) => setTransfer((current) => ({ ...current, transferDate: event.target.value }))} /></label>
+                  <label className={styles.fullWidth}>Notes<textarea rows="3" maxLength="1000" value={transfer.details} onChange={(event) => setTransfer((current) => ({ ...current, details: event.target.value }))} /></label>
+                </div><div className={styles.formActions}><button type="submit" className={styles.primaryButton} disabled={submitting || !records.length}>{submitting ? 'Saving…' : 'Save transfer'}</button></div></form>
+                <div className={styles.transferList}><h3>Transfer history</h3>{records.flatMap((record) => (record.transfers || []).map((item) => ({ ...item, studentName: record.name, admissionNumber: record.admissionNumber }))).length ? records.flatMap((record) => (record.transfers || []).map((item, index) => <article key={`${record._id}-${index}`}><strong>{record.name} · {item.direction}</strong><span>{record.admissionNumber} · {item.schoolName} · {formatDate(item.transferDate)}</span>{item.details && <p>{item.details}</p>}</article>)) : <p className={styles.emptyState}>No student transfers have been recorded.</p>}</div>
+              </section>
+            )}
+            {activeTab === 'Admission Reports' && (
+              <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Admission report</h2><p>Filter admissions by status and export the current list as CSV.</p></div><button type="button" className={styles.primaryButton} onClick={() => exportCsv(filteredRecords)}><FaFileAlt /> Export CSV</button></div>
+                <div className={styles.filters}><input aria-label="Search admission report" placeholder="Search name, admission number, guardian…" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter admission report by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option><option>Pending</option><option>Approved</option><option>Rejected</option></select><span>{filteredRecords.length} of {records.length} records</span></div>
+                {studentTable(filteredRecords)}
+              </section>
+            )}
+          </>
+        )}
+      </main>
+      {editing && <div className={styles.modalBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setEditing(null); }}><section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="edit-title"><div className={styles.panelHeading}><div><h2 id="edit-title">Update student record</h2><p>{editing.admissionNumber}</p></div><button type="button" className={styles.closeButton} aria-label="Close" onClick={() => setEditing(null)}>×</button></div><RecordForm value={editing} onChange={setEditing} classes={classes} onSubmit={saveRecord} submitLabel="Save changes" submitting={submitting} onCancel={() => setEditing(null)} editMode /></section></div>}
+    </div>
+  );
+};
+
+export default AdmissionDashboard;

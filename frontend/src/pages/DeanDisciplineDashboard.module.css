@@ -1,0 +1,880 @@
+.layout {
+  display: flex;
+  min-height: 100vh;
+  background-color: #f0f4f8;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.mainContent {
+  flex: 1;
+  min-width: 0;
+  padding: 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* --- HEADER --- */
+.topHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.hamburger {
+  font-size: 24px;
+  color: #1e293b;
+  cursor: pointer;
+}
+
+.pageTitle h1 {
+  font-size: 26px;
+  font-weight: 700;
+  color: #0b2265;
+  margin: 0 0 4px 0;
+}
+
+.pageTitle p {
+  font-size: 14px;
+  color: #64748b;
+  margin: 0;
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.dateBox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: white;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.02);
+}
+
+.dateBox span { display: flex; flex-direction: column; line-height: 1.2; }
+.dateBox small { font-size: 11px; color: #64748b; font-weight: 500; }
+
+.headerIcons {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.iconBtn {
+  background: white;
+  border: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.02);
+  position: relative;
+  color: #475569;
+  font-size: 18px;
+}
+
+.badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  background: #ef4444;
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid white;
+}
+
+.profileDropdown {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: white;
+  padding: 6px 12px 6px 6px;
+  border-radius: 20px;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.02);
+  cursor: pointer;
+}
+
+.profileDropdown img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.profileDropdown div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+/* --- STAT CARDS --- */
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.statCard {
+  border-radius: 12px;
+  padding: 20px;
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+}
+
+.statIcon { font-size: 40px; opacity: 0.9; }
+.statInfo { display: flex; flex-direction: column; }
+.statInfo p { font-size: 14px; margin: 0 0 4px 0; font-weight: 500; opacity: 0.9; }
+.statInfo h2 { font-size: 28px; margin: 0; font-weight: 700; }
+.statInfo small { font-size: 12px; opacity: 0.9; margin-top: 4px; display: flex; align-items: center; gap: 4px;}
+
+.bgBlue { background: linear-gradient(135deg, #007bff, #0056b3); }
+.bgGreen { background: linear-gradient(135deg, #10b981, #059669); }
+.bgOrange { background: linear-gradient(135deg, #f59e0b, #d97706); }
+.bgPurple { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
+
+/* --- CARDS & GRID --- */
+.whiteCard {
+  min-width: 0;
+  background: white;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.03);
+  display: flex;
+  flex-direction: column;
+}
+
+.cardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.selectBox {
+  border: 1px solid #e2e8f0;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  background: white;
+}
+
+/* Layout Rows */
+.gridRow1 {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.72fr) minmax(0, 2fr) minmax(190px, 0.7fr);
+  gap: 20px;
+}
+
+.gridRow2 {
+  display: grid;
+  grid-template-columns: 1.3fr 1.2fr 1fr;
+  gap: 20px;
+}
+
+.gridRow3 {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1.2fr;
+  gap: 20px;
+}
+
+.chartContainer {
+  height: 220px;
+  width: 100%;
+  margin-top: 10px;
+}
+
+/* Charts Legend Specifics */
+.chartLegend {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  margin-left: 10px;
+}
+
+.legendItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 140px;
+}
+
+.legendDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+
+.donutTextCenter {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.donutTextCenter h2 { font-size: 26px; margin: 0; color: #1e293b; font-weight: 800; }
+.donutTextCenter p { font-size: 13px; margin: 0; color: #64748b; font-weight: 700; }
+
+/* Tables */
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th {
+  text-align: left;
+  padding: 10px;
+  background: #f8fafc;
+  color: #64748b;
+  font-weight: 600;
+  border-bottom: 1px solid #e2e8f0;
+}
+.table td { padding: 10px; border-bottom: 1px solid #e2e8f0; color: #334155; font-weight: 500;}
+
+.viewBtnBlue {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: none;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Manage Discipline Records (Action Buttons) */
+.actionGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  height: 100%;
+}
+
+.actionBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 10px;
+  color: white;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  gap: 6px;
+  text-align: center;
+  padding: 15px 10px;
+  line-height: 1.3;
+}
+.actionBtn svg { font-size: 24px; }
+.btnBlue { background: #007bff; }
+.btnGreen { background: #10b981; }
+.btnPurple { background: #8b5cf6; }
+.btnOrange { background: #f59e0b; }
+
+/* Generate Reports Form */
+.formGroup {
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.formGroup label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  width: 80px;
+}
+.formControl {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  outline: none;
+}
+
+.btnPrimary {
+  background: #0056b3;
+  color: white;
+  border: none;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: auto;
+}
+
+/* Quick Actions */
+.quickActionsGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  gap: 12px;
+  height: 100%;
+}
+
+.qaBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 10px;
+  color: white;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  gap: 8px;
+  text-align: center;
+}
+.qaBtn svg { font-size: 26px; }
+
+/* Notifications */
+.notificationList { display: flex; flex-direction: column; gap: 16px; margin-top: 10px;}
+.notificationItem { display: flex; align-items: center; gap: 12px; }
+.notificationItem span { flex: 1; font-size: 13px; font-weight: 500; color: #334155;}
+.notificationItem small { font-size: 12px; color: #94a3b8; }
+.notificationDot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;}
+
+.topHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+}
+
+.tableWrap { overflow-x: auto; width: 100%; }
+.attendanceStatus, .attendanceRemark { box-sizing: border-box; width: 100%; min-width: 120px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #334155; font: inherit; }
+.attendanceRemark { min-width: 180px; }
+.attendanceFooter { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 16px; color: #64748b; font-size: 13px; }
+.emptyCell { text-align: center !important; color: #94a3b8 !important; padding: 24px 10px !important; }
+.emptyText { color: #94a3b8; font-size: 13px; }
+.statusBadge {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 12px;
+  font-weight: 700;
+}
+.linkButton {
+  border: 0;
+  background: transparent;
+  color: #007bff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.loading { color: #64748b; }
+.errorBanner {
+  padding: 12px 16px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 14px;
+}
+.donutWrap { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 220px; }
+.donutChart { width: 100%; min-width: 0; height: 185px; position: relative; }
+.chartLegend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.legendItem { width: auto; min-width: 0; gap: 6px; font-size: 11px; }
+.legendItem > span { min-width: 0; display: flex; align-items: center; }
+.legendDot { flex: 0 0 10px; }
+.chartSummary { margin: 0; padding-top: 12px; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 12px; text-align: center; }
+.recentTableWrap { min-width: 0; overflow-x: auto; }
+.recentTableWrap table { min-width: 0; table-layout: fixed; }
+.recentTableWrap th, .recentTableWrap td { padding: 9px 8px; overflow-wrap: anywhere; }
+.recentTableWrap th:first-child, .recentTableWrap td:first-child { width: 82px; }
+.recentTableWrap th:nth-child(2), .recentTableWrap td:nth-child(2) { width: 25%; }
+.recentTableWrap th:nth-child(3), .recentTableWrap td:nth-child(3) { width: 24%; }
+.recentTableWrap th:nth-child(4), .recentTableWrap td:nth-child(4) { width: 90px; }
+.recentTableWrap td small { display: block; margin-top: 3px; color: #64748b; font-size: 11px; }
+.recentTableWrap td strong { display: block; }
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 23, 42, 0.55);
+  padding: 20px;
+}
+.modal, .logoutDialog {
+  width: min(480px, 100%);
+  border-radius: 12px;
+  background: #fff;
+  padding: 24px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+.logoutDialog { width: min(380px, 100%); }
+.modal h2, .logoutDialog h2 { margin: 0 0 18px; color: #0b2265; }
+.modal form { display: flex; flex-direction: column; gap: 14px; }
+.modal label { display: flex; flex-direction: column; gap: 6px; color: #334155; font-size: 13px; font-weight: 700; }
+.modal input, .modal select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font: inherit;
+  color: #1e293b;
+  background: #fff;
+}
+.modalActions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.secondaryButton, .primaryButton, .logoutConfirmButton {
+  border: 0;
+  border-radius: 7px;
+  padding: 10px 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.secondaryButton { background: #e2e8f0; color: #334155; }
+.primaryButton { background: #0056b3; color: #fff; }
+.logoutConfirmButton { background: #dc2626; color: #fff; }
+
+@media (max-width: 1200px) {
+  .statsGrid { grid-template-columns: repeat(2, 1fr); }
+  .gridRow1, .gridRow2, .gridRow3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gridRow1 > :nth-child(3), .gridRow2 > :nth-child(3) { grid-column: 1 / -1; }
+  .quickActionsGrid { grid-template-columns: repeat(2, 1fr); min-height: 150px; }
+}
+
+@media (max-width: 800px) {
+  .conductFilters { grid-template-columns: 1fr; }
+  .conductDeductionForm { grid-template-columns: 1fr; }
+  .conductDeductionForm > button { width: 100%; }
+  .layout { display: block; }
+  .mainContent { padding: 18px; }
+  .statsGrid, .gridRow1, .gridRow2, .gridRow3 { grid-template-columns: minmax(0, 1fr); }
+  .gridRow1 > :nth-child(3), .gridRow2 > :nth-child(3) { grid-column: auto; }
+  .topHeader { align-items: flex-start; }
+  .pageTitle h1 { font-size: 22px; }
+  .donutWrap { flex-direction: column; }
+  .donutChart { width: 100%; }
+  .chartLegend { width: 100%; }
+  .legendItem { width: 100%; }
+  .quickActionsGrid { grid-template-columns: repeat(2, 1fr); }
+}
+
+.reportGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+}
+.reportGrid > .whiteCard:last-child { grid-column: 1 / -1; }
+.sectionDescription { margin: -5px 0 16px; color: #64748b; font-size: 13px; line-height: 1.5; }
+.primaryButton, .secondaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: #0056b3;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.secondaryButton { border: 1px solid #cbd5e1; background: #fff; color: #0056b3; }
+.primaryButton:disabled, .secondaryButton:disabled { cursor: not-allowed; opacity: .55; }
+.seriousBadge { display: inline-block; padding: 4px 8px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 12px; font-weight: 700; }
+.filters { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin: 0 0 16px; }
+.filters label, .messageForm label, .settingsForm label { display: grid; gap: 6px; color: #334155; font-size: 13px; font-weight: 700; }
+.filters input, .filters select, .messageForm input, .messageForm select, .messageForm textarea, .settingsForm input {
+  min-width: 190px;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+  font-size: 13px;
+}
+.filters input:focus, .filters select:focus, .messageForm input:focus, .messageForm select:focus, .messageForm textarea:focus, .settingsForm input:focus {
+  border-color: #0056b3;
+  outline: 2px solid rgba(0, 86, 179, .14);
+}
+.actionInput { width: 100%; min-width: 140px; box-sizing: border-box; padding: 8px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+.successBanner { padding: 12px 16px; border: 1px solid #a7f3d0; border-radius: 8px; background: #ecfdf5; color: #047857; font-size: 14px; }
+.messageForm, .settingsForm { display: grid; gap: 14px; max-width: 700px; }
+.messageForm textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.settingsForm input[readonly] { background: #f8fafc; color: #64748b; }
+.settingsForm h3 { margin: 6px 0 -4px; color: #0b2265; font-size: 16px; }
+.folderTabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid #e2e8f0; }
+.folderTabs button { padding: 10px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #64748b; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.folderTabs .activeFolder { border-bottom-color: #0056b3; color: #0056b3; }
+.messageList { display: grid; gap: 10px; }
+.messageItem { padding: 14px; border: 1px solid #e2e8f0; border-radius: 8px; }
+.unreadMessage { border-left: 4px solid #0056b3; background: #f8fbff; }
+.messageMeta { display: flex; justify-content: space-between; gap: 10px; color: #475569; font-size: 12px; }
+.messageMeta time { color: #94a3b8; white-space: nowrap; }
+.messageItem h3 { margin: 9px 0 5px; color: #1e293b; font-size: 15px; }
+.messageItem p { margin: 0; color: #475569; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+.unreadBadge { margin-top: 9px; padding: 5px 9px; border: 0; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.helpList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.helpList section { padding: 16px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fbfdff; }
+.helpList h3 { margin: 0 0 7px; color: #0b2265; font-size: 15px; }
+.helpList p { margin: 0; color: #475569; font-size: 13px; line-height: 1.55; }
+.modal input:focus, .modal select:focus { border-color: #0056b3; outline: 2px solid rgba(0, 86, 179, .14); }
+.modalActions .secondaryButton { min-width: 90px; }
+.logoutConfirmButton { min-width: 90px; padding: 10px 16px; border: 0; border-radius: 7px; background: #dc2626; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+
+@media (max-width: 800px) {
+  .reportGrid { grid-template-columns: 1fr; }
+  .reportGrid > .whiteCard:last-child { grid-column: auto; }
+  .helpList { grid-template-columns: 1fr; }
+  .cardHeader { align-items: flex-start; flex-wrap: wrap; }
+}
+
+.deductionHero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  border: 1px solid #dbeafe;
+  border-bottom: 3px solid #2563eb;
+  border-radius: 14px;
+  background: linear-gradient(100deg, #f8fbff 0%, #eef6ff 100%);
+  box-shadow: 0 5px 16px rgba(37, 99, 235, .06);
+}
+.deductionHeroIcon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  border-radius: 50%;
+  background: #2563eb;
+  color: #fff;
+  font-size: 27px;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, .22);
+}
+.deductionHero h1 { margin: 0 0 4px; color: #0b2265; font-size: 28px; font-weight: 800; }
+.deductionHero p { margin: 0; color: #64748b; font-size: 13px; }
+.deductionHero .iconBtn { margin-left: auto; }
+.deductionCard { padding: 0; overflow: hidden; border: 1px solid #dbeafe; border-radius: 16px; }
+.deductionCardHeader { display: flex; align-items: center; gap: 14px; padding: 22px 24px 18px; }
+.deductionTitleIcon { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px; background: #dbeafe; color: #2563eb; font-size: 21px; }
+.deductionCardHeading { min-width: 0; }
+.deductionCardHeading h2 { margin: 0 0 5px; color: #0b2265; font-size: 20px; font-weight: 800; }
+.deductionCardHeading p { margin: 0; color: #64748b; font-size: 13px; line-height: 1.5; }
+.deductionFeedback { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 999px; background: #ecfdf5; color: #047857; font-size: 12px; font-weight: 700; white-space: nowrap; animation: fadeIn .2s ease; }
+.createAssessmentButton { margin-left: auto; }
+.deductionFilters { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(280px, 1.5fr) auto; gap: 16px; align-items: end; padding: 0 24px 20px; }
+.deductionFilters label { display: grid; gap: 7px; color: #334155; font-size: 13px; font-weight: 700; }
+.deductionFilters select { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; font-size: 13px; }
+.deductionFilters select:focus { border-color: #2563eb; outline: 3px solid rgba(37, 99, 235, .12); }
+.loadStudentsButton, .applyDeductionsButton { min-height: 44px; border-radius: 8px; background: #2563eb; }
+.deductionPlaceholder { display: flex; flex-direction: column; align-items: center; gap: 7px; margin: 0 24px 24px; padding: 34px 20px; border: 1px dashed #cbd5e1; border-radius: 10px; background: #f8fafc; color: #64748b; text-align: center; }
+.deductionPlaceholder svg { color: #2563eb; font-size: 25px; }
+.deductionPlaceholder strong { color: #334155; font-size: 14px; }
+.deductionPlaceholder span { font-size: 12px; }
+.deductionForm { display: grid; gap: 16px; padding: 0 24px 20px; }
+.deductionForm .tableWrap { overflow: hidden; border: 1px solid #e2e8f0; border-radius: 10px; }
+.deductionTable { min-width: 760px; }
+.deductionTable th { padding: 12px; background: #f8fafc; color: #475569; font-size: 12px; font-weight: 700; }
+.deductionTable td { padding: 13px 12px; color: #334155; font-size: 13px; }
+.deductionTable td strong { color: #1e293b; font-weight: 700; }
+.deductionTable input[type="checkbox"] { width: 16px; height: 16px; accent-color: #2563eb; cursor: pointer; }
+.deductionTable input[type="checkbox"]:disabled { cursor: not-allowed; }
+.selectedDeductionRow { background: #eff6ff; }
+.finalMarkFull, .finalMarkDeducted { display: inline-flex; align-items: center; justify-content: center; min-width: 66px; padding: 6px 10px; border-radius: 999px; font-weight: 800; }
+.finalMarkFull { background: #dcfce7; color: #15803d; }
+.finalMarkDeducted { background: #e0e7ff; color: #4338ca; }
+.noDeduction { color: #94a3b8; }
+.deleteDeductionButton { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 8px; background: #fee2e2; color: #dc2626; cursor: pointer; transition: transform .15s ease, background .15s ease; }
+.deleteDeductionButton:hover { transform: translateY(-1px); background: #fecaca; }
+.deleteDeductionButton:disabled { opacity: .55; cursor: wait; transform: none; }
+.restoredLabel { display: inline-flex; align-items: center; gap: 4px; color: #047857; font-size: 11px; font-weight: 700; }
+.deductionEditor { display: grid; gap: 14px; padding: 16px; border: 1px solid #bfdbfe; border-radius: 10px; background: #f8fbff; animation: slideIn .2s ease; }
+.deductionEditorHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.deductionEditorHeader > div { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.deductionEditorHeader strong { color: #0b2265; font-size: 14px; }
+.deductionEditorHeader span { color: #64748b; font-size: 12px; }
+.deductionInputs { display: grid; grid-template-columns: 180px minmax(240px, 1fr); gap: 14px; align-items: start; }
+.deductionInputs label { display: grid; gap: 6px; color: #334155; font-size: 13px; font-weight: 700; }
+.deductionInputs input, .deductionInputs textarea { width: 100%; box-sizing: border-box; min-height: 42px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #1e293b; font: inherit; font-size: 13px; }
+.deductionInputs textarea { resize: vertical; }
+.deductionInputs input:focus, .deductionInputs textarea:focus { border-color: #2563eb; outline: 3px solid rgba(37, 99, 235, .12); }
+.deductionFooter { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.deductionNote { display: flex; align-items: center; gap: 9px; flex: 1; margin: 0; padding: 12px 14px; border: 1px solid #dbeafe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; font-size: 12px; line-height: 1.5; }
+.deductionNote svg { flex: 0 0 auto; font-size: 16px; }
+.historyToggle { display: flex; align-items: center; gap: 9px; width: 100%; padding: 13px 16px; border: 1px solid #dbeafe; border-radius: 10px; background: #fff; color: #334155; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.historyToggle > svg:first-child { color: #2563eb; }
+.historyToggle strong { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font-size: 11px; }
+.historyToggle > svg:last-child { margin-left: auto; color: #64748b; }
+.conductManagement { display: grid; gap: 16px; min-width: 0; }
+.conductFilters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+.conductFilters label, .conductDeductionForm label { display: grid; gap: 7px; color: #334155; font-size: 13px; font-weight: 700; }
+.conductFilters select, .conductFilters input, .conductDeductionForm select, .conductDeductionForm input, .conductDeductionForm textarea { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; font-size: 13px; }
+.conductDeductionForm { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(130px, .7fr) minmax(220px, 2fr) auto; gap: 12px; align-items: end; padding: 16px; border: 1px solid #bfdbfe; border-radius: 10px; background: #f8fbff; }
+.conductDeductionForm .conductReason textarea { min-height: 42px; resize: vertical; }
+.conductDeductionForm > button { min-height: 42px; white-space: nowrap; }
+.conductSummary { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0 8px; color: #475569; font-size: 13px; }
+.conductSummary strong { color: #0b2265; }
+.conductHistoryItem { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
+.conductHistoryItem + .conductHistoryItem { border-top: 1px solid #e2e8f0; }
+.conductHistoryItem small { color: #64748b; }
+.conductHistoryCount { margin: 10px 0 0; color: #64748b; font-size: 12px; }
+.historyCount { color: #64748b; font-size: 12px; font-weight: 700; }
+.assessmentCreateForm { display: grid; gap: 18px; padding: 0 24px 24px; }
+.assessmentFormGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.assessmentFormGrid label { display: grid; gap: 7px; color: #334155; font-size: 13px; font-weight: 700; }
+.assessmentFormGrid input, .assessmentFormGrid select, .assessmentFormGrid textarea { width: 100%; box-sizing: border-box; min-height: 42px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #1e293b; font: inherit; font-size: 13px; }
+.assessmentFormGrid textarea { resize: vertical; }
+.assessmentFormGrid input:focus, .assessmentFormGrid select:focus, .assessmentFormGrid textarea:focus { border-color: #2563eb; outline: 3px solid rgba(37, 99, 235, .12); }
+.assessmentFormGrid [aria-invalid="true"] { border-color: #dc2626; }
+.assessmentDescriptionField { grid-column: 1 / -1; }
+.assessmentFieldError { color: #b91c1c; font-size: 11px; font-weight: 600; }
+.assessmentFormNote { display: flex; align-items: center; gap: 9px; padding: 12px 14px; border: 1px solid #dbeafe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; font-size: 12px; line-height: 1.5; }
+.assessmentFormNote svg { flex: 0 0 auto; font-size: 16px; }
+.assessmentFormActions { display: flex; justify-content: flex-end; gap: 10px; }
+.table td small { display: block; margin-top: 3px; color: #94a3b8; font-size: 11px; }
+.spin { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (max-width: 800px) {
+  .deductionHero { padding: 18px; }
+  .deductionHeroIcon { width: 48px; height: 48px; flex-basis: 48px; font-size: 23px; }
+  .deductionHero h1 { font-size: 24px; }
+  .deductionCardHeader { align-items: flex-start; flex-wrap: wrap; padding: 18px 18px 16px; }
+  .createAssessmentButton { margin-left: 52px; }
+  .deductionFilters { grid-template-columns: 1fr; padding: 0 18px 18px; }
+  .assessmentCreateForm { padding: 0 18px 18px; }
+  .assessmentFormGrid { grid-template-columns: 1fr; }
+  .assessmentDescriptionField { grid-column: auto; }
+  .deductionForm { padding: 0 18px 18px; }
+  .deductionInputs { grid-template-columns: 1fr; }
+  .deductionFooter { align-items: stretch; flex-direction: column; }
+  .applyDeductionsButton { align-self: flex-end; }
+}
+
+@media (max-width: 520px) {
+  .conductSummary { flex-direction: column; }
+  .deductionHero { gap: 12px; padding: 16px; }
+  .deductionHero p { font-size: 11px; line-height: 1.4; }
+  .deductionHero .iconBtn { display: none; }
+  .deductionCardHeader { padding: 16px; }
+  .deductionTitleIcon { width: 38px; height: 38px; flex-basis: 38px; }
+  .deductionCardHeading h2 { font-size: 18px; }
+  .deductionFeedback { margin-left: 0; }
+  .createAssessmentButton { width: 100%; margin-left: 0; }
+  .deductionFilters { padding: 0 16px 16px; }
+  .assessmentCreateForm { padding: 0 16px 16px; }
+  .assessmentFormActions { flex-direction: column-reverse; }
+  .assessmentFormActions button { width: 100%; }
+  .deductionForm { padding: 0 12px 16px; }
+  .deductionEditor { padding: 13px; }
+  .deductionEditorHeader { align-items: flex-start; }
+  .applyDeductionsButton { width: 100%; }
+}
+
+@media (max-width: 520px) {
+  .mainContent { padding: 16px 12px; }
+  .filters { align-items: stretch; flex-direction: column; }
+  .filters input, .filters select { width: 100%; box-sizing: border-box; }
+  .attendanceFooter { align-items: stretch; flex-direction: column; }
+  .messageMeta { flex-direction: column; }
+}
+
+:global(html[data-theme='dark']) .layout {
+  background-color: var(--app-bg);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .dateBox,
+:global(html[data-theme='dark']) .iconBtn,
+:global(html[data-theme='dark']) .profileDropdown,
+:global(html[data-theme='dark']) .whiteCard,
+:global(html[data-theme='dark']) .deductionCard,
+:global(html[data-theme='dark']) .selectBox,
+:global(html[data-theme='dark']) .modal,
+:global(html[data-theme='dark']) .logoutDialog,
+:global(html[data-theme='dark']) .messageItem,
+:global(html[data-theme='dark']) .historyToggle,
+:global(html[data-theme='dark']) .deductionEditor {
+  border-color: var(--border-subtle);
+  background-color: var(--surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .18);
+}
+
+:global(html[data-theme='dark']) .pageTitle h1,
+:global(html[data-theme='dark']) .cardTitle,
+:global(html[data-theme='dark']) .deductionCardHeading h2,
+:global(html[data-theme='dark']) .deductionEditorHeader strong,
+:global(html[data-theme='dark']) .donutTextCenter h2,
+:global(html[data-theme='dark']) .logoutDialog h2 {
+  color: var(--text-strong);
+}
+
+:global(html[data-theme='dark']) .pageTitle p,
+:global(html[data-theme='dark']) .dateBox small,
+:global(html[data-theme='dark']) .chartLegend,
+:global(html[data-theme='dark']) .chartSummary,
+:global(html[data-theme='dark']) .sectionDescription,
+:global(html[data-theme='dark']) .messageMeta,
+:global(html[data-theme='dark']) .deductionCardHeading p,
+:global(html[data-theme='dark']) .deductionEditorHeader span,
+:global(html[data-theme='dark']) .historyCount,
+:global(html[data-theme='dark']) .logoutDialog p,
+:global(html[data-theme='dark']) .loading,
+:global(html[data-theme='dark']) .emptyText {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .dateBox,
+:global(html[data-theme='dark']) .profileDropdown div,
+:global(html[data-theme='dark']) .iconBtn,
+:global(html[data-theme='dark']) .selectBox,
+:global(html[data-theme='dark']) .table td,
+:global(html[data-theme='dark']) .formGroup label,
+:global(html[data-theme='dark']) .filters label,
+:global(html[data-theme='dark']) .deductionFilters label,
+:global(html[data-theme='dark']) .deductionInputs label,
+:global(html[data-theme='dark']) .messageMeta,
+:global(html[data-theme='dark']) .historyToggle {
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .layout :is(input:not([type='checkbox']):not([type='radio']), select, textarea),
+:global(html[data-theme='dark']) .actionInput {
+  border-color: var(--border-subtle);
+  background-color: var(--input-bg);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .layout :is(input[readonly], input:disabled, select:disabled, textarea:disabled) {
+  background-color: var(--surface-soft);
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .table th,
+:global(html[data-theme='dark']) .table td,
+:global(html[data-theme='dark']) .messageItem,
+:global(html[data-theme='dark']) .folderTabs,
+:global(html[data-theme='dark']) .chartSummary,
+:global(html[data-theme='dark']) .deductionForm .tableWrap {
+  border-color: var(--border-subtle);
+}
+
+:global(html[data-theme='dark']) .table th,
+:global(html[data-theme='dark']) .deductionTable th,
+:global(html[data-theme='dark']) .deductionPlaceholder {
+  background-color: var(--surface-soft);
+}
+
+:global(html[data-theme='dark']) .table th,
+:global(html[data-theme='dark']) .deductionTable th,
+:global(html[data-theme='dark']) .deductionPlaceholder {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .donutTextCenter p,
+:global(html[data-theme='dark']) .legendItem {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .secondaryButton,
+:global(html[data-theme='dark']) .cancelButton,
+:global(html[data-theme='dark']) .linkButton {
+  border-color: var(--border-subtle);
+  background-color: var(--surface-raised);
+  color: #93c5fd;
+}
+
+:global(html[data-theme='dark']) .secondaryButton:hover,
+:global(html[data-theme='dark']) .cancelButton:hover,
+:global(html[data-theme='dark']) .linkButton:hover {
+  background-color: #20304a;
+}
+
+:global(html[data-theme='dark']) .unreadMessage,
+:global(html[data-theme='dark']) .selectedDeductionRow,
+:global(html[data-theme='dark']) .deductionNote,
+:global(html[data-theme='dark']) .unreadBadge,
+:global(html[data-theme='dark']) .deductionTitleIcon {
+  border-color: rgba(96, 165, 250, .22);
+  background-color: rgba(37, 99, 235, .12);
+  color: #93c5fd;
+}
+
+:global(html[data-theme='dark']) .successBanner,
+:global(html[data-theme='dark']) .deductionFeedback,
+:global(html[data-theme='dark']) .finalMarkFull,
+:global(html[data-theme='dark']) .restoredLabel {
+  border-color: rgba(52, 211, 153, .25);
+  background-color: rgba(6, 78, 59, .24);
+  color: #6ee7b7;
+}
+
+:global(html[data-theme='dark']) .errorBanner,
+:global(html[data-theme='dark']) .seriousBadge,
+:global(html[data-theme='dark']) .deleteDeductionButton {
+  border-color: rgba(248, 113, 113, .28);
+  background-color: rgba(127, 29, 29, .24);
+  color: #fca5a5;
+}
+
+:global(html[data-theme='dark']) .statusBadge,
+:global(html[data-theme='dark']) .finalMarkDeducted {
+  background-color: rgba(99, 102, 241, .18);
+  color: #c7d2fe;
+}

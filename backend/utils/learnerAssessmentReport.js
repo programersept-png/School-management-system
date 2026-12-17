@@ -59,8 +59,10 @@ const getCompetencySection = (name, code) => (
 );
 
 const getAcademicYear = (date = new Date()) => {
-  const year = date.getUTCFullYear();
-  const startYear = date.getUTCMonth() + 1 >= 8 ? year : year - 1;
+  const value = date instanceof Date ? date : new Date(date);
+  const validDate = Number.isNaN(value.getTime()) ? new Date() : value;
+  const year = validDate.getUTCFullYear();
+  const startYear = validDate.getUTCMonth() + 1 >= 8 ? year : year - 1;
   return `${startYear}-${startYear + 1}`;
 };
 
@@ -92,6 +94,17 @@ const validateReportRequest = ({ className, studentId, term }) => {
       term
     }
   };
+};
+
+const validateClassReportRequest = ({ className, term }) => {
+  const normalizedClassName = typeof className === 'string' ? className.trim() : '';
+  if (!REPORT_MODES.includes(term)) {
+    return { error: 'Choose Term 1, Term 2, Term 3, or Annual.' };
+  }
+  if (!normalizedClassName || normalizedClassName.length > 50) {
+    return { error: 'Choose a valid class.' };
+  }
+  return { value: { className: normalizedClassName, term } };
 };
 
 const getReportOptions = async () => {
@@ -191,7 +204,8 @@ const buildLearnerReport = ({
   school = SCHOOL_DETAILS,
   conductMarks = [],
   approvedComments = [],
-  includeClassRankings = false
+  includeClassRankings = false,
+  includeAllReports = false
 }) => {
   const student = students.find((item) => String(item._id) === String(studentId));
   if (!student) return null;
@@ -385,38 +399,42 @@ const buildLearnerReport = ({
     report.summary.rankedStudentCount = rankedReports.length;
   });
 
-  const selectedReport = classReports.find((report) => report.student._id === String(studentId));
-  const approvedComment = serializeApprovedComment(selectApprovedComment(approvedComments, studentId, term));
-  selectedReport.classTeacherRemarks = approvedComment
-    ? approvedComment.comments.classTeacherRemarks
-    : school.classTeacherRemarks || '';
-  selectedReport.approvedComments = approvedComment?.comments || null;
-  selectedReport.approvedComment = approvedComment;
-
-  return {
-    generatedAt,
-    academicYear,
-    reportType: term === 'Annual' ? 'annual' : 'term',
-    term,
-    school,
-    filters: { className: student.class || '', studentId, term },
-    competencySections: COMPETENCY_SECTIONS,
-    policy: {
-      moduleWeight: MODULE_WEIGHT,
-      passingPercentage: PASS_PERCENTAGE,
-      annualFormula: 'Average of the assessed Term 1, Term 2, and Term 3 module percentages.'
-    },
-    ...(includeClassRankings ? {
-      classRankings: classReports.map((report) => ({
-        student: report.student._id,
-        average: report.summary.complete ? report.summary.percentage : null,
-        position: report.summary.position,
-        eligible: report.summary.complete && Number.isFinite(report.summary.percentage),
-        classSize: rankedReports.length
-      }))
-    } : {}),
-    ...selectedReport
+  const buildReportOutput = (learnerReport) => {
+    const approvedComment = serializeApprovedComment(selectApprovedComment(approvedComments, learnerReport.student._id, term));
+    learnerReport.classTeacherRemarks = approvedComment
+      ? approvedComment.comments.classTeacherRemarks
+      : school.classTeacherRemarks || '';
+    learnerReport.approvedComments = approvedComment?.comments || null;
+    learnerReport.approvedComment = approvedComment;
+    return {
+      generatedAt,
+      academicYear,
+      reportType: term === 'Annual' ? 'annual' : 'term',
+      term,
+      school,
+      filters: { className: learnerReport.student.class || '', studentId: learnerReport.student._id, term },
+      competencySections: COMPETENCY_SECTIONS,
+      policy: {
+        moduleWeight: MODULE_WEIGHT,
+        passingPercentage: PASS_PERCENTAGE,
+        annualFormula: 'Average of the assessed Term 1, Term 2, and Term 3 module percentages.'
+      },
+      ...learnerReport
+    };
   };
+  const selectedReport = classReports.find((report) => report.student._id === String(studentId));
+  const output = buildReportOutput(selectedReport);
+  if (includeAllReports) output.reports = classReports.map(buildReportOutput);
+  if (includeClassRankings) {
+    output.classRankings = classReports.map((report) => ({
+      student: report.student._id,
+      average: report.summary.complete ? report.summary.percentage : null,
+      position: report.summary.position,
+      eligible: report.summary.complete && Number.isFinite(report.summary.percentage),
+      classSize: rankedReports.length
+    }));
+  }
+  return output;
 };
 
 const getPreviousRankingPeriod = (academicYear, term) => {
@@ -437,7 +455,14 @@ const getPositionChangeStatus = (change) => {
   return 'Unchanged';
 };
 
-const loadLearnerReport = async ({ className, studentId, term, academicYear = getAcademicYear() }) => {
+const loadLearnerReport = async ({
+  className,
+  studentId,
+  term,
+  academicYear = getAcademicYear(),
+  includeAllReports = false,
+  refreshPreviousRanking = true
+}) => {
   const students = await Student.find({ class: className })
     .select('_id studentId name class stream')
     .sort({ name: 1 })
@@ -495,7 +520,8 @@ const loadLearnerReport = async ({ className, studentId, term, academicYear = ge
     school,
     conductMarks,
     approvedComments: approvedCommentRecords,
-    includeClassRankings: true
+    includeClassRankings: true,
+    includeAllReports
   });
   if (!report) return null;
 
@@ -522,23 +548,34 @@ const loadLearnerReport = async ({ className, studentId, term, academicYear = ge
   })), { ordered: true });
 
   const previousPeriod = getPreviousRankingPeriod(academicYear, term);
-  await refreshClassTermRankings({ className, ...previousPeriod });
-  const previousRanking = await StudentAcademicPosition.findOne({
-    student: studentId,
+  const previousRankingQuery = {
+    student: { $in: studentIds },
     className,
     academicYear: previousPeriod.academicYear,
-    term: previousPeriod.term,
-    eligible: true
-  }).lean();
-  const currentPosition = report.summary.position;
-  const positionChange = currentPosition && previousRanking?.position
-    ? previousRanking.position - currentPosition
-    : null;
-  report.summary.previousTerm = previousPeriod.term;
-  report.summary.previousPosition = previousRanking?.position ?? null;
-  report.summary.previousPercentage = previousRanking?.average ?? null;
-  report.summary.positionChange = positionChange;
-  report.summary.positionChangeStatus = getPositionChangeStatus(positionChange);
+    term: previousPeriod.term
+  };
+  let previousRankings = await StudentAcademicPosition.find(previousRankingQuery).lean();
+  if (refreshPreviousRanking && !previousRankings.length) {
+    await refreshClassTermRankings({ className, ...previousPeriod });
+    previousRankings = await StudentAcademicPosition.find(previousRankingQuery).lean();
+  }
+  const previousByStudent = new Map(previousRankings
+    .filter((ranking) => ranking.eligible)
+    .map((ranking) => [String(ranking.student), ranking]));
+  const addPositionChange = (learnerReport) => {
+    const previousRanking = previousByStudent.get(learnerReport.student._id);
+    const currentPosition = learnerReport.summary.position;
+    const positionChange = currentPosition && previousRanking?.position
+      ? previousRanking.position - currentPosition
+      : null;
+    learnerReport.summary.previousTerm = previousPeriod.term;
+    learnerReport.summary.previousPosition = previousRanking?.position ?? null;
+    learnerReport.summary.previousPercentage = previousRanking?.average ?? null;
+    learnerReport.summary.positionChange = positionChange;
+    learnerReport.summary.positionChangeStatus = getPositionChangeStatus(positionChange);
+  };
+  addPositionChange(report);
+  report.reports?.forEach(addPositionChange);
   delete report.classRankings;
   return report;
 };
@@ -550,8 +587,22 @@ const refreshClassTermRankings = async ({ className, academicYear, term }) => {
     className,
     academicYear,
     term,
-    studentId: String(student._id)
+    studentId: String(student._id),
+    refreshPreviousRanking: false
   });
+};
+
+const loadLearnerReports = async ({ className, term, academicYear = getAcademicYear() }) => {
+  const student = await Student.findOne({ class: className }).select('_id').sort({ name: 1 }).lean();
+  if (!student) return [];
+  const result = await loadLearnerReport({
+    className,
+    academicYear,
+    term,
+    studentId: String(student._id),
+    includeAllReports: true
+  });
+  return result?.reports || [];
 };
 
 const refreshRankingsForMarks = async (marks) => {
@@ -565,7 +616,11 @@ const refreshRankingsForMarks = async (marks) => {
     const studentId = String(mark.student?._id || mark.student);
     const className = mark.student?.class || classByStudent.get(studentId);
     if (!className) return;
-    const academicYear = getAcademicYear(mark.createdAt || mark.updatedAt || new Date());
+    const markDate = [mark.createdAt, mark.updatedAt]
+      .filter((value) => value !== null && value !== undefined && value !== '')
+      .map((value) => (value instanceof Date ? value : new Date(value)))
+      .find((date) => Number.isFinite(date.getTime()));
+    const academicYear = getAcademicYear(markDate || new Date());
     const key = `${className}|${academicYear}|${mark.term}`;
     if (!scopes.has(key)) scopes.set(key, { className, academicYear, term: mark.term });
   });
@@ -584,7 +639,9 @@ module.exports = {
   getAcademicYear,
   getReportOptions,
   loadLearnerReport,
+  loadLearnerReports,
   refreshClassTermRankings,
   refreshRankingsForMarks,
+  validateClassReportRequest,
   validateReportRequest
 };

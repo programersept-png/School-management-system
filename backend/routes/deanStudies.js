@@ -38,8 +38,10 @@ const {
 } = require('../utils/assessmentCompletion');
 const {
   getReportOptions,
+  loadLearnerReports,
   loadLearnerReport,
   refreshRankingsForMarks,
+  validateClassReportRequest,
   validateReportRequest
 } = require('../utils/learnerAssessmentReport');
 
@@ -1173,6 +1175,30 @@ router.get('/reports/export', async (req, res) => {
 });
 
 // @route GET /api/dean-studies/learner-reports
+router.get('/learner-reports/class', async (req, res) => {
+  const validation = validateClassReportRequest({
+    className: req.query.className,
+    term: req.query.term
+  });
+  if (validation.error) return res.status(400).json({ message: validation.error });
+
+  try {
+    const approval = await LearnerReportApproval.findOne({
+      className: validation.value.className,
+      term: validation.value.term,
+      requestedBy: req.user.id,
+      status: 'Approved',
+      student: null
+    }).sort({ reviewedAt: -1 }).lean();
+    if (!approval) return res.status(403).json({ message: 'Headmaster approval is required before generating this class report.' });
+    const reports = await loadLearnerReports(validation.value);
+    if (!reports.length) return res.status(404).json({ message: 'No students were found in the selected class.' });
+    res.json({ reports });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.get('/learner-reports', async (req, res) => {
   if (!req.query.className && !req.query.studentId) {
     try {

@@ -181,12 +181,24 @@ router.post('/learner-cards', async (req, res) => {
       columns,
       payload: report
     });
+    await saved.populate('generatedBy', 'name');
     await recordActivity(req.user, {
       action: 'Learner report card saved',
       details: `${term} report card saved for ${studentName} (${className}).`,
       targetId: saved.id
     });
-    res.status(201).json({ _id: saved.id, message: 'Report card added to history.' });
+    res.status(201).json({
+      history: {
+        _id: saved.id,
+        studentName: saved.studentName,
+        studentId: saved.studentId,
+        className: saved.className,
+        term: saved.term,
+        generatedAt: saved.generatedAt,
+        generatedBy: saved.generatedBy?.name || ''
+      },
+      message: 'Report card added to history.'
+    });
   } catch (error) {
     sendServerError(res, error);
   }

@@ -1,0 +1,31 @@
+.canvasField { overflow: hidden; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; }
+.canvasToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+.penControl { display: inline-flex; align-items: center; gap: 8px; color: #475569; font-size: 12px; font-weight: 650; }
+.penControl input[type='color'] { width: 34px; height: 30px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer; }
+.penControl input[type='range'] { width: 100px; accent-color: #2563eb; }
+.penControl output { min-width: 32px; color: #64748b; font-size: 11px; }
+.canvasActions { display: flex; gap: 7px; margin-left: auto; }
+.canvasButton { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 9px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #475569; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.canvasButton:disabled { cursor: not-allowed; opacity: .45; }
+.drawingCanvas { display: block; width: 100%; height: auto; background: #fff; cursor: crosshair; touch-action: none; }
+.uploadProgress { padding: 10px 12px; border-top: 1px solid #e2e8f0; background: #eff6ff; }
+.progressTrack { height: 7px; overflow: hidden; border-radius: 999px; background: #dbeafe; }
+.progressTrack span { display: block; height: 100%; border-radius: inherit; background: #2563eb; transition: width .15s ease; }
+.uploadProgress small { display: block; margin-top: 6px; color: #1d4ed8; font-size: 11px; }
+.canvasError { margin: 0; padding: 9px 12px; background: #fef2f2; color: #b91c1c; font-size: 12px; }
+.canvasFooter { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 12px; border-top: 1px solid #e2e8f0; }
+.canvasFooter p { margin: 0; color: #64748b; font-size: 11px; line-height: 1.5; }
+.canvasFooterActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.uploadDrawing, .uploadAlternative { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 6px 10px; border-radius: 8px; font: inherit; font-size: 11px; font-weight: 750; cursor: pointer; }
+.uploadDrawing { border: 1px solid #2563eb; background: #2563eb; color: #fff; }
+.uploadDrawing:disabled { cursor: not-allowed; opacity: .5; }
+.uploadAlternative { border: 1px solid #cbd5e1; background: #fff; color: #334155; }
+.uploadAlternative input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; clip-path: inset(50%); }
+.uploadAlternative:focus-within { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.canvasButton:focus-visible, .uploadDrawing:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+
+@media (max-width: 680px) {
+  .canvasToolbar { align-items: flex-start; }
+  .canvasActions { width: 100%; margin-left: 0; }
+  .canvasFooter { align-items: flex-start; flex-direction: column; }
+}

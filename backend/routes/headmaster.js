@@ -25,8 +25,10 @@ const {
 } = require('../utils/markCalculations');
 const {
   getReportOptions,
+  loadLearnerReports,
   loadLearnerReport,
   refreshRankingsForMarks,
+  validateClassReportRequest,
   validateReportRequest
 } = require('../utils/learnerAssessmentReport');
 const { buildClassRoster } = require('../utils/classRoster');
@@ -282,6 +284,21 @@ router.get('/performance', async (req, res) => {
 });
 
 // @route GET /api/headmaster/learner-reports
+router.get('/learner-reports/class', async (req, res) => {
+  const validation = validateClassReportRequest({
+    className: req.query.className,
+    term: req.query.term
+  });
+  if (validation.error) return res.status(400).json({ message: validation.error });
+  try {
+    const reports = await loadLearnerReports(validation.value);
+    if (!reports.length) return res.status(404).json({ message: 'No students were found in the selected class.' });
+    res.json({ reports });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.get('/learner-reports', async (req, res) => {
   if (!req.query.className && !req.query.studentId) {
     try {
