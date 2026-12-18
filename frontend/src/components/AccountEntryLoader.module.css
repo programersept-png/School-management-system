@@ -1,0 +1,94 @@
+.screen {
+  position: fixed;
+  z-index: 20000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(59, 130, 246, .1), transparent 32%),
+    #f8fafc;
+  color: #172554;
+}
+
+.brand {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 360px);
+  text-align: center;
+  animation: enter .32s ease-out both;
+}
+
+.logo,
+.fallbackLogo {
+  display: grid;
+  width: 92px;
+  height: 92px;
+  place-items: center;
+  margin-bottom: 20px;
+  border: 1px solid #dbeafe;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 18px 42px rgba(30, 64, 175, .14);
+  object-fit: contain;
+  animation: breathe 1.8s ease-in-out infinite;
+}
+
+.fallbackLogo {
+  color: #2563eb;
+  font-size: 40px;
+}
+
+.schoolName {
+  color: #172554;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+
+.loadingLabel {
+  margin-top: 9px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.progressTrack {
+  overflow: hidden;
+  width: 150px;
+  height: 4px;
+  margin-top: 22px;
+  border-radius: 999px;
+  background: #dbeafe;
+}
+
+.progressTrack span {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: #2563eb;
+  animation: progress 1.1s ease-in-out infinite;
+}
+
+@keyframes enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes breathe {
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes progress {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(390%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand,
+  .logo,
+  .fallbackLogo,
+  .progressTrack span {
+    animation: none;
+  }
+}

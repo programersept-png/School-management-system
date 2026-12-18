@@ -12,6 +12,7 @@ import AdmissionDashboard from './pages/AdmissionDashboard';
 import StudentAssessmentAttempt from './components/online-assessments/StudentAssessmentAttempt';
 import SchoolChatbot from './components/Chatbot';
 import ThemeProvider from './components/ThemeProvider';
+import AccountEntryLoader from './components/AccountEntryLoader';
 
 function App() {
   return (
@@ -19,15 +20,15 @@ function App() {
       <ThemeProvider>
         <Routes>
           <Route path="/" element={<Login />} />
-          <Route path="/teacher" element={<TeacherDashboard />} />
-          <Route path="/dean-studies" element={<DeanStudiesDashboard />} />
-          <Route path="/headmaster" element={<HeadmasterDashboard />} />
-          <Route path="/super-admin" element={<SuperAdminDashboard />} />
-          <Route path="/headmaster/teachers/new" element={<TeacherRegistration />} />
-          <Route path="/dean-discipline" element={<DeanDisciplineDashboard />} />
-          <Route path="/student" element={<StudentDashboard />} />
-          <Route path="/admission" element={<AdmissionDashboard />} />
-          <Route path="/student/assessments/:assessmentId" element={<StudentAssessmentAttempt />} />
+          <Route path="/teacher" element={<AccountEntryLoader><TeacherDashboard /></AccountEntryLoader>} />
+          <Route path="/dean-studies" element={<AccountEntryLoader><DeanStudiesDashboard /></AccountEntryLoader>} />
+          <Route path="/headmaster" element={<AccountEntryLoader><HeadmasterDashboard /></AccountEntryLoader>} />
+          <Route path="/super-admin" element={<AccountEntryLoader><SuperAdminDashboard /></AccountEntryLoader>} />
+          <Route path="/headmaster/teachers/new" element={<AccountEntryLoader><TeacherRegistration /></AccountEntryLoader>} />
+          <Route path="/dean-discipline" element={<AccountEntryLoader><DeanDisciplineDashboard /></AccountEntryLoader>} />
+          <Route path="/student" element={<AccountEntryLoader><StudentDashboard /></AccountEntryLoader>} />
+          <Route path="/admission" element={<AccountEntryLoader><AdmissionDashboard /></AccountEntryLoader>} />
+          <Route path="/student/assessments/:assessmentId" element={<AccountEntryLoader><StudentAssessmentAttempt /></AccountEntryLoader>} />
         </Routes>
         <SchoolChatbot />
       </ThemeProvider>
