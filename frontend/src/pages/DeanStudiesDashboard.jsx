@@ -63,12 +63,6 @@ const ROLE_LABELS = {
   dean_of_studies: 'Dean of Studies',
   dean_of_discipline: 'Dean of Discipline'
 };
-const COMPETENCY_SECTIONS = [
-  'Elective Competencies',
-  'Complementary Competencies',
-  'Specific Competencies',
-  'General Competencies'
-];
 const SECTION_DETAILS = {
   Dashboard: 'A live view of academic performance, attendance coverage, and school activity.',
   'Academic Reports': 'Export a performance summary built from recorded assessment marks.',
@@ -379,7 +373,8 @@ const DeanStudiesDashboard = () => {
   const [modules, setModules] = useState([]);
   const [moduleOptions, setModuleOptions] = useState({ teachers: [], classes: [] });
   const [moduleForm, setModuleForm] = useState({ name: '', code: '', description: '' });
-  const [assignmentForm, setAssignmentForm] = useState({ moduleId: '', teacherId: '', className: '', competencySection: 'Specific Competencies' });
+  const [assignmentForm, setAssignmentForm] = useState({ moduleId: '', teacherId: '', className: '', competencySection: '' });
+  const [availableCompetencyCategories, setAvailableCompetencyCategories] = useState([]);
   const [curriculumSaving, setCurriculumSaving] = useState(false);
   const [removingAssignmentId, setRemovingAssignmentId] = useState('');
   const [curriculumError, setCurriculumError] = useState('');
@@ -457,6 +452,28 @@ const DeanStudiesDashboard = () => {
   useEffect(() => {
     if (!authorized) navigate('/', { replace: true });
   }, [authorized, navigate]);
+
+  useEffect(() => {
+    if (curriculumForm !== 'assignment' || !assignmentForm.className) {
+      setAvailableCompetencyCategories([]);
+      return undefined;
+    }
+    let active = true;
+    api.get('/dean-studies/competency-categories', { params: { className: assignmentForm.className } })
+      .then(({ data }) => {
+        if (!active) return;
+        const categories = data.categories || [];
+        setAvailableCompetencyCategories(categories);
+        setAssignmentForm((current) => ({
+          ...current,
+          competencySection: categories.some((item) => item.name === current.competencySection)
+            ? current.competencySection
+            : categories[0]?.name || ''
+        }));
+      })
+      .catch(() => { if (active) setAvailableCompetencyCategories([]); });
+    return () => { active = false; };
+  }, [curriculumForm, assignmentForm.className]);
 
   useEffect(() => {
     const expireSession = () => {
@@ -740,7 +757,8 @@ const DeanStudiesDashboard = () => {
           }
           : module
       )));
-      setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: 'Specific Competencies' });
+      setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: '' });
+      setAvailableCompetencyCategories([]);
       setCurriculumForm('');
       setCurriculumNotice('Module assigned to the teacher for the selected class.');
       setRefreshKey((value) => value + 1);
@@ -1237,11 +1255,11 @@ const DeanStudiesDashboard = () => {
             <form className={styles.stackedForm} onSubmit={handleAssignModule}>
               <label>Module<select autoFocus className={styles.formControl} value={assignmentForm.moduleId} onChange={(event) => setAssignmentForm({ ...assignmentForm, moduleId: event.target.value })} required disabled={!modules.length}><option value="">Select a module</option>{modules.map((module) => <option key={module._id} value={module._id}>{module.name} ({module.code})</option>)}</select></label>
               <label>Teacher<select className={styles.formControl} value={assignmentForm.teacherId} onChange={(event) => setAssignmentForm({ ...assignmentForm, teacherId: event.target.value })} required disabled={!moduleOptions.teachers.length}><option value="">Select a teacher</option>{moduleOptions.teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.name} ({teacher.email})</option>)}</select></label>
-              <label>Class<select className={styles.formControl} value={assignmentForm.className} onChange={(event) => setAssignmentForm({ ...assignmentForm, className: event.target.value })} required disabled={!moduleOptions.classes.length}><option value="">Select a class</option>{moduleOptions.classes.map((className) => <option key={className} value={className}>{className}</option>)}</select></label>
-              <label>Competency section<select className={styles.formControl} value={assignmentForm.competencySection} onChange={(event) => setAssignmentForm({ ...assignmentForm, competencySection: event.target.value })} required>{COMPETENCY_SECTIONS.map((section) => <option key={section} value={section}>{section}</option>)}</select></label>
+              <label>Class<select className={styles.formControl} value={assignmentForm.className} onChange={(event) => setAssignmentForm({ ...assignmentForm, className: event.target.value, competencySection: '' })} required disabled={!moduleOptions.classes.length}><option value="">Select a class</option>{moduleOptions.classes.map((className) => <option key={className} value={className}>{className}</option>)}</select></label>
+              <label>Competency category<select className={styles.formControl} value={assignmentForm.competencySection} onChange={(event) => setAssignmentForm({ ...assignmentForm, competencySection: event.target.value })} required disabled={!availableCompetencyCategories.length}><option value="">{availableCompetencyCategories.length ? 'Select a category' : 'No active categories available'}</option>{availableCompetencyCategories.map((category) => <option key={category._id} value={category.name}>{category.name}</option>)}</select>{assignmentForm.className && !availableCompetencyCategories.length && <small>Ask the Super Admin to activate a category or assign one to this class’s trade.</small>}</label>
               <div className={styles.formActions}>
-                <button type="submit" className={styles.primaryButton} disabled={curriculumSaving || !modules.length || !moduleOptions.teachers.length || !moduleOptions.classes.length}>{curriculumSaving ? <FaSyncAlt className={styles.spinning} /> : <FaUserGraduate />} {curriculumSaving ? 'Saving…' : 'Save assignment'}</button>
-                <button type="button" className={styles.secondaryButton} disabled={curriculumSaving} onClick={() => { setCurriculumForm(''); setCurriculumError(''); setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: 'Specific Competencies' }); }}><FaTimes /> Cancel</button>
+                <button type="submit" className={styles.primaryButton} disabled={curriculumSaving || !modules.length || !moduleOptions.teachers.length || !moduleOptions.classes.length || !availableCompetencyCategories.length}>{curriculumSaving ? <FaSyncAlt className={styles.spinning} /> : <FaUserGraduate />} {curriculumSaving ? 'Saving…' : 'Save assignment'}</button>
+                <button type="button" className={styles.secondaryButton} disabled={curriculumSaving} onClick={() => { setCurriculumForm(''); setCurriculumError(''); setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: '' }); setAvailableCompetencyCategories([]); }}><FaTimes /> Cancel</button>
               </div>
             </form>
           )}

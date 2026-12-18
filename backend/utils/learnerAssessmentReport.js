@@ -7,8 +7,10 @@ const ModuleAssignment = require('../models/ModuleAssignment');
 const ReportSettings = require('../models/ReportSettings');
 const LearnerReportComment = require('../models/LearnerReportComment');
 const StudentAcademicPosition = require('../models/StudentAcademicPosition');
+const CompetencyCategory = require('../models/CompetencyCategory');
 const { getVisibleStudentMarkFilter } = require('./assessmentVisibility');
 const { selectApprovedComment, serializeApprovedComment } = require('./reportComments');
+const { getActiveCompetencyCategoriesForClass } = require('./competencyCategories');
 
 const REPORT_TERMS = ['Term 1', 'Term 2', 'Term 3'];
 const REPORT_MODES = [...REPORT_TERMS, 'Annual'];
@@ -52,11 +54,12 @@ const roundValue = (value) => Math.round(value * 10) / 10;
 const average = (values) => values.length
   ? values.reduce((total, value) => total + value, 0) / values.length
   : null;
-const getCompetencySection = (name, code) => (
-  /\bCOCA\b/i.test(`${name || ''} ${code || ''}`)
+const getCompetencySection = (name, code, sections = COMPETENCY_SECTIONS) => {
+  const preferred = /\bCOCA\b/i.test(`${name || ''} ${code || ''}`)
     ? 'Complementary Competencies'
-    : 'Specific Competencies'
-);
+    : 'Specific Competencies';
+  return sections.includes(preferred) ? preferred : sections[0] || preferred;
+};
 
 const getAcademicYear = (date = new Date()) => {
   const value = date instanceof Date ? date : new Date(date);
@@ -132,11 +135,14 @@ const getReportOptions = async () => {
     });
   });
 
+  const categories = await CompetencyCategory.find({ active: true }).select('name').sort({ name: 1 }).lean();
+  const competencySections = categories.length ? categories.map((category) => category.name) : COMPETENCY_SECTIONS;
+
   return {
     generatedAt: new Date(),
     academicYear: getAcademicYear(),
     terms: REPORT_MODES,
-    competencySections: COMPETENCY_SECTIONS,
+    competencySections,
     school,
     classes: [...classesByName.values()].sort((left, right) => left.name.localeCompare(right.name))
   };
@@ -151,14 +157,14 @@ const getMarkPercentage = (mark) => {
   return (marks / totalMarks) * 100;
 };
 
-const createModuleRows = (curriculumModules, marks) => {
+const createModuleRows = (curriculumModules, marks, competencySections) => {
   const modules = curriculumModules.map((module) => ({
     _id: String(module._id),
     code: module.code || '—',
     name: module.name,
-    section: COMPETENCY_SECTIONS.includes(module.section)
+    section: competencySections.includes(module.section)
       ? module.section
-      : getCompetencySection(module.name, module.code),
+      : getCompetencySection(module.name, module.code, competencySections),
     weight: MODULE_WEIGHT
   }));
   const moduleKeys = new Set();
@@ -183,7 +189,7 @@ const createModuleRows = (curriculumModules, marks) => {
       _id: `subject:${key}`,
       code: '—',
       name: subject,
-      section: getCompetencySection(subject, ''),
+      section: getCompetencySection(subject, '', competencySections),
       weight: MODULE_WEIGHT
     };
     modules.push(module);
@@ -204,6 +210,7 @@ const buildLearnerReport = ({
   school = SCHOOL_DETAILS,
   conductMarks = [],
   approvedComments = [],
+  competencySections = COMPETENCY_SECTIONS,
   includeClassRankings = false,
   includeAllReports = false
 }) => {
@@ -211,7 +218,7 @@ const buildLearnerReport = ({
   if (!student) return null;
   const classRoster = students.filter((item) => normalizeKey(item.class) === normalizeKey(student.class));
 
-  const { modules, modulesByKey } = createModuleRows(curriculumModules, marks);
+  const { modules, modulesByKey } = createModuleRows(curriculumModules, marks, competencySections);
   const recordsByStudentModuleTerm = new Map();
   const assessmentRecordsByStudentModuleTerm = new Map();
   const conductByStudentTerm = new Map();
@@ -248,7 +255,7 @@ const buildLearnerReport = ({
     if (categoryField) buckets[categoryField].push(percentage);
   });
 
-  const buildStudentReport = (learner) => {
+  const buildStudentReport = (learner, selectedTerm = term) => {
     const moduleRows = modules.map((module) => {
       const termResults = {};
       REPORT_TERMS.forEach((reportTerm) => {
@@ -311,14 +318,14 @@ const buildLearnerReport = ({
         ...module,
         terms: termResults,
         annual,
-        selected: term === 'Annual' ? annual : termResults[term]
+        selected: selectedTerm === 'Annual' ? annual : termResults[selectedTerm]
       };
     });
 
     const assessedModules = moduleRows.filter((module) => Number.isFinite(module.selected?.percentage));
     const total = assessedModules.reduce((sum, module) => sum + module.selected.percentage, 0);
     const percentage = assessedModules.length ? roundValue(total / assessedModules.length) : null;
-    const selectedConductTerms = term === 'Annual' ? REPORT_TERMS : [term];
+    const selectedConductTerms = selectedTerm === 'Annual' ? REPORT_TERMS : [selectedTerm];
     const conductTerms = selectedConductTerms
       .map((conductTerm) => conductByStudentTerm.get(`${String(learner._id)}|${conductTerm}`))
       .filter(Boolean)
@@ -350,8 +357,17 @@ const buildLearnerReport = ({
       remark: '',
       teacherRemarks: '',
       adjustmentCount: 0,
-      terms: [{ term: term === 'Annual' ? 'Annual' : term, maximumMarks: 40, obtainedMarks: 40, percentage: 100, remark: '', teacherRemarks: '', adjustmentCount: 0 }]
+      terms: [{ term: selectedTerm === 'Annual' ? 'Annual' : selectedTerm, maximumMarks: 40, obtainedMarks: 40, percentage: 100, remark: '', teacherRemarks: '', adjustmentCount: 0 }]
     };
+    const conductByTerm = REPORT_TERMS.map((conductTerm) => {
+      const record = conductByStudentTerm.get(`${String(learner._id)}|${conductTerm}`);
+      return record ? {
+        term: conductTerm,
+        maximumMarks: record.maximumMarks,
+        obtainedMarks: record.marks,
+        percentage: record.maximumMarks > 0 ? roundValue((record.marks / record.maximumMarks) * 100) : null
+      } : null;
+    }).filter(Boolean);
 
     return {
       student: {
@@ -363,6 +379,7 @@ const buildLearnerReport = ({
       },
       modules: moduleRows,
       conduct,
+      conductByTerm,
       summary: {
         totalWeights: assessedModules.length * MODULE_WEIGHT,
         total: assessedModules.length ? roundValue(total) : null,
@@ -377,29 +394,39 @@ const buildLearnerReport = ({
     };
   };
 
-  const classReports = classRoster.map(buildStudentReport);
-  const rankedReports = classReports
-    // Rank every learner with reportable marks. Requiring every assigned
-    // module to have a score left positions unavailable while assessments
-    // were still being recorded for the term.
-    .filter((report) => Number.isFinite(report.summary.percentage))
-    .sort((left, right) => (
-      right.summary.percentage - left.summary.percentage
-      || left.student.name.localeCompare(right.student.name)
-    ));
-  let previousPercentage = null;
-  let previousPosition = 0;
-  rankedReports.forEach((report, index) => {
-    report.summary.position = report.summary.percentage === previousPercentage
-      ? previousPosition
-      : index + 1;
-    previousPercentage = report.summary.percentage;
-    previousPosition = report.summary.position;
+  const rankingPeriods = [...REPORT_TERMS, 'Annual'];
+  const termPositionsByStudent = new Map(classRoster.map((learner) => [String(learner._id), {}]));
+  const classReportsByPeriod = new Map();
+  rankingPeriods.forEach((period) => {
+    const periodReports = classRoster.map((learner) => buildStudentReport(learner, period));
+    const rankedReports = periodReports
+      .filter((report) => Number.isFinite(report.summary.percentage))
+      .sort((left, right) => (
+        right.summary.percentage - left.summary.percentage
+        || left.student.name.localeCompare(right.student.name)
+      ));
+    let previousPercentage = null;
+    let previousPosition = 0;
+    rankedReports.forEach((report, index) => {
+      report.summary.position = report.summary.percentage === previousPercentage
+        ? previousPosition
+        : index + 1;
+      previousPercentage = report.summary.percentage;
+      previousPosition = report.summary.position;
+    });
+    periodReports.forEach((report) => {
+      report.summary.position = report.summary.position ?? null;
+      report.summary.classSize = classRoster.length;
+      report.summary.rankedStudentCount = rankedReports.length;
+      termPositionsByStudent.get(report.student._id)[period] = report.summary.position
+        ? `${report.summary.position} / ${classRoster.length}`
+        : 'N/A';
+    });
+    classReportsByPeriod.set(period, periodReports);
   });
+  const classReports = classReportsByPeriod.get(term) || [];
   classReports.forEach((report) => {
-    report.summary.position = report.summary.position ?? null;
-    report.summary.classSize = classRoster.length;
-    report.summary.rankedStudentCount = rankedReports.length;
+    report.termPositions = termPositionsByStudent.get(report.student._id) || {};
   });
 
   const buildReportOutput = (learnerReport) => {
@@ -416,7 +443,7 @@ const buildLearnerReport = ({
       term,
       school,
       filters: { className: learnerReport.student.class || '', studentId: learnerReport.student._id, term },
-      competencySections: COMPETENCY_SECTIONS,
+      competencySections,
       policy: {
         moduleWeight: MODULE_WEIGHT,
         passingPercentage: PASS_PERCENTAGE,
@@ -429,12 +456,13 @@ const buildLearnerReport = ({
   const output = buildReportOutput(selectedReport);
   if (includeAllReports) output.reports = classReports.map(buildReportOutput);
   if (includeClassRankings) {
+    const rankedStudentCount = classReports.filter((report) => Number.isFinite(report.summary.percentage)).length;
     output.classRankings = classReports.map((report) => ({
       student: report.student._id,
       average: Number.isFinite(report.summary.percentage) ? report.summary.percentage : null,
       position: report.summary.position,
       eligible: Number.isFinite(report.summary.percentage),
-      classSize: rankedReports.length
+      classSize: rankedStudentCount
     }));
   }
   return output;
@@ -476,9 +504,11 @@ const loadLearnerReport = async ({
   const start = new Date(`${startYear}-08-01T00:00:00.000Z`);
   const end = new Date(`${startYear + 1}-08-01T00:00:00.000Z`);
   const studentIds = students.map((student) => student._id);
-  const terms = term === 'Annual' ? REPORT_TERMS : [term];
+  // Include all term marks so Term 2 cumulative report cards can show the
+  // earlier term and annual columns while keeping the selected term summary.
+  const terms = REPORT_TERMS;
   const visibleMarkFilter = await getVisibleStudentMarkFilter();
-  const [assignments, curriculumModules, marks, conductMarks, approvedCommentRecords, school] = await Promise.all([
+  const [assignments, curriculumModules, marks, conductMarks, approvedCommentRecords, school, tradeCategories] = await Promise.all([
     ModuleAssignment.find({ className }).select('module competencySection').lean(),
     Module.find().select('_id name code').sort({ name: 1 }).lean(),
     studentIds.length
@@ -502,12 +532,18 @@ const loadLearnerReport = async ({
         .sort({ approvedAt: -1 })
         .lean()
       : Promise.resolve([]),
-    getSchoolDetails()
+    getSchoolDetails(),
+    getActiveCompetencyCategoriesForClass(className)
   ]);
+  const competencySections = [...new Set([
+    ...tradeCategories.map((category) => category.name),
+    ...assignments.map((assignment) => assignment.competencySection).filter(Boolean)
+  ])];
+  if (!competencySections.length) competencySections.push(...COMPETENCY_SECTIONS);
   const assignedSections = new Map();
   assignments.forEach((assignment) => {
     const moduleId = String(assignment.module);
-    if (COMPETENCY_SECTIONS.includes(assignment.competencySection)) {
+    if (competencySections.includes(assignment.competencySection)) {
       assignedSections.set(moduleId, assignment.competencySection);
     } else if (!assignedSections.has(moduleId)) assignedSections.set(moduleId, null);
   });
@@ -525,6 +561,7 @@ const loadLearnerReport = async ({
     school,
     conductMarks,
     approvedComments: approvedCommentRecords,
+    competencySections,
     includeClassRankings: true,
     includeAllReports
   });

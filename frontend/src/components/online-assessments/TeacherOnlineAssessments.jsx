@@ -280,7 +280,7 @@ const TeacherOnlineAssessments = ({ moduleAssignments = [] }) => {
           </div>
         )}
 
-        {reviewRow && <SubmissionReviewDialog assessment={selectedAssessment} row={reviewRow} onClose={() => setReviewRow(null)} onUpdated={updateSubmissionRow} />}
+        {reviewRow && <SubmissionReviewDialog assessment={selectedAssessment} row={reviewRow} onClose={() => setReviewRow(null)} onUpdated={updateSubmissionRow} onRequestReopen={() => { setReviewRow(null); openReopenDialog(); }} />}
         {publishOpen && (
           <ConfirmDialog
             title="Publish assessment results?"

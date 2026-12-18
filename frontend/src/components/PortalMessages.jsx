@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FaArrowLeft, FaCheckDouble, FaEdit, FaEnvelope, FaPaperPlane,
-  FaRedo, FaSearch, FaSmile, FaTimes
+  FaRedo, FaReply, FaSearch, FaSmile, FaTimes
 } from 'react-icons/fa';
 import api from '../services/api';
 import MessageCategoryBadge from './MessageCategoryBadge';
@@ -123,6 +123,12 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
   const [account, setAccount] = useState(null);
   const [recipients, setRecipients] = useState([]);
   const [messages, setMessages] = useState([]);
+  const [sentMessages, setSentMessages] = useState([]);
+  const [selectedSentId, setSelectedSentId] = useState('');
+  const [selectedSentMessage, setSelectedSentMessage] = useState(null);
+  const [sentLoading, setSentLoading] = useState(false);
+  const [sentError, setSentError] = useState('');
+  const [sentRevision, setSentRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
@@ -137,6 +143,7 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [replyTarget, setReplyTarget] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const messagesRef = useRef([]);
   const accountRef = useRef(null);
@@ -171,13 +178,19 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
     setLoading(true);
     setLoadError('');
     try {
-      const { data } = await api.get('/messages/workspace');
+      const [workspaceResponse, sentResponse] = await Promise.all([
+        api.get('/messages/workspace'),
+        api.get('/messages/sent')
+      ]);
       if (requestId !== requestRef.current) return;
+      const { data } = workspaceResponse;
       const nextMessages = Array.isArray(data.messages) ? data.messages : [];
       const nextRecipients = Array.isArray(data.recipients) ? data.recipients : [];
       accountRef.current = data.account || null;
       setAccount(data.account || null);
       setRecipients(nextRecipients);
+      setSentMessages(Array.isArray(sentResponse.data) ? sentResponse.data : []);
+      setSentRevision((revision) => revision + 1);
       commitMessages(nextMessages);
       if (data.permissions?.canBroadcast) setAllowBroadcastState(true);
     } catch (requestError) {
@@ -195,7 +208,7 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
     const refreshRecentMessages = () => {
       if (document.visibilityState === 'visible') loadWorkspace();
     };
-    const intervalId = window.setInterval(refreshRecentMessages, 15000);
+    const intervalId = window.setInterval(refreshRecentMessages, 60000);
     window.addEventListener('focus', refreshRecentMessages);
     document.addEventListener('visibilitychange', refreshRecentMessages);
     return () => {
@@ -206,12 +219,57 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
     };
   }, [loadWorkspace]);
 
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'test' || typeof fetch !== 'function' || typeof TextDecoder === 'undefined') return undefined;
+    let stopped = false;
+    let controller;
+    const connect = async () => {
+      while (!stopped) {
+        let token = '';
+        try { token = JSON.parse(localStorage.getItem('userInfo') || '{}').token || ''; } catch { token = ''; }
+        if (!token) break;
+        controller = new AbortController();
+        try {
+          const response = await fetch(api.getUri({ url: '/messages/stream' }), {
+            headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+            signal: controller.signal
+          });
+          if (!response.ok || !response.body) throw new Error('Message live connection unavailable.');
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          while (!stopped) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            let boundary = buffer.indexOf('\n\n');
+            while (boundary !== -1) {
+              const frame = buffer.slice(0, boundary);
+              buffer = buffer.slice(boundary + 2);
+              if (/^event: message:(new|read)$/m.test(frame)) loadWorkspace();
+              boundary = buffer.indexOf('\n\n');
+            }
+          }
+        } catch (streamError) {
+          if (stopped || streamError.name === 'AbortError') break;
+        }
+        if (!stopped) await new Promise((resolve) => window.setTimeout(resolve, 2000));
+      }
+    };
+    connect();
+    return () => {
+      stopped = true;
+      controller?.abort();
+    };
+  }, [loadWorkspace]);
+
   const recipientMap = useMemo(() => new Map(recipients.map((person) => [getConversationKey(person), person])), [recipients]);
   const conversations = useMemo(() => buildConversations(messages, account).map((conversation) => ({
     ...conversation,
     person: { ...conversation.person, ...(recipientMap.get(conversation.key) || {}) }
   })), [messages, account, recipientMap]);
   const filteredConversations = useMemo(() => {
+    if (filter === 'sent') return [];
     const search = query.trim().toLowerCase();
     return conversations.filter((conversation) => {
       if (filter === 'unread' && !conversation.unreadCount) return false;
@@ -221,7 +279,13 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
         .includes(search);
     });
   }, [conversations, filter, query]);
+  const filteredSentMessages = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    if (!search) return sentMessages;
+    return sentMessages.filter((message) => `${message.subject || ''} ${message.body || ''}`.toLowerCase().includes(search));
+  }, [sentMessages, query]);
   const selectedConversation = conversations.find((conversation) => conversation.key === selectedKey) || null;
+  const selectedSentSummary = sentMessages.find((message) => message.trackingId === selectedSentId) || null;
   const selectedDraftRecipient = recipientKey === 'All:__all__'
     ? { id: '__all__', model: 'All', name: 'All school accounts' }
     : (recipients.find((person) => getConversationKey(person) === recipientKey) || null);
@@ -236,8 +300,30 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
   }, [conversations, recipients]);
 
   useEffect(() => {
-    if (!selectedKey && !composing && filteredConversations[0]) setSelectedKey(filteredConversations[0].key);
-  }, [composing, filteredConversations, selectedKey]);
+    if (filter !== 'sent' && !selectedKey && !composing && filteredConversations[0]) setSelectedKey(filteredConversations[0].key);
+  }, [composing, filter, filteredConversations, selectedKey]);
+
+  useEffect(() => {
+    if (filter !== 'sent' || selectedSentId || !filteredSentMessages[0]) return;
+    setSelectedSentId(filteredSentMessages[0].trackingId);
+  }, [filter, filteredSentMessages, selectedSentId]);
+
+  useEffect(() => {
+    if (filter !== 'sent' || !selectedSentId) {
+      setSelectedSentMessage(null);
+      return undefined;
+    }
+    let active = true;
+    setSentLoading(true);
+    setSentError('');
+    api.get(`/messages/sent/${encodeURIComponent(selectedSentId)}`)
+      .then(({ data }) => { if (active) setSelectedSentMessage(data); })
+      .catch((requestError) => {
+        if (active) setSentError(requestError.response?.data?.message || 'Unable to load sent message details.');
+      })
+      .finally(() => { if (active) setSentLoading(false); });
+    return () => { active = false; };
+  }, [filter, selectedSentId, sentRevision]);
 
   const selectedUnreadIds = useMemo(() => selectedConversation
     ? selectedConversation.thread.filter((message) => getDirection(message, account) === 'inbox' && !message.isRead).map((message) => message._id)
@@ -270,10 +356,19 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
     setComposing(false);
     setBody('');
     setSubject('');
+    setReplyTarget(null);
     setFieldErrors({});
     setError('');
     setNotice('');
     setEmojiOpen(false);
+    setMobileChatOpen(true);
+  };
+
+  const selectSentMessage = (message) => {
+    setSelectedSentId(message.trackingId);
+    setSelectedSentMessage(null);
+    setSelectedKey('');
+    setComposing(false);
     setMobileChatOpen(true);
   };
 
@@ -283,6 +378,7 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
     setRecipientKey(person ? getConversationKey(person) : '');
     setSubject('');
     setBody('');
+    setReplyTarget(null);
     setFieldErrors({});
     setError('');
     setNotice('');
@@ -319,21 +415,22 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
         receiverId: activeRecipient.id,
         receiverModel: activeRecipient.model,
         subject: messageSubject,
-        body: body.trim()
+        body: body.trim(),
+        replyToId: replyTarget?._id || ''
       });
       setBody('');
       setSubject('');
+      setReplyTarget(null);
       setEmojiOpen(false);
       setNotice(data.recipientCount > 1
         ? `Message sent to ${data.recipientCount} school accounts.`
         : 'Message sent.');
-      if (data.recipientCount > 1 || !data._id) {
-        await loadWorkspace();
-      } else {
+      if (data.recipientCount <= 1 && data._id) {
         commitMessages([data, ...messagesRef.current]);
         setSelectedKey(getConversationKey({ id: data.receiver, model: data.receiverModel }));
         setComposing(false);
       }
+      await loadWorkspace();
     } catch (requestError) {
       const serverFields = requestError.response?.data?.fields;
       if (serverFields && typeof serverFields === 'object') setFieldErrors(serverFields);
@@ -390,6 +487,10 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
         </label>
       </div>
     </> : <div className={styles.conversationSubject}><span>Subject</span><strong>{selectedConversation?.latest?.subject || 'School message'}</strong></div>}
+    {!composing && replyTarget && <div className={styles.replyComposer}>
+      <div><strong>Replying to {String(replyTarget.sender) === asText(account?.id) && replyTarget.senderModel === account?.model ? 'your message' : selectedConversation?.person.name || 'message'}</strong><span>{replyTarget.body}</span></div>
+      <button type="button" aria-label="Cancel reply" onClick={() => setReplyTarget(null)}><FaTimes /></button>
+    </div>}
     <div className={styles.bar}>
       <button type="button" className={styles.icon} aria-label="Add emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((open) => !open)}><FaSmile /></button>
       <textarea
@@ -447,9 +548,23 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
       <div className={styles.folders} aria-label="Conversation filters">
         <button type="button" className={filter === 'all' ? styles.activeFolder : ''} onClick={() => setFilter('all')}>All</button>
         <button type="button" className={filter === 'unread' ? styles.activeFolder : ''} onClick={() => setFilter('unread')}>Unread{unreadCount > 0 && <span>{unreadCount > 99 ? '99+' : unreadCount}</span>}</button>
+        <button type="button" className={filter === 'sent' ? styles.activeFolder : ''} onClick={() => { setFilter('sent'); setSelectedSentId(''); setSelectedKey(''); setComposing(false); }}>Sent Messages</button>
       </div>
       <div className={styles.list}>
-        {filteredConversations.map((conversation) => <button
+        {filter === 'sent' ? filteredSentMessages.map((message) => <button
+          type="button"
+          key={message.trackingId}
+          onClick={() => selectSentMessage(message)}
+          className={`${styles.row} ${selectedSentId === message.trackingId ? styles.activeRow : ''}`}
+        >
+          <span className={`${styles.avatar} ${styles.sentAvatar}`} aria-hidden="true"><FaPaperPlane /></span>
+          <span className={styles.summary}>
+            <strong>{message.subject || 'School message'}</strong>
+            <small>{message.recipientCount} recipient{message.recipientCount === 1 ? '' : 's'} · {message.readCount} read</small>
+            <span className={styles.preview}>{message.body || 'No message content'}</span>
+          </span>
+          <span className={styles.rowMeta}><time>{formatListTime(message.sentAt)}</time><small>{message.unreadCount} unread</small></span>
+        </button>) : filteredConversations.map((conversation) => <button
           type="button"
           key={conversation.key}
           onClick={() => selectConversation(conversation)}
@@ -467,13 +582,44 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
           </span>
         </button>)}
         {loading && <p className={styles.empty}>Loading conversations…</p>}
-        {!loading && !filteredConversations.length && <p className={styles.empty}>{query || filter === 'unread' ? 'No conversations match this view.' : 'No conversations yet. Start a new message.'}</p>}
+        {!loading && (filter === 'sent' ? !filteredSentMessages.length : !filteredConversations.length) && <p className={styles.empty}>{query || filter === 'unread' ? 'No messages match this view.' : filter === 'sent' ? 'No sent messages yet.' : 'No conversations yet. Start a new message.'}</p>}
         {loadError && <div className={styles.loadError} role="alert"><p>{loadError}</p><button type="button" onClick={loadWorkspace}>Try again</button></div>}
       </div>
     </aside>
 
-    <section className={styles.chat} aria-label={composing ? 'New message' : 'Selected conversation'}>
-      {selectedConversation ? <>
+    <section className={styles.chat} aria-label={filter === 'sent' ? 'Sent message details' : composing ? 'New message' : 'Selected conversation'}>
+      {filter === 'sent' && selectedSentId ? (
+        <>
+          <header className={styles.chatHeader}>
+            <button type="button" className={styles.backButton} aria-label="Back to sent messages" onClick={() => setMobileChatOpen(false)}><FaArrowLeft /></button>
+            <span className={`${styles.avatar} ${styles.sentAvatar}`} aria-hidden="true"><FaPaperPlane /></span>
+            <div className={styles.headerCopy}><strong>{selectedSentMessage?.subject || selectedSentSummary?.subject || 'Sent message'}</strong><small>Sent {selectedSentMessage?.sentAt ? new Date(selectedSentMessage.sentAt).toLocaleString() : selectedSentSummary?.sentAt ? new Date(selectedSentSummary.sentAt).toLocaleString() : ''}</small></div>
+          </header>
+          {sentLoading && !selectedSentMessage ? <div className={styles.blank}><p>Loading message tracking…</p></div> : selectedSentMessage ? (
+            <div className={styles.sentDetails}>
+              {sentError && <p className={styles.error} role="alert">{sentError}</p>}
+              <section className={styles.sentOriginal}><span>Original message</span><h3>{selectedSentMessage.subject}</h3>{selectedSentMessage.replyTo && <div className={styles.replyQuote}><strong>Replying to {selectedSentMessage.replyTo.senderModel === account?.model && String(selectedSentMessage.replyTo.sender) === asText(account?.id) ? 'your message' : 'recipient message'}</strong><span>{selectedSentMessage.replyTo.body}</span></div>}<p>{selectedSentMessage.body}</p></section>
+              <section className={styles.trackingSection}>
+                <div className={styles.trackingHeading}><div><h3>Recipient tracking</h3><p>Delivery and read activity for each intended recipient.</p></div><button type="button" className={styles.headingButton} aria-label="Refresh recipient tracking" onClick={() => setSentRevision((revision) => revision + 1)}><FaRedo /></button></div>
+                <div className={styles.trackingStats}>
+                  <article><strong>{selectedSentMessage.recipientCount}</strong><span>Total</span></article>
+                  <article><strong>{selectedSentMessage.readCount}</strong><span>Read</span></article>
+                  <article><strong>{selectedSentMessage.unreadCount}</strong><span>Unread</span></article>
+                </div>
+                <div className={styles.recipientTableWrap}><table className={styles.recipientTable}>
+                  <thead><tr><th>Recipient</th><th>Status</th><th>Delivered</th><th>Read at</th></tr></thead>
+                  <tbody>{selectedSentMessage.recipients.map((recipient) => <tr key={`${recipient.model}:${recipient.id}`}>
+                    <td><strong>{recipient.name}</strong><small>{recipient.role ? roleLabels[recipient.role] || recipient.role : recipient.model === 'Student' ? 'Student' : 'School account'}{recipient.className ? ` · ${recipient.className}` : ''}{recipient.email ? ` · ${recipient.email}` : ''}</small></td>
+                    <td><span className={recipient.isRead ? styles.readStatus : styles.deliveredStatus}>{recipient.isRead ? '✓✓ Read' : '✓ Delivered'}</span></td>
+                    <td>{recipient.deliveredAt ? new Date(recipient.deliveredAt).toLocaleString() : '—'}</td>
+                    <td>{recipient.readAt ? new Date(recipient.readAt).toLocaleString() : '—'}</td>
+                  </tr>)}</tbody>
+                </table></div>
+              </section>
+            </div>
+          ) : <div className={styles.blank}><p>{sentError || 'Sent message details are unavailable.'}</p></div>}
+        </>
+      ) : selectedConversation ? <>
         <header className={styles.chatHeader}>
           <button type="button" className={styles.backButton} aria-label="Back to conversations" onClick={() => setMobileChatOpen(false)}><FaArrowLeft /></button>
           {renderAvatar(selectedConversation.person)}
@@ -489,11 +635,15 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
             {group.messages.map((message) => {
               const sent = getDirection(message, account) === 'sent';
               return <div className={`${styles.messageLine} ${sent ? styles.sentLine : ''}`} key={message._id}>
-                <div className={`${styles.bubble} ${sent ? styles.sentBubble : ''}`}>{message.body}</div>
+                <div className={`${styles.bubble} ${sent ? styles.sentBubble : ''}`}>
+                  {message.replyTo && <div className={styles.replyQuote}><strong>{String(message.replyTo.sender) === asText(account?.id) && message.replyTo.senderModel === account?.model ? 'You' : selectedConversation.person.name}</strong><span>{message.replyTo.body}</span></div>}
+                  {message.body}
+                </div>
                 <span className={styles.messageTime}>
                   {formatMessageTime(message.createdAt)}
                   {sent && <FaCheckDouble className={message.isRead ? styles.readReceipt : ''} aria-label={message.isRead ? 'Read' : 'Sent'} />}
                 </span>
+                <button type="button" className={styles.messageReplyButton} onClick={() => { setReplyTarget(message); bodyRef.current?.focus(); }} aria-label={`Reply to message from ${sent ? 'you' : selectedConversation.person.name}`}><FaReply /><span>Reply</span></button>
               </div>;
             })}
           </div>)}

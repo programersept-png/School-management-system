@@ -783,7 +783,14 @@ router.post('/messages', async (req, res) => {
 
   try {
     const category = await categorizeMessage(subject.trim(), body.trim());
-    const content = { sender: req.user.id, senderModel: 'User', subject: subject.trim(), body: body.trim(), ...category };
+    const content = {
+      sender: req.user.id,
+      senderModel: 'User',
+      trackingId: new mongoose.Types.ObjectId().toString(),
+      subject: subject.trim(),
+      body: body.trim(),
+      ...category
+    };
     let messages;
     if (receiverModel === 'All') {
       const [staff, students] = await Promise.all([
@@ -819,8 +826,8 @@ router.post('/messages', async (req, res) => {
 router.patch('/messages/:id/read', async (req, res) => {
   try {
     const message = await Message.findOneAndUpdate(
-      { _id: req.params.id, receiver: req.user.id, receiverModel: 'User' },
-      { isRead: true },
+      { _id: req.params.id, receiver: req.user.id, receiverModel: 'User', isRead: { $ne: true } },
+      { $set: { isRead: true, readAt: new Date() } },
       { new: true }
     );
     if (!message) return res.status(404).json({ message: 'Inbox message not found' });

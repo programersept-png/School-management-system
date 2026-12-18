@@ -56,6 +56,7 @@ const validateMessageDraft = (value, identity) => {
   const fields = {};
   const receiverModel = typeof value.receiverModel === 'string' ? value.receiverModel.trim() : '';
   const receiverId = typeof value.receiverId === 'string' ? value.receiverId.trim() : '';
+  const replyToId = typeof value.replyToId === 'string' ? value.replyToId.trim() : '';
   const subject = typeof value.subject === 'string' ? value.subject.trim() : '';
   const body = typeof value.body === 'string' ? value.body.trim() : '';
 
@@ -68,6 +69,7 @@ const validateMessageDraft = (value, identity) => {
   } else if (receiverModel === identity.model && receiverId === identity.id) {
     fields.receiverId = 'Choose a recipient other than your own account.';
   }
+  if (replyToId && !mongoose.Types.ObjectId.isValid(replyToId)) fields.replyTo = 'Choose a valid message to reply to.';
 
   if (!subject) fields.subject = 'Enter a subject.';
   else if (subject.length > 120) fields.subject = 'Subject must be 120 characters or fewer.';
@@ -78,7 +80,7 @@ const validateMessageDraft = (value, identity) => {
     return { fields, message: 'Please correct the highlighted message fields.' };
   }
 
-  return { fields, receiverId, receiverModel, subject, body };
+  return { fields, receiverId, receiverModel, subject, body, replyToId };
 };
 
 module.exports = {

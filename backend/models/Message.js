@@ -16,6 +16,15 @@ const MessageSchema = new mongoose.Schema({
   categorySource: { type: String, enum: ['ml', 'manual', 'fallback'], default: 'fallback' },
   categoryReviewed: { type: Boolean, default: false },
   isRead: { type: Boolean, default: false },
+  trackingId: { type: String, trim: true, maxlength: 80, index: true },
+  deliveredAt: { type: Date, default: Date.now },
+  readAt: { type: Date, default: null },
+  replyTo: {
+    messageId: { type: mongoose.Schema.Types.ObjectId },
+    sender: { type: mongoose.Schema.Types.ObjectId },
+    senderModel: { type: String, enum: ['User', 'Student'] },
+    body: { type: String, maxlength: 5000 }
+  },
   eventKey: { type: String, trim: true, maxlength: 180 }
 }, { timestamps: true });
 

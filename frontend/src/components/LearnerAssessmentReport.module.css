@@ -596,6 +596,12 @@
 .compactTermTable td {
   padding: 3px 4px;
   line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.compactTermTable {
+  table-layout: fixed;
+  min-width: 780px !important;
 }
 
 .compactTermTable thead th {
@@ -603,19 +609,29 @@
   font-size: 7px;
 }
 
-.compactTermTable th:nth-child(1),
-.compactTermTable td:nth-child(1) {
-  width: 9%;
+.compactTermTable thead tr:first-child th {
+  background: #d1d5db;
 }
 
-.compactTermTable th:nth-child(2),
+.compactTermTable thead tr:nth-child(2) th {
+  height: 78px;
+  padding: 3px 2px;
+  font-size: 6px;
+  line-height: 1;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
 .compactTermTable td:nth-child(2) {
-  width: 26%;
+  text-align: left;
 }
 
-.compactTermTable th:nth-child(3),
-.compactTermTable td:nth-child(3) {
-  width: 5%;
+.compactTermTable td {
+  white-space: nowrap;
+}
+
+.compactTermTable .compactModuleTitle {
+  white-space: normal;
 }
 
 .compactConductRow th,
@@ -683,7 +699,7 @@
 .compactAnnualTable .compactTeacherRow td,
 .compactTermTable .compactTeacherRow th,
 .compactTermTable .compactTeacherRow td {
-  height: 34px;
+  height: 42px;
   background: #fff;
   vertical-align: middle;
 }
@@ -695,9 +711,29 @@
   white-space: normal;
 }
 
+.compactTeacherContent {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compactTeacherContent p {
+  flex: 1;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.compactTeacherContent span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 6px;
+}
+
 .compactNotes {
   display: grid;
-  gap: 2px;
+  gap: 0;
   margin-top: 4px;
   padding: 4px 5px;
   border: 1px solid #374151;
@@ -708,6 +744,11 @@
 
 .compactNotes p {
   margin: 0;
+  padding: 2px 0;
+}
+
+.compactNotes p + p {
+  border-top: 1px solid #d1d5db;
 }
 
 .compactDeliberation {

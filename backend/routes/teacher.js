@@ -424,13 +424,14 @@ const getTeacherMarkAverage = async (teacherId) => {
 };
 
 const isModuleAssigned = async (teacherId, moduleName, className) => {
-  const module = await Module.findOne({ nameKey: moduleName.trim().toLowerCase() }).select('_id');
-  if (!module) return false;
-  return Boolean(await ModuleAssignment.exists({
-    module: module._id,
-    teacher: teacherId,
-    className
-  }));
+  const normalize = (value) => typeof value === 'string' ? value.trim().toLocaleLowerCase() : '';
+  const assignments = await ModuleAssignment.find({ teacher: teacherId })
+    .populate('module', 'name')
+    .lean();
+  return assignments.some((assignment) => (
+    normalize(assignment.module?.name) === normalize(moduleName)
+    && normalize(assignment.className) === normalize(className)
+  ));
 };
 
 const getAssignedClassNames = async (teacherId) => {
@@ -943,13 +944,18 @@ router.get('/assessments', authorize('teacher', 'headmaster'), async (req, res) 
       .populate('module', 'name')
       .lean();
     await syncApprovedAdmissionsForClasses(assignments.map((assignment) => assignment.className));
-    const assessmentFilters = [{ createdBy: req.user.id }];
+    const assessmentFilters = req.user.role === 'headmaster' ? [{ createdBy: req.user.id }] : [];
     assignments.forEach((assignment) => {
-      if (assignment.module?.name) {
-        assessmentFilters.push({ module: assignment.module.name, className: assignment.className });
+      if (assignment.module?.name && assignment.className) {
+        const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        assessmentFilters.push({
+          module: new RegExp(`^${escapeRegex(assignment.module.name.trim())}$`, 'i'),
+          className: new RegExp(`^${escapeRegex(assignment.className.trim())}$`, 'i')
+        });
       }
     });
-    const assessments = await Assessment.find({ $or: assessmentFilters, deliveryMode: { $ne: 'online' } })
+    const assessmentScope = assessmentFilters.length ? { $or: assessmentFilters } : { _id: { $exists: false } };
+    const assessments = await Assessment.find({ ...assessmentScope, deliveryMode: { $ne: 'online' } })
       .sort({ createdAt: -1 })
       .limit(100)
       .lean();

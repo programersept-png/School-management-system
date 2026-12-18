@@ -14,6 +14,7 @@ import {
   FaTrash
 } from 'react-icons/fa';
 import api from '../services/api';
+import StudentAssessmentReportModal from './StudentAssessmentReportModal';
 import styles from './LearnerAssessmentReport.module.css';
 
 const TERM_CARDS = [
@@ -277,18 +278,14 @@ const ConductDetails = ({ report }) => {
 
 const CompactAssessmentReportCard = ({ report }) => {
   const annual = report.reportType === 'annual';
-  const columnCount = annual ? 17 : 12;
+  const multiTerm = annual || report.term === 'Term 2';
+  const columnCount = multiTerm ? 17 : 7;
+  const termHeader = { 'Term 1': '1ST TERM', 'Term 2': '2ND TERM', 'Term 3': '3RD TERM' }[report.term] || report.term.toUpperCase();
   const termGroups = REPORT_TERMS_FOR_VIEW.map((term) => ({
     term,
-    result: report.conduct?.terms?.find((item) => item.term === term)
+    result: report.conductByTerm?.find((item) => item.term === term)
+      || report.conduct?.terms?.find((item) => item.term === term)
   }));
-  const termColumns = [
-    ['code', 'Module code'], ['name', 'Module title'], ['weight', 'Weight'],
-    ['formative', 'Formative'], ['integrated', 'Integrated'], ['comprehensive', 'Comprehensive'],
-    ['reassessment', 'Re-assessment'], ['cat', 'CAT'], ['coca', 'COCA'], ['other', 'Other / legacy'],
-    ['percentage', 'Average'], ['remarks', 'Remarks']
-  ];
-  const scoreFields = ['formative', 'integrated', 'comprehensive', 'reassessment', 'cat', 'coca', 'other', 'percentage'];
   const summarizeResults = (results) => {
     const assessed = results.filter((result) => Number.isFinite(result?.percentage));
     const total = assessed.reduce((sum, result) => sum + result.percentage, 0);
@@ -303,6 +300,14 @@ const CompactAssessmentReportCard = ({ report }) => {
     report.modules.map((module) => module.terms?.[term])
   ));
   const annualSummary = summarizeResults(report.modules.map((module) => module.annual));
+  const annualConduct = (report.conductByTerm || []).reduce((summary, item) => ({
+    obtainedMarks: summary.obtainedMarks + Number(item.obtainedMarks || 0),
+    maximumMarks: summary.maximumMarks + Number(item.maximumMarks || 0)
+  }), { obtainedMarks: 0, maximumMarks: 0 });
+  const selectedTermPosition = report.termPositions?.[report.term]
+    || (report.summary.position && report.summary.classSize
+      ? `${report.summary.position} / ${report.summary.classSize}`
+      : 'N/A');
   const teacherRemarks = getTeacherRemarks(report);
   const parsedGeneratedDate = new Date(report.generatedAt);
   const generatedDate = Number.isNaN(parsedGeneratedDate.getTime())
@@ -335,11 +340,15 @@ const CompactAssessmentReportCard = ({ report }) => {
       </dl>
 
       <div className={styles.tableWrap}>
-        <table className={`${styles.reportTable} ${annual ? styles.compactAnnualTable : styles.compactTermTable}`}>
+        <table className={`${styles.reportTable} ${multiTerm ? styles.compactAnnualTable : styles.compactTermTable}`}>
           <caption className={styles.srOnly}>
             {annual ? 'Annual assessment results by term and competency' : `${report.term} assessment results by competency`}
           </caption>
-          {annual ? (
+          {!multiTerm && <colgroup>
+            <col style={{ width: '11%' }} /><col style={{ width: '41%' }} /><col style={{ width: '8%' }} />
+            <col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} />
+          </colgroup>}
+          {multiTerm ? (
             <>
               <thead>
                 <tr>
@@ -363,8 +372,8 @@ const CompactAssessmentReportCard = ({ report }) => {
                   {termGroups.map(({ term, result }) => (
                     <td key={term} colSpan="4">{result ? formatMarks(result.obtainedMarks, result.maximumMarks) : '—'}</td>
                   ))}
-                  <td>{formatMarks(report.conduct?.obtainedMarks, report.conduct?.maximumMarks)}</td>
-                  <td>{Number.isFinite(report.conduct?.percentage) ? `${formatScore(report.conduct.percentage)}%` : '—'}</td>
+                  <td>{formatMarks(annual ? report.conduct?.obtainedMarks : annualConduct.obtainedMarks, annual ? report.conduct?.maximumMarks : annualConduct.maximumMarks)}</td>
+                  <td>{annual && Number.isFinite(report.conduct?.percentage) ? `${formatScore(report.conduct.percentage)}%` : !annual && annualConduct.maximumMarks ? `${formatScore((annualConduct.obtainedMarks / annualConduct.maximumMarks) * 100)}%` : '—'}</td>
                 </tr>
                 {report.competencySections.map((section) => {
                   const modules = report.modules.filter((module) => module.section === section);
@@ -402,7 +411,7 @@ const CompactAssessmentReportCard = ({ report }) => {
                 <tr className={styles.summaryRow}>
                   <th colSpan="3" scope="row">Total / maximum</th>
                   {termSummaries.map((summary, index) => <td key={termGroups[index].term} colSpan="4">{formatMarks(summary.total, summary.maximum)}</td>)}
-                  <td colSpan="2">{formatMarks(report.summary.total, report.summary.maximumMarks)}</td>
+                  <td colSpan="2">{formatMarks(annual ? report.summary.total : annualSummary.total, annual ? report.summary.maximumMarks : annualSummary.maximum)}</td>
                 </tr>
                 <tr className={styles.summaryRow}>
                   <th colSpan="3" scope="row">Percentage</th>
@@ -411,26 +420,45 @@ const CompactAssessmentReportCard = ({ report }) => {
                       {Number.isFinite(summary.percentage) ? `${formatScore(summary.percentage)}%` : '—'}
                     </td>
                   ))}
-                  <td colSpan="2">{Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'}</td>
+                  <td colSpan="2">{Number.isFinite(annual ? report.summary.percentage : annualSummary.percentage) ? `${formatScore(annual ? report.summary.percentage : annualSummary.percentage)}%` : 'N/A'}</td>
                 </tr>
                 <tr className={styles.summaryRow}>
                   <th colSpan="3" scope="row">Position</th>
-                  {termGroups.map(({ term }) => <td key={term} colSpan="4">—</td>)}
-                  <td colSpan="2">{report.summary.position ? `${report.summary.position} / ${report.summary.classSize}` : 'N/A'}</td>
+                  {termGroups.map(({ term }) => <td key={term} colSpan="4">{report.termPositions?.[term] || 'N/A'}</td>)}
+                  <td colSpan="2">{report.termPositions?.Annual || (annual && report.summary.position ? `${report.summary.position} / ${report.summary.classSize}` : 'N/A')}</td>
                 </tr>
                 <tr className={styles.compactTeacherRow}>
-                  <th colSpan="3" scope="row">Class Teacher&apos;s Comments &amp; Signature</th>
-                  {termGroups.map(({ term }, index) => (
-                    <td key={term} colSpan="4">{index === 0 ? teacherRemarks : ''}</td>
-                  ))}
-                  <td colSpan="2" />
+                  <th colSpan="5" scope="row">Class Teacher&apos;s Comments &amp; Signature</th>
+                  <td colSpan={columnCount - 5}>
+                    <div className={styles.compactTeacherContent}>
+                      <p>{teacherRemarks}</p>
+                      <span>Signature: ______________________________</span>
+                    </div>
+                  </td>
                 </tr>
               </tfoot>
             </>
           ) : (
             <>
-              <thead><tr>{termColumns.map(([field, label]) => <th key={field} scope="col">{label}</th>)}</tr></thead>
+              <thead>
+                <tr>
+                  <th rowSpan="2" scope="col">Module code</th>
+                  <th rowSpan="2" scope="col">Module title</th>
+                  <th scope="col">Max</th>
+                  <th colSpan="4" scope="colgroup">{termHeader}</th>
+                </tr>
+                <tr>
+                  {['Module weight', 'Formative assessment', 'Integrated assessment', 'Comprehensive assessment', 'Average marks'].map((label) => (
+                    <th key={label} scope="col">{label}</th>
+                  ))}
+                </tr>
+              </thead>
               <tbody>
+                <tr className={styles.compactConductRow}>
+                  <th colSpan="2" scope="row">Behaviour</th>
+                  <td>{formatScore(report.conduct?.maximumMarks ?? 40)}</td>
+                  <td colSpan="4">{formatScore(report.conduct?.obtainedMarks ?? 40)}</td>
+                </tr>
                 {report.competencySections.map((section) => {
                   const modules = report.modules.filter((module) => module.section === section);
                   if (!modules.length) return null;
@@ -439,13 +467,13 @@ const CompactAssessmentReportCard = ({ report }) => {
                       <tr className={styles.sectionRow}><th colSpan={columnCount} scope="rowgroup">{section}</th></tr>
                       {modules.map((module) => (
                         <tr key={module._id}>
-                          {termColumns.map(([field]) => (
-                            <td key={field} className={scoreFields.includes(field) ? styles.scoreCell : ''}>
-                              {field === 'weight'
-                                ? formatScore(module.weight ?? report.policy.moduleWeight)
-                                : getModuleValue(module, field, false)}
-                            </td>
-                          ))}
+                          <td>{module.code || '—'}</td>
+                          <td className={styles.compactModuleTitle}>{module.name || '—'}</td>
+                          <td>{formatScore(module.weight ?? report.policy.moduleWeight)}</td>
+                          <td className={styles.scoreCell}>{Number.isFinite(module.terms?.[report.term]?.formativePercentage) ? `${formatScore(module.terms[report.term].formativePercentage)}%` : '—'}</td>
+                          <td className={styles.scoreCell}>{Number.isFinite(module.terms?.[report.term]?.integratedPercentage) ? `${formatScore(module.terms[report.term].integratedPercentage)}%` : '—'}</td>
+                          <td className={styles.scoreCell}>{Number.isFinite(module.terms?.[report.term]?.comprehensivePercentage) ? `${formatScore(module.terms[report.term].comprehensivePercentage)}%` : '—'}</td>
+                          <td className={styles.scoreCell}>{Number.isFinite(module.terms?.[report.term]?.percentage) ? `${formatScore(module.terms[report.term].percentage)}%` : '—'}</td>
                         </tr>
                       ))}
                     </React.Fragment>
@@ -453,26 +481,30 @@ const CompactAssessmentReportCard = ({ report }) => {
                 })}
               </tbody>
               <tfoot>
-                {[
-                  ['Total weights of assessed modules', report.summary.totalWeights],
-                  ['Total / maximum', formatMarks(report.summary.total, report.summary.maximumMarks)],
-                  ['Percentage', Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'],
-                  ['Position', report.summary.position ? `${report.summary.position} / ${report.summary.classSize}` : 'N/A'],
-                  ['Previous term position', report.summary.previousPosition || 'N/A'],
-                  ['Position change', formatPositionChange(report.summary.positionChange)],
-                  ['Current academic average', Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'],
-                  ['Previous academic average', Number.isFinite(report.summary.previousPercentage) ? `${formatScore(report.summary.previousPercentage)}%` : 'N/A'],
-                  ['Performance status', displayText(report.summary.positionChangeStatus)],
-                  ['Result', displayText(report.summary.status)],
-                  ['Overall remark', displayText(report.summary.remark)]
-                ].map(([label, value]) => (
-                  <tr className={styles.summaryRow} key={label}>
-                    <th colSpan="2" scope="row">{label}</th><td colSpan={columnCount - 2}>{value}</td>
-                  </tr>
-                ))}
+                <tr className={styles.summaryRow}>
+                  <th colSpan="3" scope="row">Total weights of assessed modules</th>
+                  <td colSpan="4">{report.summary.totalWeights}</td>
+                </tr>
+                <tr className={styles.summaryRow}>
+                  <th colSpan="3" scope="row">Total</th>
+                  <td colSpan="4">{formatMarks(report.summary.total, report.summary.maximumMarks)}</td>
+                </tr>
+                <tr className={styles.summaryRow}>
+                  <th colSpan="3" scope="row">Percentage</th>
+                  <td colSpan="4">{Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'}</td>
+                </tr>
                 <tr className={styles.compactTeacherRow}>
-                  <th colSpan="2" scope="row">Class Teacher&apos;s Comments &amp; Signature</th>
-                  <td colSpan={columnCount - 2}>{teacherRemarks}</td>
+                  <th colSpan="3" scope="row">Class Teacher&apos;s Comments &amp; Signature</th>
+                  <td colSpan="4">
+                    <div className={styles.compactTeacherContent}>
+                      <p>{teacherRemarks}</p>
+                      <span>Signature: ______________________________</span>
+                    </div>
+                  </td>
+                </tr>
+                <tr className={styles.summaryRow}>
+                  <th colSpan="3" scope="row">Position</th>
+                  <td colSpan="4">{selectedTermPosition}</td>
                 </tr>
               </tfoot>
             </>
@@ -480,11 +512,11 @@ const CompactAssessmentReportCard = ({ report }) => {
         </table>
       </div>
 
-      {!annual && <ConductDetails report={report} />}
       <div className={styles.compactNotes}>
-        <p><strong>Module Weight:</strong> {report.policy.moduleWeight} per assessed module.</p>
+        <p><strong>Module Weight:</strong> {report.policy.moduleWeight} points for each assessed module; total weight is the sum of assessed module weights.</p>
+        <p><strong>N/A:</strong> Not assessed or no result has been recorded.</p>
         <p><strong>Passing Line:</strong> {report.policy.passingPercentage}%.</p>
-        <p><strong>N/A:</strong> Not assessed. <strong>Annual Average:</strong> Average of assessed Terms 1–3.</p>
+        <p><strong>Module Annual Average:</strong> {report.policy.annualFormula}</p>
       </div>
       <div className={styles.compactDeliberation}>
         <div className={styles.compactDeliberationChoices}>
@@ -621,7 +653,8 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
   const [historySearch, setHistorySearch] = useState('');
   const [pendingHistoryDeletion, setPendingHistoryDeletion] = useState(null);
   const [deletingHistoryId, setDeletingHistoryId] = useState('');
-  const [historyViewColumns, setHistoryViewColumns] = useState(null);
+  const [historyReport, setHistoryReport] = useState(null);
+  const [historyReportColumns, setHistoryReportColumns] = useState(null);
   const canEditStructure = endpoint.startsWith('/dean-');
   const [reportColumns, setReportColumns] = useState(() => {
     try {
@@ -675,7 +708,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     [className, options.classes]
   );
   const visibleReportColumns = useMemo(() => getReportColumns(reportColumns), [reportColumns]);
-  const displayReportColumns = historyViewColumns || visibleReportColumns;
+  const displayReportColumns = visibleReportColumns;
   const visibleHistory = useMemo(() => {
     const query = historySearch.trim().toLowerCase();
     if (!query) return history;
@@ -734,13 +767,8 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     setNotice('');
     try {
       const { data } = await api.get(`/reports/learner-cards/${item._id}`);
-      setReport(data.report);
-      setHistoryViewColumns(getReportColumns(data.columns?.length ? data.columns : reportColumns));
-      setReportScope('student');
-      setClassName(data.history.className);
-      setStudentId(data.report.student?._id || '');
-      setTerm(data.history.term);
-      window.requestAnimationFrame(() => document.getElementById('learner-report-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      setHistoryReport(data.report);
+      setHistoryReportColumns(getReportColumns(data.columns?.length ? data.columns : reportColumns));
     } catch (requestError) {
       setHistoryError(requestError.response?.data?.message || 'Unable to open this saved report card.');
     }
@@ -814,7 +842,6 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     setError('');
     setNotice('');
     setReport(null);
-    setHistoryViewColumns(null);
 
     try {
       if (reportScope === 'class') {
@@ -980,6 +1007,12 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
 
   return (
     <div ref={workspaceRef} className={styles.workspace}>
+      {historyReport && <StudentAssessmentReportModal
+        report={historyReport}
+        columns={historyReportColumns || visibleReportColumns}
+        title="Learner assessment report"
+        onClose={() => setHistoryReport(null)}
+      />}
       {pendingHistoryDeletion && (
         <div className={styles.historyDeleteBackdrop}>
           <section className={styles.historyDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="history-delete-title">

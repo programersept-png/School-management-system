@@ -497,10 +497,10 @@ const StudentDashboard = () => {
     setAssessmentReportLoading(true);
     setAssessmentReportError('');
     try {
-      const { data: report } = await api.get('/student/assessment-report', {
+      const { data } = await api.get('/student/learner-reports', {
         params: { term: assessmentReportTerm }
       });
-      setStudentAssessmentReport(report);
+      setStudentAssessmentReport(data.report);
     } catch (requestError) {
       setAssessmentReportError(requestError.response?.data?.message || 'Unable to load your assessment report.');
     } finally {
@@ -741,7 +741,7 @@ const StudentDashboard = () => {
               {marks.length ? <p className={styles.reportDescription}>The report includes each assessment, subject, term, score, percentage, and date. {marks.length} assessment(s) are included.</p> : <EmptyState>No assessment results are available for a report.</EmptyState>}
             </article>
             <article className={styles.whiteCard}>
-              <SectionHeading title="Learner's assessment report" description="View your official report card with your marks, class position, conduct, and teacher remarks." />
+              <SectionHeading title="Learner's assessment report" description="View the report card generated for you by the Headmaster or Dean of Studies. Choose a term to open your report." />
               <div className={styles.assessmentReportControls}>
                 <label htmlFor="student-assessment-report-term">Report term</label>
                 <select

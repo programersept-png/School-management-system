@@ -9,10 +9,10 @@ import {
 import reportStyles from './LearnerAssessmentReport.module.css';
 import styles from './StudentAssessmentReportModal.module.css';
 
-const StudentAssessmentReportModal = ({ report, onClose }) => {
+const StudentAssessmentReportModal = ({ report, columns: suppliedColumns, title = "My learner's assessment report", onClose }) => {
   const workspaceRef = useRef(null);
   const [portalRoot, setPortalRoot] = useState(null);
-  const columns = getReportColumns(DEFAULT_REPORT_COLUMNS);
+  const columns = getReportColumns(suppliedColumns || DEFAULT_REPORT_COLUMNS);
 
   useEffect(() => {
     const root = document.createElement('div');
@@ -109,7 +109,7 @@ const StudentAssessmentReportModal = ({ report, onClose }) => {
       >
         <header className={styles.header}>
           <div>
-            <h2 id="student-assessment-report-title">My learner&apos;s assessment report</h2>
+            <h2 id="student-assessment-report-title">{title}</h2>
             <p>{report.term} · {report.academicYear}</p>
           </div>
           <div className={styles.actions}>

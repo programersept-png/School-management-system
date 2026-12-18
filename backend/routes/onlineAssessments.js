@@ -83,9 +83,24 @@ const sendSystemMessage = async ({ sender, senderModel, receiver, receiverModel,
   }
 };
 
-const getTeacherAssessment = async (assessmentId, teacherId) => {
+const isTeacherAssignedToAssessment = async (teacherId, assessment) => {
+  const module = await Module.findOne({ nameKey: assessment.module.trim().toLowerCase() }).select('_id').lean();
+  if (!module) return false;
+  return Boolean(await ModuleAssignment.exists({
+    module: module._id,
+    teacher: teacherId,
+    className: assessment.className
+  }));
+};
+
+const getTeacherAssessment = async (assessmentId, user) => {
   if (!isValidObjectId(assessmentId)) return null;
-  return Assessment.findOne({ _id: assessmentId, createdBy: teacherId, deliveryMode: 'online' });
+  if (user.role !== 'teacher') {
+    return Assessment.findOne({ _id: assessmentId, createdBy: user.id, deliveryMode: 'online' });
+  }
+  const assessment = await Assessment.findOne({ _id: assessmentId, deliveryMode: 'online' });
+  if (!assessment || !(await isTeacherAssignedToAssessment(user.id, assessment))) return null;
+  return assessment;
 };
 
 const getStudentAssessment = async (assessmentId, studentId) => {
@@ -206,7 +221,15 @@ const serializeTeacherSubmission = (submission, student) => ({
 
 router.get('/teacher/assessments', authorize('teacher', 'headmaster'), async (req, res) => {
   try {
-    const assessments = await Assessment.find({ createdBy: req.user.id, deliveryMode: 'online' })
+    let scope = { createdBy: req.user.id };
+    if (req.user.role === 'teacher') {
+      const assignments = await ModuleAssignment.find({ teacher: req.user.id }).populate('module', 'name').lean();
+      const assignedPairs = assignments
+        .filter((assignment) => assignment.module?.name && assignment.className)
+        .map((assignment) => ({ module: assignment.module.name, className: assignment.className }));
+      scope = assignedPairs.length ? { $or: assignedPairs } : { _id: { $exists: false } };
+    }
+    const assessments = await Assessment.find({ ...scope, deliveryMode: 'online' })
       .sort({ createdAt: -1 })
       .limit(100)
       .lean();
@@ -271,7 +294,7 @@ router.post('/teacher/assessments', authorize('teacher', 'headmaster'), async (r
 });
 
 router.put('/teacher/assessments/:id', authorize('teacher', 'headmaster'), async (req, res) => {
-  const assessment = await getTeacherAssessment(req.params.id, req.user.id);
+  const assessment = await getTeacherAssessment(req.params.id, req.user);
   if (!assessment) return res.status(404).json({ message: 'Online assessment not found.' });
   if (assessment.status !== 'draft') return res.status(409).json({ message: 'Only draft assessments can be edited.' });
   const validation = validateAssessmentInput(req.body);
@@ -300,7 +323,7 @@ router.put('/teacher/assessments/:id', authorize('teacher', 'headmaster'), async
 });
 
 router.post('/teacher/assessments/:id/open', authorize('teacher', 'headmaster'), async (req, res) => {
-  const assessment = await getTeacherAssessment(req.params.id, req.user.id);
+  const assessment = await getTeacherAssessment(req.params.id, req.user);
   if (!assessment) return res.status(404).json({ message: 'Online assessment not found.' });
   if (assessment.status === 'open') return res.json({ message: 'Assessment is already open.', assessment });
   if (assessment.status !== 'draft') return res.status(409).json({ message: 'Only draft assessments can be opened.' });
@@ -321,7 +344,7 @@ router.post('/teacher/assessments/:id/open', authorize('teacher', 'headmaster'),
 });
 
 router.get('/teacher/assessments/:id/submissions', authorize('teacher', 'headmaster'), async (req, res) => {
-  const assessment = await getTeacherAssessment(req.params.id, req.user.id);
+  const assessment = await getTeacherAssessment(req.params.id, req.user);
   if (!assessment) return res.status(404).json({ message: 'Online assessment not found.' });
   try {
     const [students, submissions] = await Promise.all([
@@ -351,7 +374,7 @@ router.get('/teacher/assessments/:id/submissions', authorize('teacher', 'headmas
 
 router.post('/teacher/assessments/:id/submissions/:submissionId/ai-review', authorize('teacher', 'headmaster'), async (req, res) => {
   if (!allowAiReview(req.user.id)) return res.status(429).json({ message: 'Too many AI review requests. Try again in a minute.' });
-  const assessment = await getTeacherAssessment(req.params.id, req.user.id);
+  const assessment = await getTeacherAssessment(req.params.id, req.user);
   if (!assessment) return res.status(404).json({ message: 'Online assessment not found.' });
   if (assessment.resultsPublishedAt) return res.status(409).json({ message: 'Reopen the assessment before generating new suggestions.' });
   if (!isValidObjectId(req.params.submissionId)) return res.status(404).json({ message: 'Submission not found.' });
@@ -385,7 +408,7 @@ router.post('/teacher/assessments/:id/submissions/:submissionId/ai-review', auth
 });
 
 router.patch('/teacher/assessments/:id/submissions/:submissionId/review', authorize('teacher', 'headmaster'), async (req, res) => {
-  const assessment = await getTeacherAssessment(req.params.id, req.user.id);
+  const assessment = await getTeacherAssessment(req.params.id, req.user);
   if (!assessment) return res.status(404).json({ message: 'Online assessment not found.' });
   if (assessment.resultsPublishedAt) return res.status(409).json({ message: 'Reopen the assessment before changing a published result.' });
   if (!isValidObjectId(req.params.submissionId)) return res.status(404).json({ message: 'Submission not found.' });
@@ -417,7 +440,7 @@ router.patch('/teacher/assessments/:id/submissions/:submissionId/review', author
 });
 
 router.post('/teacher/assessments/:id/publish', authorize('teacher'), async (req, res) => {
-  const assessment = await getTeacherAssessment(req.params.id, req.user.id);
+  const assessment = await getTeacherAssessment(req.params.id, req.user);
   if (!assessment) return res.status(404).json({ message: 'Online assessment not found.' });
   if (assessment.status === 'published' && assessment.resultsPublishedAt) {
     const publishedCount = await AssessmentSubmission.countDocuments({ assessment: assessment._id, status: 'submitted' });
@@ -474,7 +497,7 @@ router.post('/teacher/assessments/:id/publish', authorize('teacher'), async (req
 });
 
 router.post('/teacher/assessments/:id/reopen', authorize('teacher'), async (req, res) => {
-  const assessment = await getTeacherAssessment(req.params.id, req.user.id);
+  const assessment = await getTeacherAssessment(req.params.id, req.user);
   if (!assessment) return res.status(404).json({ message: 'Online assessment not found.' });
   if (!['published', 'closed'].includes(assessment.status)) return res.status(409).json({ message: 'Only published or closed assessments can be reopened.' });
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
@@ -636,7 +659,7 @@ const streamAssessmentAttachment = async (req, res, role) => {
   try {
     const assessment = role === 'student'
       ? await getStudentAssessment(req.params.id, req.user.id)
-      : await getTeacherAssessment(req.params.id, req.user.id);
+      : await getTeacherAssessment(req.params.id, req.user);
     if (!assessment) return res.status(404).json({ message: 'Assessment attachment not found.' });
     const query = { assessment: assessment._id, 'answers.attachment.storedName': req.params.attachmentId };
     if (role === 'student') query.student = req.user.id;

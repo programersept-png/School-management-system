@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FaCheckCircle, FaChevronLeft, FaChevronRight, FaMagic, FaSave, FaSpinner } from 'react-icons/fa';
+import { FaCheckCircle, FaChevronLeft, FaChevronRight, FaExclamationTriangle, FaMagic, FaRedo, FaSave, FaSpinner } from 'react-icons/fa';
 import { onlineAssessmentApi, getOnlineAssessmentError } from '../../services/onlineAssessments';
 import { getTrueFalseStatements, hasAtMostTwoDecimalPlaces, isNumericInput } from '../../services/onlineAssessmentValidation';
 import { AttachmentViewer, FieldError, HtmlContent, Modal, StatusBadge } from './OnlineAssessmentShared';
@@ -40,7 +40,7 @@ const TeacherAnswer = ({ question, answer }) => {
   );
 };
 
-const SubmissionReviewDialog = ({ assessment, row, onClose, onUpdated }) => {
+const SubmissionReviewDialog = ({ assessment, row, onClose, onUpdated, onRequestReopen }) => {
   const [submission, setSubmission] = useState(row.submission);
   const [score, setScore] = useState(row.submission.review?.score ?? '');
   const [feedback, setFeedback] = useState(row.submission.review?.feedback || '');
@@ -52,6 +52,7 @@ const SubmissionReviewDialog = ({ assessment, row, onClose, onUpdated }) => {
   const answerByQuestion = new Map((submission.answers || []).map((answer) => [answer.questionId, answer]));
   const criteriaByQuestion = new Map((submission.aiSuggestion?.criteria || []).map((criterion) => [criterion.questionId, criterion]));
   const aiSuggestion = submission.aiSuggestion;
+  const resultsPublished = Boolean(assessment.resultsPublishedAt);
   const hasSuggestionScore = aiSuggestion?.score !== null && aiSuggestion?.score !== undefined && aiSuggestion?.score !== ''
     && Number.isFinite(Number(aiSuggestion.score));
   const questions = assessment.questions || [];
@@ -124,7 +125,7 @@ const SubmissionReviewDialog = ({ assessment, row, onClose, onUpdated }) => {
       footer={(
         <>
           <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={Boolean(busy)}>Close</button>
-          <button type="button" className={styles.secondaryButton} onClick={runAiReview} disabled={Boolean(busy) || aiSuggestion?.status === 'processing'}>
+          <button type="button" className={styles.secondaryButton} onClick={runAiReview} disabled={Boolean(busy) || aiSuggestion?.status === 'processing' || resultsPublished}>
             {busy === 'ai' || aiSuggestion?.status === 'processing' ? <FaSpinner className={styles.spinner} /> : <FaMagic />}
             {aiSuggestion?.status === 'processing' ? 'AI processing…' : busy === 'ai' ? 'Generating…' : 'Run AI review'}
           </button>
@@ -133,7 +134,23 @@ const SubmissionReviewDialog = ({ assessment, row, onClose, onUpdated }) => {
       )}
     >
       <div className={styles.reviewDialog}>
-        {error && <div className={styles.formErrorBanner} role="alert">{error}</div>}
+        {resultsPublished && (
+          <div className={styles.infoBanner} role="status">
+            <FaExclamationTriangle />
+            <span>Results are published. Reopen the assessment before generating new AI suggestions.</span>
+            {onRequestReopen && <button type="button" className={styles.secondaryButton} onClick={onRequestReopen} disabled={Boolean(busy)}><FaRedo /> Reopen assessment</button>}
+          </div>
+        )}
+        {error && (
+          <div className={styles.formErrorBanner} role="alert">
+            <span>{error}</span>
+            {error.toLowerCase().includes('reopen the assessment before generating new suggestions') && onRequestReopen && (
+              <button type="button" className={styles.secondaryButton} onClick={onRequestReopen} disabled={Boolean(busy)}>
+                <FaRedo /> Reopen assessment
+              </button>
+            )}
+          </div>
+        )}
         <section className={styles.reviewSection} aria-labelledby="review-responses-title">
           <div className={styles.reviewSectionHeading}><h3 id="review-responses-title">Student responses</h3><StatusBadge tone={submission.review?.status === 'reviewed' ? 'green' : 'amber'}>{submission.review?.status === 'reviewed' ? 'Reviewed' : 'Awaiting review'}</StatusBadge></div>
           {currentQuestion ? (

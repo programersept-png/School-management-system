@@ -4,14 +4,17 @@ import Sidebar from '../components/Sidebar';
 import api from '../services/api';
 import styles from './SuperAdminDashboard.module.css';
 import {
-  FaBook, FaBuilding, FaChartBar, FaClock, FaDatabase, FaExclamationTriangle, FaFileAlt,
-  FaGraduationCap, FaLayerGroup, FaRedo, FaSearch, FaShieldAlt, FaUserGraduate,
+  FaBook, FaBuilding, FaCalendarAlt, FaChartBar, FaChevronDown, FaChevronUp, FaClock,
+  FaCog, FaDatabase, FaExclamationTriangle, FaFileAlt, FaGraduationCap, FaLayerGroup,
+  FaPuzzlePiece, FaRedo, FaSearch, FaShieldAlt, FaTag, FaUserGraduate,
   FaUserTie, FaUsers, FaClipboardCheck, FaServer
 } from 'react-icons/fa';
 
 const menu = [
   { name: 'Overview', icon: <FaChartBar /> },
   { name: 'User directory', icon: <FaUsers /> },
+  { name: 'Trade Management', icon: <FaLayerGroup /> },
+  { name: 'Competency Management', icon: <FaPuzzlePiece /> },
   { name: 'Academics', icon: <FaGraduationCap /> },
   { name: 'Reports & approvals', icon: <FaClipboardCheck /> },
   { name: 'School profile', icon: <FaBuilding /> },
@@ -315,6 +318,8 @@ const SuperAdminDashboard = () => {
         {loading ? <section className={styles.loadingPanel}><span className={styles.spinner} /><strong>Loading platform overview</strong><p>Collecting school, account, and system activity data.</p></section>
           : section === 'Overview' ? renderOverview()
             : section === 'User directory' ? renderUsers()
+              : section === 'Trade Management' ? <TradeManagement />
+                : section === 'Competency Management' ? <CompetencyManagement />
               : section === 'School profile' ? renderSchoolProfile()
                 : section === 'System activity' ? renderActivity()
                   : renderOperations()}
@@ -354,5 +359,369 @@ const ActivityList = ({ items, expanded = false }) => (
     </article>)}
   </div> : <p className={styles.emptyState}>No recent activity has been recorded.</p>
 );
+
+const emptyTradeForm = () => ({ name: '', department: '', levels: [], academicYears: [], classes: [], modules: [], competencyCategories: [] });
+
+const TradeManagement = () => {
+  const [trades, setTrades] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [modules, setModules] = useState([]);
+  const [competencies, setCompetencies] = useState([]);
+  const [form, setForm] = useState({ ...emptyTradeForm(), customDepartment: '' });
+  const [editingId, setEditingId] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [tradeResponse, optionResponse] = await Promise.all([
+        api.get('/super-admin/trades'), api.get('/super-admin/trades/options')
+      ]);
+      setTrades(tradeResponse.data.trades || []);
+      setClasses(optionResponse.data.classes || []);
+      setModules(optionResponse.data.modules || []);
+      setCompetencies(optionResponse.data.competencies || []);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to load trade management.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const setField = (key, value) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setError('');
+    setNotice('');
+  };
+  const toggleAssociation = (key, value) => {
+    setForm((current) => ({
+      ...current,
+      [key]: current[key].includes(value) ? current[key].filter((item) => item !== value) : [...current[key], value]
+    }));
+    setError('');
+    setNotice('');
+  };
+
+  const departmentOptions = [...new Set(trades.map((trade) => trade.department).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const levelOptions = [...new Set(classes.map((item) => item.name.match(/^L\d+/i)?.[0]).filter(Boolean))]
+    .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  if (!levelOptions.length) levelOptions.push('L3', 'L4', 'L5', 'L6');
+  const yearOptions = [...new Set([
+    ...trades.flatMap((trade) => trade.academicYears || []),
+    ...[-1, 0, 1, 2].map((offset) => {
+      const firstYear = new Date().getFullYear() + offset;
+      return `${firstYear}-${firstYear + 1}`;
+    })
+  ])].sort((a, b) => a.localeCompare(b));
+
+  const startEdit = (trade) => {
+    setEditingId(trade._id);
+    setFormOpen(true);
+    setHistoryOpen(false);
+    setForm({
+      name: trade.name,
+      department: trade.department,
+      customDepartment: '',
+      levels: trade.levels || [],
+      academicYears: trade.academicYears || [],
+      classes: trade.classes || [],
+      modules: (trade.modules || []).map((module) => String(module._id || module)),
+      competencyCategories: (trade.competencyCategories || []).map((item) => String(item._id || item))
+    });
+    setError('');
+    setNotice('');
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const academicYears = form.academicYears;
+    if (!form.name.trim() || (form.department === '__new__' ? !form.customDepartment.trim() : !form.department)
+      || !form.levels.length || !academicYears.length || !form.classes.length) {
+      setError('Complete the required trade name, department, levels, academic years, and classes.');
+      return;
+    }
+    if (academicYears.some((year) => !/^\d{4}-\d{4}$/.test(year))) {
+      setError('Enter academic years in YYYY-YYYY format, separated by commas.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const payload = {
+      ...form,
+      department: form.department === '__new__' ? form.customDepartment.trim() : form.department,
+      levels: form.levels,
+      academicYears
+    };
+    delete payload.customDepartment;
+    try {
+      const response = editingId
+        ? await api.patch(`/super-admin/trades/${editingId}`, payload)
+        : await api.post('/super-admin/trades', payload);
+      const trade = response.data.trade;
+      setTrades((current) => editingId
+        ? current.map((item) => item._id === editingId ? trade : item).sort((a, b) => a.name.localeCompare(b.name))
+        : [...current, trade].sort((a, b) => a.name.localeCompare(b.name)));
+      setForm({ ...emptyTradeForm(), customDepartment: '' });
+      setEditingId('');
+      setFormOpen(false);
+      setHistoryOpen(true);
+      setNotice(editingId ? 'Trade updated successfully.' : 'Trade added successfully.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to save this trade.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleActive = async (trade) => {
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await api.patch(`/super-admin/trades/${trade._id}/status`, { active: !trade.active });
+      setTrades((current) => current.map((item) => item._id === trade._id ? data.trade : item));
+      setNotice(`${trade.name} ${data.trade.active ? 'activated' : 'deactivated'}.`);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to update trade status.');
+    }
+  };
+
+  return (
+    <section className={styles.panel}>
+      <div className={styles.directoryHeading}>
+        <div><span className={styles.sectionEyebrow}>Academic structure</span><h2>Trade Management</h2><p>Configure trades, departments, class levels, modules, and academic-year availability.</p></div>
+        <button type="button" className={styles.refreshButton} onClick={load} disabled={loading}><FaRedo className={loading ? styles.spin : ''} /> Refresh</button>
+      </div>
+      {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
+      {notice && <p className={styles.tradeNotice} role="status">{notice}</p>}
+      {!formOpen ? (
+        <div className={styles.tradeFormLaunch}>
+          <button type="button" className={styles.tradeLaunchButton} onClick={() => { setForm({ ...emptyTradeForm(), customDepartment: '' }); setFormOpen(true); setHistoryOpen(false); setError(''); setNotice(''); }}>＋ Add Trade</button>
+        </div>
+      ) : <form className={styles.tradeForm} onSubmit={submit}>
+        <div className={styles.tradeFormHeader}>
+          <span className={styles.tradeHeaderIcon}><FaCog /></span>
+          <h3>{editingId ? 'Edit Trade Information' : 'New Trade Information'}</h3>
+          <button type="button" className={styles.tradeCollapseButton} aria-label="Close trade form" onClick={() => { setFormOpen(false); setError(''); }}><FaChevronUp /></button>
+        </div>
+        <div className={styles.tradeFields}>
+          <label><span><FaTag /> Trade Name <b>*</b></span><input value={form.name} onChange={(event) => setField('name', event.target.value)} maxLength="120" required placeholder="e.g. Software Development" /></label>
+          <label><span><FaBuilding /> Department <b>*</b></span><select value={form.department} onChange={(event) => setField('department', event.target.value)} required><option value="">Select Department</option>{departmentOptions.map((department) => <option key={department} value={department}>{department}</option>)}<option value="__new__">Add new department…</option></select></label>
+          {form.department === '__new__' && <label><span><FaBuilding /> New Department <b>*</b></span><input value={form.customDepartment} onChange={(event) => setField('customDepartment', event.target.value)} maxLength="120" required placeholder="Enter department name" /></label>}
+          <label><span><FaLayerGroup /> Levels <b>*</b></span><select value={form.levels[0] || ''} onChange={(event) => setField('levels', event.target.value ? [event.target.value] : [])} required><option value="">Select Levels</option>{levelOptions.map((level) => <option key={level} value={level}>{level}</option>)}</select></label>
+          <label><span><FaCalendarAlt /> Academic Years <b>*</b></span><select value={form.academicYears[0] || ''} onChange={(event) => setField('academicYears', event.target.value ? [event.target.value] : [])} required><option value="">Select Academic Year</option>{yearOptions.map((year) => <option key={year} value={year}>{year}</option>)}</select></label>
+        </div>
+        <div className={styles.tradeAssociations}>
+          <fieldset><legend><FaUsers /> Classes <b>*</b></legend>{classes.length ? classes.map((item) => <label key={item._id}><input type="checkbox" checked={form.classes.includes(item.name)} onChange={() => toggleAssociation('classes', item.name)} />{item.name}</label>) : <span>No classes have been created.</span>}</fieldset>
+          <fieldset><legend><FaPuzzlePiece /> Modules</legend>{modules.length ? modules.map((item) => <label key={item._id}><input type="checkbox" checked={form.modules.includes(String(item._id))} onChange={() => toggleAssociation('modules', String(item._id))} />{item.name}{item.code ? ` (${item.code})` : ''}</label>) : <span>No modules have been created.</span>}</fieldset>
+        <fieldset><legend><FaLayerGroup /> Competency Categories</legend>{competencies.length ? competencies.map((item) => <label key={item._id}><input type="checkbox" checked={form.competencyCategories.includes(String(item._id))} onChange={() => toggleAssociation('competencyCategories', String(item._id))} />{item.name}{item.active ? '' : ' (Inactive)'}</label>) : <span>No competency categories.</span>}</fieldset>
+        </div>
+        <div className={styles.tradeFormActions}><button type="button" className={styles.tradeCancelButton} onClick={() => { setForm({ ...emptyTradeForm(), customDepartment: '' }); setEditingId(''); setFormOpen(false); setHistoryOpen(true); setError(''); }}>✕ Cancel</button><button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : '＋ Add New Trade'}</button></div>
+      </form>}
+      {!formOpen && <section className={styles.tradeHistorySection}>
+        <button type="button" className={styles.tradeHistoryToggle} aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
+          <span><strong>Trade History</strong><small>{trades.length} configured trade{trades.length === 1 ? '' : 's'}</small></span>{historyOpen ? <FaChevronUp /> : <FaChevronDown />}
+        </button>
+        {historyOpen && (loading ? <p className={styles.emptyState}>Loading trades…</p> : trades.length ? <div className={styles.tradeList}>{trades.map((trade) => (
+        <article className={styles.tradeCard} key={trade._id}>
+          <div className={styles.tradeCardHeading}><div><strong>{trade.name}</strong><span>{trade.department} · {(trade.levels || []).join(', ') || 'No levels configured'}</span></div><span className={`${styles.tradeStatus} ${trade.active ? styles.tradeStatusActive : ''}`}>{trade.active ? 'Active' : 'Inactive'}</span></div>
+          <p>Classes: {(trade.classes || []).join(', ') || 'None'}<br />Academic years: {(trade.academicYears || []).join(', ') || 'None'}<br />Modules: {(trade.modules || []).map((item) => item.name).join(', ') || 'None'}</p>
+          <div className={styles.tradeCardActions}><button type="button" className={styles.textAction} onClick={() => startEdit(trade)}>Edit</button><button type="button" className={styles.textAction} onClick={() => toggleActive(trade)}>{trade.active ? 'Deactivate' : 'Activate'}</button></div>
+        </article>
+        ))}</div> : <p className={styles.emptyState}>No trades have been added yet.</p>)}
+      </section>}
+    </section>
+  );
+};
+
+const CompetencyManagement = () => {
+  const [categories, setCategories] = useState([]);
+  const [name, setName] = useState('');
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [editName, setEditName] = useState('');
+  const [editError, setEditError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pendingDeletion, setPendingDeletion] = useState(null);
+  const [pendingStatusChange, setPendingStatusChange] = useState(null);
+  const [deletingId, setDeletingId] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const { data } = await api.get('/super-admin/competencies');
+      setCategories(data.categories || []);
+      setError('');
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to load competency categories.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    setEditError('');
+    setNotice('');
+    try {
+      const response = await api.post('/super-admin/competencies', { name });
+      const category = response.data.category;
+      setCategories((current) => [...current, category].sort((a, b) => a.name.localeCompare(b.name)));
+      setName('');
+      setNotice('Competency category added.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to save this category.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveCategoryEdit = async (event) => {
+    event.preventDefault();
+    if (!editingCategory) return;
+    const normalizedName = editName.trim();
+    if (!normalizedName) {
+      setEditError('Enter a competency category name.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setEditError('');
+    try {
+      const { data } = await api.patch(`/super-admin/competencies/${editingCategory._id}`, { name: normalizedName });
+      setCategories((current) => current.map((item) => item._id === editingCategory._id
+        ? { ...item, ...data.category }
+        : item).sort((a, b) => a.name.localeCompare(b.name)));
+      setNotice('Competency category updated.');
+      setEditingCategory(null);
+      setEditName('');
+    } catch (requestError) {
+      setEditError(requestError.response?.data?.message || 'Unable to update this category.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleCategory = (category) => setPendingStatusChange(category);
+
+  const confirmStatusChange = async () => {
+    const category = pendingStatusChange;
+    if (!category) return;
+    setDeletingId(`status-${category._id}`);
+    setError('');
+    try {
+      const { data } = await api.patch(`/super-admin/competencies/${category._id}/status`, { active: !category.active });
+      setCategories((current) => current.map((item) => item._id === category._id ? { ...item, ...data.category } : item));
+      setNotice(`${category.name} ${data.category.active ? 'activated' : 'deactivated'}.`);
+      setPendingStatusChange(null);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to update category status.');
+    } finally {
+      setDeletingId('');
+    }
+  };
+
+  const deleteCategory = (category) => {
+    if (category.assignedTradeCount || category.assignedModuleCount) {
+      const uses = [];
+      if (category.assignedTradeCount) uses.push(`${category.assignedTradeCount} trade(s)`);
+      if (category.assignedModuleCount) uses.push(`${category.assignedModuleCount} module assignment(s)`);
+      setError(`Cannot delete ${category.name} yet. It is used by ${uses.join(' and ')}. Remove those assignments first.`);
+      setNotice('');
+      return;
+    }
+    setError('');
+    setPendingDeletion(category);
+  };
+
+  const confirmDeleteCategory = async () => {
+    const category = pendingDeletion;
+    if (!category) return;
+    setDeletingId(category._id);
+    try {
+      await api.delete(`/super-admin/competencies/${category._id}`);
+      setCategories((current) => current.filter((item) => item._id !== category._id));
+      setNotice(`${category.name} deleted.`);
+      setError('');
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to delete this category.');
+    } finally {
+      setPendingDeletion(null);
+      setDeletingId('');
+    }
+  };
+
+  return (
+    <section className={styles.panel}>
+      {pendingStatusChange && <div className={styles.dialogBackdrop}>
+        <section className={styles.competencyDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="competency-status-title">
+          <span className={styles.competencyEditIcon}><FaPuzzlePiece /></span>
+          <h2 id="competency-status-title">{pendingStatusChange.active ? 'Deactivate' : 'Activate'} category?</h2>
+          <p><strong>{pendingStatusChange.name}</strong> will {pendingStatusChange.active ? 'no longer be available for new module assignments' : 'be available for module assignments in trades that include it'}.</p>
+          <div className={styles.dialogActions}>
+            <button type="button" className={styles.cancelButton} onClick={() => setPendingStatusChange(null)} disabled={deletingId === `status-${pendingStatusChange._id}`}>Cancel</button>
+            <button type="button" className={styles.tradeSubmitButton} onClick={confirmStatusChange} disabled={deletingId === `status-${pendingStatusChange._id}`}>{deletingId === `status-${pendingStatusChange._id}` ? 'Saving…' : pendingStatusChange.active ? 'Deactivate' : 'Activate'}</button>
+          </div>
+        </section>
+      </div>}
+      {editingCategory && <div className={styles.dialogBackdrop}>
+        <form className={styles.competencyDeleteDialog} onSubmit={saveCategoryEdit}>
+          <span className={styles.competencyEditIcon}><FaPuzzlePiece /></span>
+          <h2>Edit competency category</h2>
+          <p>Update the category name. Existing trade and module assignments will keep using the renamed category.</p>
+          <label className={styles.competencyEditField}>Competency category name<input autoFocus value={editName} onChange={(event) => setEditName(event.target.value)} maxLength="100" required /></label>
+          {editError && <p className={styles.competencyEditError} role="alert">{editError}</p>}
+          <div className={styles.dialogActions}>
+            <button type="button" className={styles.cancelButton} onClick={() => { setEditingCategory(null); setEditName(''); setEditError(''); }} disabled={saving}>Cancel</button>
+            <button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+          </div>
+        </form>
+      </div>}
+      {pendingDeletion && <div className={styles.dialogBackdrop}>
+        <section className={styles.competencyDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="competency-delete-title">
+          <span className={styles.competencyDeleteIcon}><FaExclamationTriangle /></span>
+          <h2 id="competency-delete-title">Delete competency category?</h2>
+          <p><strong>{pendingDeletion.name}</strong> will be permanently deleted. You can only delete a category that is not assigned to a trade or module.</p>
+          <div className={styles.dialogActions}>
+            <button type="button" className={styles.cancelButton} onClick={() => setPendingDeletion(null)} disabled={deletingId === pendingDeletion._id}>Cancel</button>
+            <button type="button" className={styles.competencyConfirmDelete} onClick={confirmDeleteCategory} disabled={deletingId === pendingDeletion._id}>{deletingId === pendingDeletion._id ? 'Deleting…' : 'Delete category'}</button>
+          </div>
+        </section>
+      </div>}
+      <div className={styles.directoryHeading}>
+        <div><span className={styles.sectionEyebrow}>Academic structure</span><h2>Competency Management</h2><p>Manage categories and choose which ones are available to each trade.</p></div>
+        <button type="button" className={styles.refreshButton} onClick={load} disabled={loading}><FaRedo className={loading ? styles.spin : ''} /> Refresh</button>
+      </div>
+      {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
+      {notice && <p className={styles.tradeNotice} role="status">{notice}</p>}
+      <form className={styles.tradeForm} onSubmit={submit}>
+        <div className={styles.tradeFormHeader}><span className={styles.tradeHeaderIcon}><FaPuzzlePiece /></span><h3>Add Competency Category</h3></div>
+        <div className={styles.competencyFormRow}><label>Competency category name *<input value={name} onChange={(event) => setName(event.target.value)} maxLength="100" required placeholder="e.g. Digital Competencies" /></label><button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving…' : 'Add category'}</button></div>
+      </form>
+      <h3 className={styles.subheading}>Competency categories</h3>
+      {loading ? <p className={styles.emptyState}>Loading competency categories…</p> : categories.length ? <div className={styles.competencyList}>
+        <div className={styles.competencyListHeader}><span>Competency category</span><span>Trade / module use</span><span>Status</span><span>Actions</span></div>
+        {categories.map((category) => <article className={styles.competencyRow} key={category._id}>
+          <strong>{category.name}</strong><span>{category.assignedTradeCount ? `${category.assignedTradeCount} trade(s)` : 'Unassigned to trades · global scope'} · {category.assignedModuleCount || 0} module assignment(s)</span><span className={`${styles.tradeStatus} ${category.active ? styles.tradeStatusActive : ''}`}>{category.active ? 'Active' : 'Inactive'}</span>
+          <div className={styles.tradeCardActions}><button type="button" className={styles.textAction} onClick={() => { setEditingCategory(category); setEditName(category.name); setEditError(''); setError(''); }}>Edit</button><button type="button" className={styles.textAction} onClick={() => toggleCategory(category)}>{category.active ? 'Deactivate' : 'Activate'}</button><button type="button" className={styles.competencyDelete} onClick={() => deleteCategory(category)} title="Delete this category">Delete</button></div>
+        </article>)}
+      </div> : <p className={styles.emptyState}>No competency categories are configured.</p>}
+    </section>
+  );
+};
 
 export default SuperAdminDashboard;

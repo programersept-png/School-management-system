@@ -8,6 +8,7 @@ const User = require('../models/User');
 const SchoolClass = require('../models/SchoolClass');
 const Module = require('../models/Module');
 const ModuleAssignment = require('../models/ModuleAssignment');
+const { ensureDefaultCompetencyCategories, getActiveCompetencyCategoriesForClass } = require('../utils/competencyCategories');
 const Assessment = require('../models/Assessment');
 const Attendance = require('../models/Attendance');
 const Incident = require('../models/Incident');
@@ -1379,6 +1380,18 @@ router.get('/module-options', async (req, res) => {
   }
 });
 
+router.get('/competency-categories', async (req, res) => {
+  const className = typeof req.query.className === 'string' ? req.query.className.trim() : '';
+  if (!className || className.length > 50) return res.status(400).json({ message: 'Choose a valid class.' });
+  try {
+    await ensureDefaultCompetencyCategories();
+    const categories = await getActiveCompetencyCategoriesForClass(className);
+    res.set('Cache-Control', 'no-store').json({ categories: categories.map(({ _id, name }) => ({ _id, name })) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // @route POST /api/dean-studies/modules/:id/assignments
 router.post('/modules/:id/assignments', async (req, res) => {
   const { teacherId, className, competencySection } = req.body;
@@ -1386,7 +1399,7 @@ router.post('/modules/:id/assignments', async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)
     || !mongoose.Types.ObjectId.isValid(teacherId)
     || !normalizedClass || normalizedClass.length > 50
-    || !['Elective Competencies', 'Complementary Competencies', 'Specific Competencies', 'General Competencies'].includes(competencySection)) {
+    || typeof competencySection !== 'string' || competencySection.trim().length > 100) {
     return res.status(400).json({ message: 'Select a module, teacher, class, and competency section.' });
   }
   try {
@@ -1404,6 +1417,10 @@ router.post('/modules/:id/assignments', async (req, res) => {
     ))?.trim();
     if (!canonicalClass) {
       return res.status(400).json({ message: 'Choose a class registered with the school.' });
+    }
+    const availableCategories = await getActiveCompetencyCategoriesForClass(canonicalClass);
+    if (!availableCategories.some((category) => category.name === competencySection)) {
+      return res.status(400).json({ message: 'Choose an active competency category assigned to this class’s trade.' });
     }
     const assignment = await ModuleAssignment.findOneAndUpdate(
       { module: module._id, teacher: teacher._id, className: canonicalClass },
@@ -1845,8 +1862,8 @@ router.patch('/messages/:id/read', async (req, res) => {
   }
   try {
     const message = await Message.findOneAndUpdate(
-      { _id: req.params.id, receiver: req.user.id, receiverModel: 'User' },
-      { isRead: true },
+      { _id: req.params.id, receiver: req.user.id, receiverModel: 'User', isRead: { $ne: true } },
+      { $set: { isRead: true, readAt: new Date() } },
       { new: true }
     ).lean();
     if (!message) return res.status(404).json({ message: 'Message not found.' });

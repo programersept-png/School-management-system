@@ -1,6 +1,8 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Assessment = require('../models/Assessment');
+const CompetencyCategory = require('../models/CompetencyCategory');
 const AuditLog = require('../models/AuditLog');
 const GeneratedReport = require('../models/GeneratedReport');
 const LearnerReportApproval = require('../models/LearnerReportApproval');
@@ -8,7 +10,10 @@ const Module = require('../models/Module');
 const ReportSettings = require('../models/ReportSettings');
 const SchoolClass = require('../models/SchoolClass');
 const Student = require('../models/Student');
+const Trade = require('../models/Trade');
 const User = require('../models/User');
+const ModuleAssignment = require('../models/ModuleAssignment');
+const { ensureDefaultCompetencyCategories } = require('../utils/competencyCategories');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
 router.use(protect, authorize('super_admin'));
@@ -180,6 +185,219 @@ router.get('/operations', async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+const normalizeTradeList = (value, maxLength) => {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map((item) => String(item || '').trim()).filter(Boolean))]
+    .filter((item) => item.length <= maxLength);
+};
+
+const validateTradeReferences = async (classes, modules, competencies) => {
+  const [classCount, moduleCount, categoryCount] = await Promise.all([
+    SchoolClass.countDocuments({ name: { $in: classes } }),
+    Module.countDocuments({ _id: { $in: modules } }),
+    CompetencyCategory.countDocuments({ _id: { $in: competencies } })
+  ]);
+  return classCount === classes.length && moduleCount === modules.length && categoryCount === competencies.length;
+};
+
+router.get('/trades/options', async (req, res) => {
+  try {
+    await ensureDefaultCompetencyCategories();
+    const [classes, modules, competencies] = await Promise.all([
+      SchoolClass.find().select('_id name').sort({ name: 1 }).lean(),
+      Module.find().select('_id name code').sort({ name: 1 }).lean(),
+      CompetencyCategory.find().select('_id name active').sort({ name: 1 }).lean()
+    ]);
+    res.set('Cache-Control', 'no-store').json({ classes, modules, competencies });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/trades', async (req, res) => {
+  try {
+    const trades = await Trade.find().populate('modules', 'name code').populate('competencyCategories', 'name active').sort({ name: 1 }).lean();
+    res.set('Cache-Control', 'no-store').json({ trades });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/trades', async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const department = typeof req.body?.department === 'string' ? req.body.department.trim() : '';
+  const levels = normalizeTradeList(req.body?.levels, 50);
+  const classes = normalizeTradeList(req.body?.classes, 100);
+  const academicYears = normalizeTradeList(req.body?.academicYears, 9);
+  const modules = normalizeTradeList(req.body?.modules, 30);
+  const competencyCategories = normalizeTradeList(req.body?.competencyCategories, 30);
+  if (!name || name.length > 120 || !department || department.length > 120
+    || !Array.isArray(req.body?.levels) || !levels.length
+    || !Array.isArray(req.body?.classes) || !classes.length
+    || !Array.isArray(req.body?.academicYears) || !academicYears.length
+    || academicYears.some((year) => !/^\d{4}-\d{4}$/.test(year))
+    || modules.some((id) => !mongoose.Types.ObjectId.isValid(id))
+    || competencyCategories.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+    return res.status(400).json({ message: 'Enter a trade name and department, valid academic years, and valid modules.' });
+  }
+  try {
+    if (!(await validateTradeReferences(classes, modules, competencyCategories))) {
+      return res.status(400).json({ message: 'Choose existing classes, modules, and active competency categories.' });
+    }
+    const trade = await Trade.create({
+      name,
+      nameKey: name.toLowerCase(),
+      department,
+      levels,
+      classes,
+      academicYears,
+      modules,
+      competencyCategories
+    });
+    const populated = await Trade.findById(trade._id).populate('modules', 'name code').populate('competencyCategories', 'name active').lean();
+    return res.status(201).json({ trade: populated });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'A trade with this name already exists.' });
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/trades/:tradeId', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.tradeId)) return res.status(400).json({ message: 'Select a valid trade.' });
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const department = typeof req.body?.department === 'string' ? req.body.department.trim() : '';
+  const levels = normalizeTradeList(req.body?.levels, 50);
+  const classes = normalizeTradeList(req.body?.classes, 100);
+  const academicYears = normalizeTradeList(req.body?.academicYears, 9);
+  const modules = normalizeTradeList(req.body?.modules, 30);
+  const competencyCategories = normalizeTradeList(req.body?.competencyCategories, 30);
+  if (!name || name.length > 120 || !department || department.length > 120
+    || !Array.isArray(req.body?.levels) || !levels.length
+    || !Array.isArray(req.body?.classes) || !classes.length
+    || !Array.isArray(req.body?.academicYears) || !academicYears.length
+    || academicYears.some((year) => !/^\d{4}-\d{4}$/.test(year))
+    || modules.some((id) => !mongoose.Types.ObjectId.isValid(id))
+    || competencyCategories.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+    return res.status(400).json({ message: 'Enter a trade name and department, valid academic years, and valid modules.' });
+  }
+  try {
+    if (!(await validateTradeReferences(classes, modules, competencyCategories))) {
+      return res.status(400).json({ message: 'Choose existing classes, modules, and active competency categories.' });
+    }
+    const trade = await Trade.findByIdAndUpdate(req.params.tradeId, {
+      name, nameKey: name.toLowerCase(), department, levels, classes, academicYears, modules, competencyCategories
+    }, { new: true, runValidators: true }).populate('modules', 'name code').populate('competencyCategories', 'name active').lean();
+    if (!trade) return res.status(404).json({ message: 'Trade not found.' });
+    return res.json({ trade });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'A trade with this name already exists.' });
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/trades/:tradeId/status', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.tradeId) || typeof req.body?.active !== 'boolean') {
+    return res.status(400).json({ message: 'Choose a valid trade and active status.' });
+  }
+  try {
+    const trade = await Trade.findByIdAndUpdate(req.params.tradeId, { active: req.body.active }, { new: true })
+      .populate('modules', 'name code').populate('competencyCategories', 'name active').lean();
+    if (!trade) return res.status(404).json({ message: 'Trade not found.' });
+    return res.json({ trade });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/competencies', async (req, res) => {
+  try {
+    await ensureDefaultCompetencyCategories();
+    const [categories, trades, assignments] = await Promise.all([
+      CompetencyCategory.find().sort({ name: 1 }).lean(),
+      Trade.find().select('competencyCategories').lean(),
+      ModuleAssignment.find().select('competencySection').lean()
+    ]);
+    const counts = new Map();
+    trades.forEach((trade) => (trade.competencyCategories || []).forEach((id) => {
+      const key = String(id);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }));
+    const assignmentCounts = new Map();
+    assignments.forEach(({ competencySection }) => assignmentCounts.set(
+      competencySection,
+      (assignmentCounts.get(competencySection) || 0) + 1
+    ));
+    res.set('Cache-Control', 'no-store').json({ categories: categories.map((category) => ({
+      ...category,
+      assignedTradeCount: counts.get(String(category._id)) || 0,
+      assignedModuleCount: assignmentCounts.get(category.name) || 0
+    })) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/competencies', async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (!name || name.length > 100) return res.status(400).json({ message: 'Enter a category name of 1 to 100 characters.' });
+  try {
+    const category = await CompetencyCategory.create({ name, nameKey: name.toLowerCase(), active: true });
+    return res.status(201).json({ category });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'A competency category with this name already exists.' });
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/competencies/:categoryId', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.categoryId)) return res.status(400).json({ message: 'Select a valid competency category.' });
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (!name || name.length > 100) return res.status(400).json({ message: 'Enter a category name of 1 to 100 characters.' });
+  try {
+    const category = await CompetencyCategory.findById(req.params.categoryId);
+    if (!category) return res.status(404).json({ message: 'Competency category not found.' });
+    const previousName = category.name;
+    category.name = name;
+    category.nameKey = name.toLowerCase();
+    await category.save();
+    if (previousName !== name) await ModuleAssignment.updateMany({ competencySection: previousName }, { $set: { competencySection: name } });
+    return res.json({ category });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'A competency category with this name already exists.' });
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/competencies/:categoryId/status', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.categoryId) || typeof req.body?.active !== 'boolean') {
+    return res.status(400).json({ message: 'Choose a valid category and status.' });
+  }
+  try {
+    const category = await CompetencyCategory.findByIdAndUpdate(req.params.categoryId, { active: req.body.active }, { new: true });
+    if (!category) return res.status(404).json({ message: 'Competency category not found.' });
+    return res.json({ category });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.delete('/competencies/:categoryId', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.categoryId)) return res.status(400).json({ message: 'Select a valid competency category.' });
+  try {
+    const category = await CompetencyCategory.findById(req.params.categoryId);
+    if (!category) return res.status(404).json({ message: 'Competency category not found.' });
+    const [tradeUsage, assignmentUsage] = await Promise.all([
+      Trade.countDocuments({ competencyCategories: category._id }),
+      ModuleAssignment.countDocuments({ competencySection: category.name })
+    ]);
+    if (tradeUsage || assignmentUsage) return res.status(409).json({ message: 'This category is assigned to a trade or module. Remove those assignments before deleting it.' });
+    await category.deleteOne();
+    return res.json({ message: 'Competency category deleted.' });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
   }
 });
 

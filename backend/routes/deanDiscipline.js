@@ -427,8 +427,8 @@ router.patch('/messages/:id/read', async (req, res) => {
       return res.status(400).json({ message: 'Invalid message ID.' });
     }
     const message = await Message.findOneAndUpdate(
-      { _id: req.params.id, receiver: req.user.id, receiverModel: 'User' },
-      { isRead: true },
+      { _id: req.params.id, receiver: req.user.id, receiverModel: 'User', isRead: { $ne: true } },
+      { $set: { isRead: true, readAt: new Date() } },
       { new: true }
     );
     if (!message) return res.status(404).json({ message: 'Message not found.' });
