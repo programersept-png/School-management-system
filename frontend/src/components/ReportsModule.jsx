@@ -578,6 +578,8 @@ const ReportsModule = ({ endpoint = '/reports' }) => {
   const [settingsNotice, setSettingsNotice] = useState('');
   const [publishingId, setPublishingId] = useState('');
   const [viewingId, setViewingId] = useState('');
+  const [pendingDeletion, setPendingDeletion] = useState(null);
+  const [deletingId, setDeletingId] = useState('');
   const formRef = useRef(null);
 
   const loadHistory = useCallback(async (signal) => {
@@ -634,6 +636,32 @@ const ReportsModule = ({ endpoint = '/reports' }) => {
   const canPublish = Boolean(options?.permissions?.canPublish);
   const canManageSettings = Boolean(options?.permissions?.canManageSettings);
   const canManageExcelFormat = Boolean(options?.permissions?.canManageExcelFormat);
+
+  const deleteReport = async () => {
+    if (!pendingDeletion) return;
+    const report = pendingDeletion;
+    setDeletingId(report._id);
+    setActionError('');
+    try {
+      const { data } = await api.delete(`${endpoint}/${report._id}`);
+      setHistory((current) => {
+        const generated = current.generated.filter((item) => item._id !== report._id);
+        const published = current.published.filter((item) => item._id !== report._id);
+        const stats = { ...current.stats, generated: Math.max(0, current.stats.generated - 1) };
+        if (report.status === 'Successful') stats.successful = Math.max(0, stats.successful - 1);
+        if (report.status === 'Processing') stats.processing = Math.max(0, stats.processing - 1);
+        if (report.status === 'Failed') stats.failed = Math.max(0, stats.failed - 1);
+        return { generated, published, stats };
+      });
+      setPendingDeletion(null);
+      setActionNotice(data.message || 'Report deleted successfully.');
+    } catch (error) {
+      setActionError(error.response?.data?.message || 'Unable to delete this report.');
+      setPendingDeletion(null);
+    } finally {
+      setDeletingId('');
+    }
+  };
 
   const updateForm = (name, value) => {
     setForm((current) => ({ ...current, [name]: value }));
@@ -915,7 +943,7 @@ const ReportsModule = ({ endpoint = '/reports' }) => {
               <td>{record.format}</td>
               <td><span className={`${styles.statusBadge} ${STATUS_CLASSES[record.status]}`}>{record.status}</span>{record.error && <small title={record.error}>{record.error}</small>}</td>
               <td>{formatDate(record.generatedAt)}<small>{record.generatedBy?.name || 'System'}</small></td>
-              <td><div className={styles.rowActions}><button type="button" onClick={() => viewReport(record)} disabled={viewingId === record._id}>{viewingId === record._id ? <FaSpinner className={styles.spinning} /> : <FaEye />} {viewingId === record._id ? 'Opening…' : 'View'}</button>{canPublish && record.publishable === 'Yes' && record.status === 'Successful' && <button type="button" onClick={() => togglePublish(record)} disabled={publishingId === record._id}>{publishingId === record._id && <FaSpinner className={styles.spinning} />} {record.publishedAt ? 'Withdraw approval' : 'Approve & publish'}</button>}</div></td>
+              <td><div className={styles.rowActions}><button type="button" onClick={() => viewReport(record)} disabled={viewingId === record._id}>{viewingId === record._id ? <FaSpinner className={styles.spinning} /> : <FaEye />} {viewingId === record._id ? 'Opening…' : 'View'}</button>{canPublish && record.publishable === 'Yes' && record.status === 'Successful' && <button type="button" onClick={() => togglePublish(record)} disabled={publishingId === record._id}>{publishingId === record._id && <FaSpinner className={styles.spinning} />} {record.publishedAt ? 'Withdraw approval' : 'Approve & publish'}</button>}<button type="button" className={styles.deleteReportAction} onClick={() => setPendingDeletion(record)} disabled={Boolean(deletingId)}><FaTrash /> Delete</button></div></td>
             </tr>
           )) : <tr><td colSpan="6"><div className={styles.emptyState}><FaFileAlt /><strong>No {activeTab} reports yet</strong><span>Generate a report to see it here.</span></div></td></tr>}
         </tbody>
@@ -925,6 +953,19 @@ const ReportsModule = ({ endpoint = '/reports' }) => {
 
   return (
     <div className={styles.workspace}>
+      {pendingDeletion && (
+        <div className={styles.deleteDialogBackdrop}>
+          <section className={styles.deleteDialog} role="dialog" aria-modal="true" aria-labelledby="report-delete-title">
+            <span className={styles.deleteDialogIcon}><FaTrash /></span>
+            <h2 id="report-delete-title">Delete this report?</h2>
+            <p><strong>{pendingDeletion.reportTypeLabel}</strong> for {pendingDeletion.student?.name || pendingDeletion.className || 'the whole school'} will be permanently deleted.</p>
+            <div className={styles.deleteDialogActions}>
+              <button type="button" onClick={() => setPendingDeletion(null)} disabled={deletingId === pendingDeletion._id}>Cancel</button>
+              <button type="button" className={styles.deleteDialogConfirm} onClick={deleteReport} disabled={deletingId === pendingDeletion._id}>{deletingId === pendingDeletion._id ? 'Deleting…' : 'Delete report'}</button>
+            </div>
+          </section>
+        </div>
+      )}
       {view === 'dashboard' && (
         <section className={styles.dashboard} aria-label="Reports dashboard">
           <div className={styles.moduleHeading}>

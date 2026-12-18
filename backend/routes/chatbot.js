@@ -215,8 +215,12 @@ const guidanceReply = (intent, role) => {
   if (intent === 'behaviour') return role === 'student'
     ? 'Open Behaviour to review your status and recorded incidents.'
     : 'Open Behaviour Overview or Discipline Records to review behaviour information.';
-  if (intent === 'profile') return 'Open Settings to update your profile or password where available.';
-  if (intent === 'classes') return role === 'teacher'
+  if (intent === 'profile') return role === 'admission_officer'
+    ? 'Open Profile & Preferences to update your display name, profile picture, theme, or password.'
+    : 'Open Settings to update your profile or password where available.';
+  if (intent === 'classes') return role === 'admission_officer'
+    ? 'Open Class Assignment to place students in a class and academic year.'
+    : role === 'teacher'
     ? 'Open My Classes to review your assigned classes and modules.'
     : 'Open Classes or Student Records to review class information.';
   if (intent === 'staff') return role === 'headmaster'

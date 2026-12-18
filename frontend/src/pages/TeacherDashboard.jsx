@@ -216,6 +216,7 @@ const TeacherDashboard = () => {
   const [assessmentHistoryError, setAssessmentHistoryError] = useState('');
   const [assessmentSaveState, setAssessmentSaveState] = useState('idle');
   const [isAssessmentModalOpen, setIsAssessmentModalOpen] = useState(false);
+  const [assessmentPendingDeletion, setAssessmentPendingDeletion] = useState(null);
   const assessmentMarksRef = useRef(null);
   const latestAssessmentScoresRef = useRef({});
   const savedAssessmentScoresRef = useRef({});
@@ -1080,6 +1081,36 @@ const TeacherDashboard = () => {
     setAssessmentSaveState(Object.keys(nextScores).length ? 'saved' : 'idle');
   }, [dirtyValidAssessmentScores.length, isSavingMark, markAdjustmentSavingId]);
 
+  const handleDeleteAssessment = async (assessment) => {
+    setAssessmentPendingDeletion(assessment);
+  };
+
+  const confirmDeleteAssessment = async () => {
+    const assessment = assessmentPendingDeletion;
+    if (!assessment) return;
+    setMarkAdjustmentSavingId(`assessment-${assessment._id}`);
+    setError('');
+    try {
+      const { data } = await api.delete(`/teacher/assessments/${assessment._id}`);
+      setAssessments((current) => current.filter((item) => String(item._id) !== String(assessment._id)));
+      if (String(activeAssessmentId) === String(assessment._id)) {
+        setActiveAssessment(null);
+        setActiveAssessmentId('');
+        setActiveAssessmentStudents([]);
+        setAssessmentScores({});
+        setSavedAssessmentScores({});
+        latestAssessmentScoresRef.current = {};
+        savedAssessmentScoresRef.current = {};
+      }
+      setNotice(data.message || 'Assessment deleted successfully.');
+      setAssessmentPendingDeletion(null);
+    } catch (deleteError) {
+      setError(getErrorMessage(deleteError, 'Unable to delete this assessment.'));
+    } finally {
+      setMarkAdjustmentSavingId('');
+    }
+  };
+
   const updateAssessmentMark = useCallback((updatedMark) => {
     const studentId = String(updatedMark.student?._id || updatedMark.student);
     const student = students.find((item) => String(item._id) === studentId)
@@ -1163,6 +1194,30 @@ const TeacherDashboard = () => {
         ...current,
         [studentId]: serverFields && typeof serverFields === 'object' ? serverFields : { delta: getErrorMessage(adjustmentError, 'Unable to save this adjustment.') }
       }));
+    } finally {
+      setMarkAdjustmentSavingId('');
+    }
+  };
+
+  const handleDeleteAssessmentMark = async (student) => {
+    const mark = assessmentMarkByStudent.get(String(student._id));
+    if (!mark?._id || !window.confirm(`Delete ${student.name}'s saved mark for this assessment?`)) return;
+    setMarkAdjustmentSavingId(String(student._id));
+    setError('');
+    try {
+      await api.delete(`/teacher/marks/${mark._id}`);
+      const removeMark = (assessment) => String(assessment?._id) === String(activeAssessmentId)
+        ? { ...assessment, marks: (assessment.marks || []).filter((item) => String(item._id) !== String(mark._id)), savedCount: Math.max(0, Number(assessment.savedCount || 0) - 1) }
+        : assessment;
+      setAssessments((current) => current.map(removeMark));
+      setActiveAssessment((current) => removeMark(current));
+      setAssessmentScores((current) => ({ ...current, [student._id]: '' }));
+      latestAssessmentScoresRef.current = { ...latestAssessmentScoresRef.current, [student._id]: '' };
+      delete savedAssessmentScoresRef.current[student._id];
+      setScoreSaveStates((current) => ({ ...current, [student._id]: 'idle' }));
+      setNotice(`${student.name}'s mark was deleted.`);
+    } catch (deleteError) {
+      setError(getErrorMessage(deleteError, 'Unable to delete this mark.'));
     } finally {
       setMarkAdjustmentSavingId('');
     }
@@ -1321,7 +1376,7 @@ const TeacherDashboard = () => {
     }));
     const timer = setTimeout(() => {
       saveAssessmentRecords(records);
-    }, 10000);
+    }, 5000);
 
     return () => clearTimeout(timer);
   }, [activeAssessmentId, assessmentSaveState, assessmentScores, dirtyValidAssessmentScores, isSavingMark, saveAssessmentRecords]);
@@ -2675,26 +2730,33 @@ const TeacherDashboard = () => {
                     const isSelected = String(activeAssessmentId) === String(assessment._id);
                     const studentCount = assessment.students?.length || assessment.assignedStudents?.length || 0;
                     return (
-                      <button
+                      <div
                         key={assessment._id}
-                        type="button"
                         className={`${styles.assessmentHistoryItem} ${isSelected ? styles.assessmentHistoryItemSelected : ''}`}
-                        onClick={() => handleOpenAssessment(assessment)}
-                        disabled={isSavingMark || Boolean(markAdjustmentSavingId) || dirtyValidAssessmentScores.length > 0 || isSelected}
-                        aria-pressed={isSelected}
-                        aria-label={`${isSelected ? 'Editing' : 'Edit'} ${assessment.assessmentType} ${assessment.assessmentNumber} for ${assessment.className}`}
                       >
-                        <span className={styles.assessmentHistoryIcon}><FaClipboardList /></span>
-                        <span className={styles.assessmentHistoryContent}>
-                          <strong>{assessment.assessmentCategory || 'Formative Assessment'} · {assessment.assessmentType} {assessment.assessmentNumber}</strong>
-                          <span>{assessment.module} · {assessment.className} · {assessment.term}</span>
-                          <small>{assessment.savedCount || 0} of {studentCount} marks saved</small>
-                        </span>
-                        <span className={styles.assessmentHistoryMeta}>
-                          <span>{assessment.createdAt ? new Date(assessment.createdAt).toLocaleDateString() : 'Just now'}</span>
-                          <strong>{isSelected ? 'Editing' : 'Edit marks'} <FaArrowRight /></strong>
-                        </span>
-                      </button>
+                        <button
+                          type="button"
+                          className={styles.assessmentHistorySelect}
+                          onClick={() => handleOpenAssessment(assessment)}
+                          disabled={isSavingMark || Boolean(markAdjustmentSavingId) || dirtyValidAssessmentScores.length > 0 || isSelected}
+                          aria-pressed={isSelected}
+                          aria-label={`${isSelected ? 'Editing' : 'Edit'} ${assessment.assessmentType} ${assessment.assessmentNumber} for ${assessment.className}`}
+                        >
+                          <span className={styles.assessmentHistoryIcon}><FaClipboardList /></span>
+                          <span className={styles.assessmentHistoryContent}>
+                            <strong>{assessment.assessmentCategory || 'Formative Assessment'} · {assessment.assessmentType} {assessment.assessmentNumber}</strong>
+                            <span>{assessment.module} · {assessment.className} · {assessment.term}</span>
+                            <small>{assessment.savedCount || 0} of {studentCount} marks saved</small>
+                          </span>
+                          <span className={styles.assessmentHistoryMeta}>
+                            <span>{assessment.createdAt ? new Date(assessment.createdAt).toLocaleDateString() : 'Just now'}</span>
+                            <strong>{isSelected ? 'Editing' : 'Edit marks'} <FaArrowRight /></strong>
+                          </span>
+                        </button>
+                        <button type="button" className={styles.assessmentHistoryDelete} onClick={() => handleDeleteAssessment(assessment)} disabled={isSavingMark || Boolean(markAdjustmentSavingId) || dirtyValidAssessmentScores.length > 0}>
+                          {markAdjustmentSavingId === `assessment-${assessment._id}` ? 'Deleting…' : 'Delete assessment'}
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -2779,6 +2841,22 @@ const TeacherDashboard = () => {
                   </div>
                 </div>
               </section>
+            )}
+
+            {assessmentPendingDeletion && (
+              <div className={styles.assessmentModalBackdrop}>
+                <section className={styles.assessmentDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="assessment-delete-title">
+                  <span className={styles.assessmentDeleteIcon}><FaTimesCircle /></span>
+                  <h2 id="assessment-delete-title">Delete this assessment?</h2>
+                  <p><strong>{assessmentPendingDeletion.assessmentType} {assessmentPendingDeletion.assessmentNumber}</strong> for {assessmentPendingDeletion.className} and its saved marks will be permanently deleted.</p>
+                  <div className={styles.assessmentModalActions}>
+                    <button type="button" className={styles.assessmentModalCancel} onClick={() => setAssessmentPendingDeletion(null)} disabled={markAdjustmentSavingId === `assessment-${assessmentPendingDeletion._id}`}>Cancel</button>
+                    <button type="button" className={styles.assessmentDeleteConfirm} onClick={confirmDeleteAssessment} disabled={markAdjustmentSavingId === `assessment-${assessmentPendingDeletion._id}`}>
+                      {markAdjustmentSavingId === `assessment-${assessmentPendingDeletion._id}` ? 'Deleting…' : 'Delete assessment'}
+                    </button>
+                  </div>
+                </section>
+              </div>
             )}
 
             {isAssessmentModalOpen && (
@@ -3039,8 +3117,8 @@ const TeacherDashboard = () => {
                           : assessmentSaveState === 'error'
                             ? 'Review your connection, then retry with Save remaining original marks.'
                             : allAssessmentScoresEntered
-                              ? 'All original scores are valid. Saving will begin automatically.'
-                              : 'Each valid original score saves automatically when entered or changed.'}
+                            ? 'All original scores are valid. Saving begins after 5 seconds.'
+                            : 'Each valid original score saves after 5 seconds when entered or changed.'}
                     </span>
                   </div>
                 </div>
@@ -3100,6 +3178,7 @@ const TeacherDashboard = () => {
                                       min="0"
                                       max={assessmentForm.totalMarks || undefined}
                                       step="0.01"
+                                      readOnly={Boolean(mark) && !isEditingMark}
                                       value={isEditingMark ? adjustmentDraft.newMarks : assessmentScores[student._id] ?? ''}
                                       onChange={(event) => {
                                         const nextScore = event.target.value;
@@ -3175,7 +3254,65 @@ const TeacherDashboard = () => {
                                 </span>
                               </td>
                               <td>
-                                <span className={styles.markHistoryEmpty}>{mark ? 'Change the original score above; it saves automatically.' : 'Enter an original score above.'}</span>
+                                {mark ? (
+                                  isEditingMark ? (
+                                    <div className={styles.markAdjustmentFields}>
+                                      <label htmlFor={`mark-adjustment-${studentId}-new`}>
+                                        <span>Adjustment for {student.name}</span>
+                                        <input
+                                          id={`mark-adjustment-${studentId}-new`}
+                                          type="number"
+                                          min="0"
+                                          max={assessmentForm.totalMarks}
+                                          step="0.01"
+                                          value={adjustmentDraft.newMarks}
+                                          onChange={(event) => setMarkAdjustmentDrafts((current) => ({
+                                            ...current,
+                                            [studentId]: { ...adjustmentDraft, newMarks: event.target.value }
+                                          }))}
+                                        />
+                                      </label>
+                                      <label htmlFor={`mark-reason-${studentId}`}>
+                                        <span>Adjustment reason for {student.name}</span>
+                                        <input
+                                          id={`mark-reason-${studentId}`}
+                                          type="text"
+                                          maxLength="500"
+                                          value={adjustmentDraft.reason}
+                                          onChange={(event) => setMarkAdjustmentDrafts((current) => ({
+                                            ...current,
+                                            [studentId]: { ...adjustmentDraft, reason: event.target.value }
+                                          }))}
+                                        />
+                                      </label>
+                                      <button type="button" className={styles.btnPrimary} onClick={() => handleApplyMarkAdjustment(student)} disabled={isAdjusting}>
+                                        {isAdjusting ? 'Saving…' : 'Apply adjustment'}
+                                      </button>
+                                      <button type="button" className={styles.btnSecondary} onClick={() => {
+                                        setEditingMarkStudentId('');
+                                        setMarkAdjustmentErrors((current) => ({ ...current, [studentId]: {} }));
+                                      }} disabled={isAdjusting}>
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className={styles.markAdjustmentFields}>
+                                      <span className={styles.markHistoryEmpty}><strong>Locked</strong> · Use adjustment for corrections.</span>
+                                      <button type="button" className={styles.btnSecondary} onClick={() => {
+                                        setEditingMarkStudentId(studentId);
+                                        setMarkAdjustmentDrafts((current) => ({
+                                          ...current,
+                                          [studentId]: { newMarks: String(adjustedObtained ?? ''), reason: '' }
+                                        }));
+                                      }}>
+                                        Edit mark
+                                      </button>
+                                      <button type="button" className={styles.btnSecondary} onClick={() => handleDeleteAssessmentMark(student)} disabled={Boolean(markAdjustmentSavingId) || isSavingMark}>
+                                        {markAdjustmentSavingId === studentId ? 'Deleting…' : 'Delete mark'}
+                                      </button>
+                                    </div>
+                                  )
+                                ) : <span className={styles.markHistoryEmpty}>Enter an original score above.</span>}
                               </td>
                               <td>
                                 <details className={styles.markHistory}>
@@ -3215,7 +3352,7 @@ const TeacherDashboard = () => {
                       disabled={isSavingMark || !allAssessmentScoresEntered}
                     >
                       {assessmentSaveState === 'saved' ? <FaCheckCircle /> : <FaSave />}
-                      {isSavingMark ? 'Saving marks…' : 'Save remaining marks'}
+                      {isSavingMark ? 'Saving original marks…' : 'Save remaining original marks'}
                     </button>
                   </div>
                 </form>

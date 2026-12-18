@@ -69,4 +69,33 @@ describe('AdmissionDashboard', () => {
     expect(await screen.findByText('ADM2026001')).toBeInTheDocument();
     expect(screen.getByText('Alex Mugenzi')).toBeInTheDocument();
   });
+
+  it('shows current student accounts with searchable class and contact details', async () => {
+    api.get.mockImplementation((path) => {
+      if (path === '/admission/students') {
+        return Promise.resolve({
+          data: [{
+            _id: 'student-1',
+            studentId: 'STU2026001',
+            name: 'Alex Mugenzi',
+            email: 'alex@example.com',
+            class: 'S2',
+            stream: 'Science',
+            registeredAt: '2026-01-10T00:00:00.000Z'
+          }]
+        });
+      }
+      return Promise.resolve({ data: path.endsWith('/classes') ? [] : [] });
+    });
+    render(<AdmissionDashboard />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Current Students' }));
+
+    expect(await screen.findByText('STU2026001')).toBeInTheDocument();
+    expect(screen.getByText('alex@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Science')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Search current students'), { target: { value: 'S2' } });
+    expect(screen.getByText('Alex Mugenzi')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/admission/students');
+  });
 });

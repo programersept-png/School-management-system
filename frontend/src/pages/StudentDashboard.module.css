@@ -499,6 +499,10 @@
 .profileGrid div { padding: 14px 0; border-bottom: 1px solid #e8edf3; }
 .profileGrid dt { margin-bottom: 5px; color: #64748b; font-size: 12px; font-weight: 600; }
 .profileGrid dd { margin: 0; color: #1e293b; font-size: 14px; font-weight: 600; }
+.reportActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.assessmentReportControls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.assessmentReportControls label { color: #334155; font-size: 13px; font-weight: 650; }
+.assessmentReportControls select { min-width: 150px; min-height: 40px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #1e293b; font: inherit; }
 .primaryButton, .secondaryButton {
   display: inline-flex;
   align-items: center;

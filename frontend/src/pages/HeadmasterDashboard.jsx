@@ -21,6 +21,7 @@ const tabs = [
   { name: 'Learner Reports', icon: <FaFileAlt /> },
   { name: 'Student Performance', icon: <FaChartBar /> },
   { name: 'Student Marks Report', icon: <FaFileAlt /> },
+  { name: 'Student Directory', icon: <FaUsers /> },
   { name: 'Staff Management', icon: <FaUsers /> },
   { name: 'Classes', icon: <FaClipboardList /> },
   { name: 'Academic Overview', icon: <FaClipboardList /> },
@@ -40,6 +41,7 @@ const endpoints = {
   'All Reports': '/headmaster/reports',
   'Student Performance': '/headmaster/performance',
   'Student Marks Report': '/headmaster/performance',
+  'Student Directory': '/student-directory/records',
   'Staff Management': '/headmaster/staff',
   Classes: '/headmaster/classes/roster',
   'Academic Overview': '/headmaster/academic-overview',
@@ -56,6 +58,7 @@ const endpoints = {
 const arrayTabs = new Set([
   'Student Performance',
   'Student Marks Report',
+  'Student Directory',
   'Staff Management',
   'Classes',
   'Academic Overview',
@@ -72,6 +75,7 @@ const tabStyleNames = {
   'Learner Reports': 'reportsTab',
   'Student Performance': 'performanceTab',
   'Student Marks Report': 'performanceTab',
+  'Student Directory': 'performanceTab',
   'Staff Management': 'staffManagementTab',
   Classes: 'classesTab',
   'Academic Overview': 'academicOverviewTab',
@@ -336,6 +340,50 @@ const ReportsContent = ({ data, onGenerate }) => (
     <IncidentsTable incidents={data.recentIncidents || []} title="Recent discipline incidents" />
   </>
 );
+
+const StudentDirectoryContent = ({ students }) => {
+  const [search, setSearch] = useState('');
+  const directory = Array.isArray(students) ? students : [];
+  const filtered = directory.filter((student) => (
+    `${student.name || ''} ${student.studentId || ''} ${student.parentGuardianName || ''} ${student.parentGuardianPhone || ''} ${student.class || ''}`
+      .toLowerCase()
+      .includes(search.trim().toLowerCase())
+  ));
+
+  return (
+    <div className={styles.card}>
+      <SectionHeading title="Student directory" description={`${filtered.length} of ${directory.length} students shown. Parent and guardian details come from admission records.`} />
+      <div className={styles.filterRow}>
+        <input
+          aria-label="Search student directory"
+          className={styles.searchInput}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search name, student ID, class, or parent"
+        />
+      </div>
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Parent / guardian</th><th>Phone</th><th>Email</th><th>Admission</th></tr></thead>
+          <tbody>
+            {filtered.map((student) => (
+              <tr key={student._id}>
+                <td>{student.studentId || '—'}</td>
+                <td><strong>{student.name}</strong></td>
+                <td>{student.class || 'Unassigned'}</td>
+                <td>{student.parentGuardianName || '—'}</td>
+                <td>{student.parentGuardianPhone || '—'}</td>
+                <td>{student.parentGuardianEmail || '—'}</td>
+                <td>{student.admissionNumber || '—'}{student.admissionStatus ? <small>{student.admissionStatus}</small> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!filtered.length && <EmptyState>{directory.length ? 'No students match this search.' : 'No registered students are available.'}</EmptyState>}
+      </div>
+    </div>
+  );
+};
 
 const PerformanceContent = ({ students }) => {
   const [query, setQuery] = useState('');
@@ -1571,6 +1619,7 @@ const HeadmasterDashboard = () => {
       case 'Learner Reports': return <><LearnerReportApprovalRequests /><LearnerAssessmentReport endpoint="/headmaster/learner-reports" refreshKey={refreshKey} /></>;
       case 'Student Performance': return <PerformanceContent students={data} />;
       case 'Student Marks Report': return <StudentMarksReportContent students={data} onMarkUpdated={updateStudentMark} onMarkDeleted={deleteStudentMark} />;
+      case 'Student Directory': return <StudentDirectoryContent students={data} />;
       case 'Staff Management': return <StaffContent staff={data} onAccountCreated={addStaffMember} />;
       case 'Classes': return <ClassesContent classes={data} onClassCreated={(schoolClass) => setData((current) => [...current, { ...schoolClass, students: [] }].sort((left, right) => left.name.localeCompare(right.name)))} />;
       case 'Academic Overview': return <AcademicContent subjects={data} />;

@@ -32,6 +32,10 @@ const {
   sanitizeOriginalFilename,
   serializeHomework
 } = require('../utils/homework');
+const {
+  loadLearnerReport,
+  REPORT_MODES
+} = require('../utils/learnerAssessmentReport');
 
 router.use(protect, authorize('student'));
 
@@ -354,6 +358,31 @@ router.get('/dashboard', async (req, res) => {
         role: person.role
       }))
     });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/assessment-report', async (req, res) => {
+  const { term } = req.query;
+  if (!REPORT_MODES.includes(term)) {
+    return res.status(400).json({ message: 'Choose Term 1, Term 2, Term 3, or Annual.' });
+  }
+
+  try {
+    const student = await Student.findById(req.user.id).select('_id class').lean();
+    if (!student) return res.status(404).json({ message: 'Student account not found.' });
+    const report = await loadLearnerReport({
+      className: student.class,
+      studentId: String(student._id),
+      term,
+      refreshPreviousRanking: false,
+      persistRankings: false,
+      previousRankingStudentId: String(student._id)
+    });
+    if (!report) return res.status(404).json({ message: 'No assessment report is available for this student.' });
+    res.set('Cache-Control', 'no-store');
+    res.json(report);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

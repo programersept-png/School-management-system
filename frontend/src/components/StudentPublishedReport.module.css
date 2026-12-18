@@ -1,0 +1,111 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(15, 23, 42, .62);
+}
+
+.dialog {
+  display: flex;
+  width: min(1120px, 100%);
+  max-height: min(92vh, 960px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dbe5f1;
+  border-radius: 14px;
+  background: #f8fafc;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .3);
+}
+
+.dialogHeader,
+.dialogFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  background: #fff;
+}
+
+.dialogHeader { border-bottom: 1px solid #e2e8f0; }
+.dialogHeader h2 { margin: 3px 0 0; color: #172b49; font-size: 19px; }
+.eyebrow { color: #2563eb; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.closeButton { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border: 1px solid #dbe3ee; border-radius: 8px; background: #fff; color: #475569; font-size: 15px; cursor: pointer; }
+.closeButton:hover { background: #f1f5f9; }
+
+.reportContent { overflow: auto; padding: 22px; }
+.schoolBrand { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.schoolBrand img { width: 56px; height: 56px; object-fit: contain; }
+.schoolBrand h3 { margin: 0; color: #102447; font-size: 18px; }
+.schoolBrand p { margin: 5px 0 0; color: #64748b; font-size: 12px; }
+.reportMeta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; margin: 0 0 18px; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.reportMeta div { padding: 7px 0; }
+.reportMeta dt { margin-bottom: 4px; color: #64748b; font-size: 11px; }
+.reportMeta dd { margin: 0; color: #1e293b; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.summary div { display: grid; gap: 6px; padding: 13px; border: 1px solid #dbeafe; border-radius: 9px; background: #eff6ff; }
+.summary span { color: #526882; font-size: 11px; }
+.summary strong { color: #153a70; font-size: 17px; }
+.tableWrap { max-width: 100%; overflow: auto; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; }
+.tableWrap table { width: 100%; border-collapse: collapse; text-align: left; }
+.tableWrap th { padding: 10px; background: #f1f5f9; color: #526882; font-size: 10px; white-space: nowrap; }
+.tableWrap td { padding: 10px; border-top: 1px solid #edf1f6; color: #334155; font-size: 12px; }
+.tableWrap td strong, .tableWrap td small { display: block; }
+.tableWrap td small { margin-top: 3px; color: #64748b; }
+.additionalDetails { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 16px; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; }
+.additionalDetails div { display: grid; gap: 4px; }
+.additionalDetails strong, .remarks strong { color: #334155; font-size: 12px; }
+.additionalDetails span, .remarks { color: #64748b; font-size: 12px; }
+.remarks { margin: 14px 0 0; padding: 12px 14px; border-left: 3px solid #3b82f6; background: #eff6ff; line-height: 1.6; }
+.emptyState { padding: 18px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; color: #64748b; font-size: 13px; }
+.dialogFooter { border-top: 1px solid #e2e8f0; color: #64748b; font-size: 11px; }
+.footerActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.downloadAction { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; padding: 8px 13px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #0b4ad2; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.downloadAction:hover { background: #eff6ff; }
+.closeAction { min-height: 36px; padding: 8px 14px; border: 0; border-radius: 7px; background: #0b4ad2; color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.closeAction:hover { background: #093eaf; }
+.headteacher { margin: 12px 0 0; color: #64748b; font-size: 12px; }
+.headteacher strong { color: #334155; }
+
+:global(html[data-theme='dark']) .dialog,
+:global(html[data-theme='dark']) .dialogHeader,
+:global(html[data-theme='dark']) .dialogFooter,
+:global(html[data-theme='dark']) .schoolBrand,
+:global(html[data-theme='dark']) .reportMeta,
+:global(html[data-theme='dark']) .tableWrap,
+:global(html[data-theme='dark']) .additionalDetails,
+:global(html[data-theme='dark']) .emptyState { border-color: var(--border-subtle); background: var(--surface); }
+:global(html[data-theme='dark']) .dialogHeader h2,
+:global(html[data-theme='dark']) .schoolBrand h3,
+:global(html[data-theme='dark']) .reportMeta dd,
+:global(html[data-theme='dark']) .tableWrap td,
+:global(html[data-theme='dark']) .additionalDetails strong { color: var(--text-strong); }
+:global(html[data-theme='dark']) .reportMeta dt,
+:global(html[data-theme='dark']) .schoolBrand p,
+:global(html[data-theme='dark']) .dialogFooter,
+:global(html[data-theme='dark']) .tableWrap td small,
+:global(html[data-theme='dark']) .additionalDetails span,
+:global(html[data-theme='dark']) .emptyState { color: var(--text-muted); }
+:global(html[data-theme='dark']) .tableWrap th { background: var(--surface-raised); color: var(--text-muted); }
+:global(html[data-theme='dark']) .tableWrap td { border-color: var(--border-subtle); }
+:global(html[data-theme='dark']) .summary div { border-color: var(--border-subtle); background: var(--surface-raised); }
+:global(html[data-theme='dark']) .summary span,
+:global(html[data-theme='dark']) .summary strong { color: var(--text-primary); }
+:global(html[data-theme='dark']) .downloadAction { border-color: var(--border-subtle); background: var(--surface-raised); color: var(--text-primary); }
+:global(html[data-theme='dark']) .headteacher,
+:global(html[data-theme='dark']) .headteacher strong { color: var(--text-muted); }
+
+@media (max-width: 680px) {
+  .backdrop { padding: 8px; }
+  .dialog { max-height: 96vh; border-radius: 10px; }
+  .dialogHeader, .dialogFooter { padding: 13px 14px; }
+  .reportContent { padding: 12px; }
+  .schoolBrand { align-items: flex-start; }
+  .schoolBrand h3 { font-size: 15px; }
+  .reportMeta { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; padding: 10px; }
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary strong { font-size: 15px; }
+}

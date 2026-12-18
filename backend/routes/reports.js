@@ -147,6 +147,23 @@ router.get('/learner-cards/:id', async (req, res) => {
   }
 });
 
+// @route DELETE /api/reports/learner-cards/:id
+router.delete('/learner-cards/:id', async (req, res) => {
+  if (!isObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid saved report card ID.' });
+  try {
+    const item = await LearnerReportCardHistory.findByIdAndDelete(req.params.id);
+    if (!item) return res.status(404).json({ message: 'Saved report card not found.' });
+    await recordActivity(req.user, {
+      action: 'Saved report card deleted',
+      details: `${item.term} report card for ${item.studentName} (${item.className}) deleted from history.`,
+      targetId: item.id
+    });
+    return res.json({ message: 'Saved report card deleted from history.' });
+  } catch (error) {
+    return sendServerError(res, error);
+  }
+});
+
 // @route POST /api/reports/learner-cards
 router.post('/learner-cards', async (req, res) => {
   const report = req.body?.report;
@@ -217,6 +234,23 @@ router.get('/:id', async (req, res) => {
     res.json({ record: serializeGeneratedReport(report), payload: report.payload || null });
   } catch (error) {
     sendServerError(res, error);
+  }
+});
+
+// @route DELETE /api/reports/:id
+router.delete('/:id', async (req, res) => {
+  if (!isObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid report ID.' });
+  try {
+    const report = await GeneratedReport.findByIdAndDelete(req.params.id);
+    if (!report) return res.status(404).json({ message: 'Report not found.' });
+    await recordActivity(req.user, {
+      action: 'Generated report deleted',
+      details: `${report.reportTypeLabel} report for ${report.student ? 'a student' : report.className || 'the whole school'} deleted.`,
+      targetId: report.id
+    });
+    return res.json({ message: 'Report deleted successfully.' });
+  } catch (error) {
+    return sendServerError(res, error);
   }
 });
 

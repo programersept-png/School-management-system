@@ -1,0 +1,74 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: rgba(15, 23, 42, .65);
+}
+
+.dialog {
+  display: flex;
+  width: min(1200px, 100%);
+  max-height: 96vh;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dbe5f1;
+  border-radius: 12px;
+  background: #e7edf5;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .35);
+}
+
+.header {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #dbe5f1;
+  background: #fff;
+}
+
+.header h2 { margin: 0; color: #172b49; font-size: 15px; }
+.header p { margin: 4px 0 0; color: #64748b; font-size: 11px; }
+.actions { display: flex; align-items: center; gap: 8px; }
+.printButton, .closeButton { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; padding: 7px 11px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #1d4ed8; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.printButton:hover, .closeButton:hover { background: #eff6ff; }
+.closeButton { width: 34px; padding: 0; color: #475569; }
+.reportScroll { overflow: auto; padding: 16px; }
+
+:global(html[data-theme='dark']) .dialog,
+:global(html[data-theme='dark']) .header { border-color: var(--border-subtle); background: var(--surface); }
+:global(html[data-theme='dark']) .header h2 { color: var(--text-strong); }
+:global(html[data-theme='dark']) .header p { color: var(--text-muted); }
+:global(html[data-theme='dark']) .printButton,
+:global(html[data-theme='dark']) .closeButton { border-color: var(--border-subtle); background: var(--surface-raised); color: var(--text-primary); }
+
+@media (max-width: 640px) {
+  .backdrop { padding: 5px; }
+  .dialog { max-height: 98vh; }
+  .header { align-items: flex-start; padding: 10px; }
+  .header h2 { max-width: 180px; line-height: 1.35; }
+  .printButton { font-size: 0; }
+  .printButton svg { font-size: 14px; }
+  .reportScroll { padding: 8px; }
+}
+
+@media print {
+  .backdrop,
+  .dialog,
+  .reportScroll {
+    display: block;
+    position: static;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+    box-shadow: none;
+  }
+}

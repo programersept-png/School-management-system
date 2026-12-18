@@ -379,7 +379,10 @@ const buildLearnerReport = ({
 
   const classReports = classRoster.map(buildStudentReport);
   const rankedReports = classReports
-    .filter((report) => report.summary.complete && Number.isFinite(report.summary.percentage))
+    // Rank every learner with reportable marks. Requiring every assigned
+    // module to have a score left positions unavailable while assessments
+    // were still being recorded for the term.
+    .filter((report) => Number.isFinite(report.summary.percentage))
     .sort((left, right) => (
       right.summary.percentage - left.summary.percentage
       || left.student.name.localeCompare(right.student.name)
@@ -428,9 +431,9 @@ const buildLearnerReport = ({
   if (includeClassRankings) {
     output.classRankings = classReports.map((report) => ({
       student: report.student._id,
-      average: report.summary.complete ? report.summary.percentage : null,
+      average: Number.isFinite(report.summary.percentage) ? report.summary.percentage : null,
       position: report.summary.position,
-      eligible: report.summary.complete && Number.isFinite(report.summary.percentage),
+      eligible: Number.isFinite(report.summary.percentage),
       classSize: rankedReports.length
     }));
   }
@@ -461,7 +464,9 @@ const loadLearnerReport = async ({
   term,
   academicYear = getAcademicYear(),
   includeAllReports = false,
-  refreshPreviousRanking = true
+  refreshPreviousRanking = true,
+  persistRankings = true,
+  previousRankingStudentId = ''
 }) => {
   const students = await Student.find({ class: className })
     .select('_id studentId name class stream')
@@ -525,31 +530,34 @@ const loadLearnerReport = async ({
   });
   if (!report) return null;
 
-  const rankingDate = new Date();
-  await StudentAcademicPosition.bulkWrite(report.classRankings.map((ranking) => ({
-    updateOne: {
-      filter: {
-        student: ranking.student,
-        className,
-        academicYear,
-        term
-      },
-      update: {
-        $set: {
-          average: ranking.average,
-          position: ranking.position,
-          eligible: ranking.eligible,
-          classSize: ranking.classSize,
-          rankingDate
-        }
-      },
-      upsert: true
-    }
-  })), { ordered: true });
+  if (persistRankings && report.classRankings.length) {
+    const rankingDate = new Date();
+    await StudentAcademicPosition.bulkWrite(report.classRankings.map((ranking) => ({
+      updateOne: {
+        filter: {
+          student: ranking.student,
+          className,
+          academicYear,
+          term
+        },
+        update: {
+          $set: {
+            average: ranking.average,
+            position: ranking.position,
+            eligible: ranking.eligible,
+            classSize: ranking.classSize,
+            rankingDate
+          }
+        },
+        upsert: true
+      }
+    })), { ordered: true });
+  }
 
   const previousPeriod = getPreviousRankingPeriod(academicYear, term);
+  const previousStudentIds = previousRankingStudentId ? [previousRankingStudentId] : studentIds;
   const previousRankingQuery = {
-    student: { $in: studentIds },
+    student: { $in: previousStudentIds },
     className,
     academicYear: previousPeriod.academicYear,
     term: previousPeriod.term
@@ -606,28 +614,32 @@ const loadLearnerReports = async ({ className, term, academicYear = getAcademicY
 };
 
 const refreshRankingsForMarks = async (marks) => {
-  const affectedMarks = (marks || []).filter((mark) => REPORT_TERMS.includes(mark.term));
-  if (!affectedMarks.length) return;
-  const studentIds = [...new Set(affectedMarks.map((mark) => String(mark.student?._id || mark.student)))];
-  const students = await Student.find({ _id: { $in: studentIds } }).select('_id class').lean();
-  const classByStudent = new Map(students.map((student) => [String(student._id), student.class]));
-  const scopes = new Map();
-  affectedMarks.forEach((mark) => {
-    const studentId = String(mark.student?._id || mark.student);
-    const className = mark.student?.class || classByStudent.get(studentId);
-    if (!className) return;
-    const markDate = [mark.createdAt, mark.updatedAt]
-      .filter((value) => value !== null && value !== undefined && value !== '')
-      .map((value) => (value instanceof Date ? value : new Date(value)))
-      .find((date) => Number.isFinite(date.getTime()));
-    const academicYear = getAcademicYear(markDate || new Date());
-    const key = `${className}|${academicYear}|${mark.term}`;
-    if (!scopes.has(key)) scopes.set(key, { className, academicYear, term: mark.term });
-  });
+  try {
+    const affectedMarks = (marks || []).filter((mark) => REPORT_TERMS.includes(mark.term));
+    if (!affectedMarks.length) return;
+    const studentIds = [...new Set(affectedMarks.map((mark) => String(mark.student?._id || mark.student)))];
+    const students = await Student.find({ _id: { $in: studentIds } }).select('_id class').lean();
+    const classByStudent = new Map(students.map((student) => [String(student._id), student.class]));
+    const scopes = new Map();
+    affectedMarks.forEach((mark) => {
+      const studentId = String(mark.student?._id || mark.student);
+      const className = mark.student?.class || classByStudent.get(studentId);
+      if (!className) return;
+      const markDate = [mark.createdAt, mark.updatedAt]
+        .filter((value) => value !== null && value !== undefined && value !== '')
+        .map((value) => (value instanceof Date ? value : new Date(value)))
+        .find((date) => Number.isFinite(date.getTime()));
+      const academicYear = getAcademicYear(markDate || new Date());
+      const key = `${className}|${academicYear}|${mark.term}`;
+      if (!scopes.has(key)) scopes.set(key, { className, academicYear, term: mark.term });
+    });
 
-  for (const scope of scopes.values()) {
-    await refreshClassTermRankings(scope);
-    await refreshClassTermRankings({ ...scope, term: 'Annual' });
+    for (const scope of scopes.values()) {
+      await refreshClassTermRankings(scope);
+      await refreshClassTermRankings({ ...scope, term: 'Annual' });
+    }
+  } catch (rankingError) {
+    console.error('Unable to refresh academic positions after saving marks:', rankingError);
   }
 };
 

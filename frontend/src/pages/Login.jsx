@@ -45,6 +45,7 @@ const Login = () => {
 
   useEffect(() => setLogoFailed(false), [branding.logoUrl]);
   useEffect(() => {
+    if (window.innerWidth <= 520) return;
     if (mode === 'register') nameRef.current?.focus();
     else emailRef.current?.focus();
   }, [mode]);
@@ -316,7 +317,7 @@ const Login = () => {
                 </>
               )}
 
-              <div className={`${styles.fieldGroup} ${isRegistering ? styles.fullWidth : ''}`}>
+              <div className={`${styles.fieldGroup} ${isRegistering ? '' : styles.fullWidth}`}>
                 <label htmlFor={isRegistering ? 'register-email' : 'login-email'}>Email address</label>
                 <div className={styles.inputShell}>
                   <FaEnvelope className={styles.inputIcon} aria-hidden="true" />

@@ -61,7 +61,9 @@ const AssessmentSchema = new mongoose.Schema({
     newDeadlineAt: { type: Date, required: true }
   }],
   assignedStudents: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Student' }], default: [] },
-  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Assessment', AssessmentSchema);

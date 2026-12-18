@@ -16,6 +16,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 
 const sections = [
   { name: 'Dashboard', icon: <FaShieldAlt /> },
+  { name: 'Student Directory', icon: <FaUsers /> },
   { name: 'Discipline Records', icon: <FaClipboardList /> },
   { name: 'Mark Deductions', icon: <FaGraduationCap /> },
   { name: 'Behaviour Marks', icon: <FaBalanceScale /> },
@@ -71,6 +72,8 @@ const DeanDisciplineDashboard = () => {
   const [messages, setMessages] = useState([]);
   const [profile, setProfile] = useState(null);
   const [students, setStudents] = useState([]);
+  const [studentDirectory, setStudentDirectory] = useState([]);
+  const [studentDirectorySearch, setStudentDirectorySearch] = useState('');
   const [studentsLoading, setStudentsLoading] = useState(false);
   const [deductionClasses, setDeductionClasses] = useState([]);
   const [deductionAssessments, setDeductionAssessments] = useState([]);
@@ -199,6 +202,11 @@ const DeanDisciplineDashboard = () => {
       case 'Students at Risk':
         request = api.get('/dean-discipline/at-risk').then(({ data }) => {
           if (active) setAtRiskStudents(data);
+        });
+        break;
+      case 'Student Directory':
+        request = api.get('/student-directory/records').then(({ data }) => {
+          if (active) setStudentDirectory(Array.isArray(data) ? data : []);
         });
         break;
       case 'Messages':
@@ -794,6 +802,39 @@ const DeanDisciplineDashboard = () => {
             </div>
           </>
         ) : <EmptyState>No behaviour report is available.</EmptyState>;
+      case 'Student Directory': {
+        const search = studentDirectorySearch.trim().toLowerCase();
+        const filteredDirectory = studentDirectory.filter((student) => (
+          `${student.name || ''} ${student.studentId || ''} ${student.class || ''} ${student.parentGuardianName || ''} ${student.parentGuardianPhone || ''}`
+            .toLowerCase()
+            .includes(search)
+        ));
+        return (
+          <article className={styles.whiteCard}>
+            <CardHeading icon={<FaUsers />} title="Student directory" />
+            <p className={styles.sectionDescription}>View every registered student and their parent or guardian details.</p>
+            <div className={styles.filters}>
+              <label>Search<input value={studentDirectorySearch} onChange={(event) => setStudentDirectorySearch(event.target.value)} placeholder="Name, student ID, class, or parent" /></label>
+            </div>
+            {filteredDirectory.length ? (
+              <div className={styles.tableWrap}><table className={styles.table}>
+                <thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Parent / guardian</th><th>Phone</th><th>Email</th><th>Admission</th></tr></thead>
+                <tbody>{filteredDirectory.map((student) => (
+                  <tr key={student._id}>
+                    <td>{student.studentId || '—'}</td>
+                    <td><strong>{student.name}</strong></td>
+                    <td>{student.class || 'Unassigned'}</td>
+                    <td>{student.parentGuardianName || '—'}</td>
+                    <td>{student.parentGuardianPhone || '—'}</td>
+                    <td>{student.parentGuardianEmail || '—'}</td>
+                    <td>{student.admissionNumber || '—'}<small>{student.admissionStatus || student.source}</small></td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            ) : <EmptyState>{studentDirectory.length ? 'No students match this search.' : 'No registered students are available.'}</EmptyState>}
+          </article>
+        );
+      }
       case 'Students at Risk':
         return (
           <article className={styles.whiteCard}>

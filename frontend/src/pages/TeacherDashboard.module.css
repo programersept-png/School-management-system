@@ -2652,13 +2652,25 @@
 .assessmentHistoryItem {
   width: 100%;
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 13px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 10px;
+  padding: 10px;
   border: 1px solid #e1e8f1;
   border-radius: 11px;
   background: #fff;
+}
+
+.assessmentHistorySelect {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -2666,30 +2678,48 @@
   transition: border-color .18s ease, box-shadow .18s ease, background .18s ease, transform .18s ease;
 }
 
-.assessmentHistoryItem:hover:not(:disabled) {
+.assessmentHistorySelect:hover:not(:disabled) {
   border-color: #93c5fd;
   background: #f8fbff;
   box-shadow: 0 6px 16px rgba(37, 99, 235, .08);
   transform: translateY(-1px);
 }
 
-.assessmentHistoryItem:focus-visible {
+.assessmentHistorySelect:focus-visible,
+.assessmentHistoryDelete:focus-visible {
   outline: 3px solid rgba(37, 99, 235, .2);
   outline-offset: 2px;
 }
 
-.assessmentHistoryItem:disabled:not(.assessmentHistoryItemSelected) {
+.assessmentHistorySelect:disabled:not(.assessmentHistoryItemSelected) {
   cursor: not-allowed;
   opacity: .58;
 }
 
 .assessmentHistoryItemSelected,
-.assessmentHistoryItemSelected:disabled {
+.assessmentHistoryItemSelected .assessmentHistorySelect:disabled {
   border-color: #93c5fd;
   background: #eff6ff;
   box-shadow: inset 3px 0 0 #2563eb;
   cursor: default;
   opacity: 1;
+}
+
+.assessmentHistoryDelete {
+  align-self: center;
+  padding: 8px 11px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.assessmentHistoryDelete:hover:not(:disabled) {
+  background: #fef2f2;
 }
 
 .assessmentHistoryIcon {
@@ -2763,7 +2793,7 @@
   transition: transform .18s ease;
 }
 
-.assessmentHistoryItem:hover:not(:disabled) .assessmentHistoryMeta strong svg {
+.assessmentHistorySelect:hover:not(:disabled) .assessmentHistoryMeta strong svg {
   transform: translateX(2px);
 }
 
@@ -2773,6 +2803,10 @@
   }
 
   .assessmentHistoryItem {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .assessmentHistorySelect {
     grid-template-columns: 34px minmax(0, 1fr);
     gap: 10px;
   }
@@ -2940,6 +2974,63 @@
   box-shadow: 0 30px 90px rgba(2, 6, 23, .34);
   color: #1e293b;
   animation: modalRise .22s ease-out;
+}
+
+.assessmentDeleteDialog {
+  width: min(440px, 100%);
+  padding: 28px;
+  border: 1px solid #e5eaf1;
+  border-radius: 18px;
+  background: #fff;
+  color: #24364b;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .24);
+}
+
+.assessmentDeleteIcon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  color: #dc2626;
+  font-size: 19px;
+}
+
+.assessmentDeleteDialog h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.assessmentDeleteDialog p {
+  margin: 10px 0 22px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.assessmentDeleteConfirm {
+  min-height: 40px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 9px;
+  background: #dc2626;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.assessmentDeleteConfirm:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.assessmentDeleteConfirm:disabled {
+  opacity: .65;
+  cursor: wait;
 }
 
 .assessmentModalHeader {

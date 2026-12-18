@@ -22,6 +22,7 @@ const {
 } = require('../utils/registrationCode');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const recordActivity = require('../utils/recordActivity');
+const { syncApprovedAdmissionsForClasses } = require('../utils/syncApprovedAdmissions');
 const { TOKEN_TTL_SECONDS, createAttendanceQrToken, getToday } = require('../utils/attendanceQr');
 const {
   getAdjustmentTotal,
@@ -717,6 +718,7 @@ router.get('/dashboard', async (req, res) => {
 
   try {
     const assignedClasses = await getAssignedClassNames(req.user.id);
+    await syncApprovedAdmissionsForClasses(assignedClasses);
     const [students, marks, attendance, classAverage] = await Promise.all([
       assignedClasses.length
         ? Student.find({ class: { $in: assignedClasses } }).select('name studentId class stream').sort({ class: 1, name: 1 }).lean()
@@ -940,6 +942,7 @@ router.get('/assessments', authorize('teacher', 'headmaster'), async (req, res) 
     const assignments = await ModuleAssignment.find({ teacher: req.user.id })
       .populate('module', 'name')
       .lean();
+    await syncApprovedAdmissionsForClasses(assignments.map((assignment) => assignment.className));
     const assessmentFilters = [{ createdBy: req.user.id }];
     assignments.forEach((assignment) => {
       if (assignment.module?.name) {
@@ -955,8 +958,10 @@ router.get('/assessments', authorize('teacher', 'headmaster'), async (req, res) 
       (Array.isArray(assessment.assignedStudents) ? assessment.assignedStudents : [])
         .map((studentId) => String(studentId))
     )))];
+    // Offline assessment rosters must follow the current class roster. Students
+    // can be admitted or assigned to a class after an assessment is created.
     const currentRosterClasses = [...new Set(assessments
-      .filter((assessment) => !assessment.assignedStudents?.length)
+      .filter((assessment) => assessment.deliveryMode !== 'online')
       .map((assessment) => assessment.className))];
     const studentFilters = [];
     if (studentIds.length) studentFilters.push({ _id: { $in: studentIds } });
@@ -1014,7 +1019,7 @@ router.get('/assessments', authorize('teacher', 'headmaster'), async (req, res) 
     res.json(assessments.map((assessment) => {
       const assessmentMarks = marksByAssessment.get(String(assessment._id)) || [];
       const assignedStudents = Array.isArray(assessment.assignedStudents) ? assessment.assignedStudents : [];
-      const assessmentStudents = assignedStudents.length
+      const assessmentStudents = assessment.deliveryMode === 'online' && assignedStudents.length
         ? assignedStudents.map((studentId) => studentById.get(String(studentId))).filter(Boolean)
         : studentsByClass.get(assessment.className) || [];
       return {
@@ -1064,6 +1069,7 @@ router.post('/assessments', authorize('teacher', 'headmaster'), async (req, res)
         fields: { module: 'Select a module assigned to you.', className: 'Select a class assigned to this module.' }
       });
     }
+    await syncApprovedAdmissionsForClasses([className.trim()]);
     const assignedStudents = await Student.find({ class: className.trim() })
       .select('_id name studentId class stream')
       .sort({ name: 1 })
@@ -1095,6 +1101,34 @@ router.post('/assessments', authorize('teacher', 'headmaster'), async (req, res)
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+router.delete('/assessments/:assessmentId', authorize('teacher', 'headmaster'), async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.assessmentId)) {
+    return res.status(400).json({ message: 'Select a valid assessment.' });
+  }
+  try {
+    const assessment = await Assessment.findById(req.params.assessmentId);
+    if (!assessment) return res.status(404).json({ message: 'Assessment not found.' });
+    if (assessment.deliveryMode === 'online') {
+      return res.status(409).json({ message: 'Online assessments must be deleted from the Online Assessments page.' });
+    }
+    if (req.user.role !== 'headmaster' && !(await isModuleAssigned(req.user.id, assessment.module, assessment.className))) {
+      return res.status(403).json({ message: 'You are not assigned to teach this module for the selected class.' });
+    }
+    const marks = await Mark.find({ assessment: assessment._id });
+    await Mark.deleteMany({ assessment: assessment._id });
+    await Assessment.deleteOne({ _id: assessment._id });
+    if (marks.length) await refreshRankingsForMarks(marks);
+    await recordActivity(req.user, {
+      action: 'Assessment deleted',
+      details: `${assessment.module} - ${assessment.assessmentType} ${assessment.assessmentNumber} for ${assessment.className} deleted with ${marks.length} saved mark(s).`,
+      targetId: assessment.id
+    });
+    return res.json({ message: 'Assessment and its saved marks deleted successfully.' });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
   }
 });
 
@@ -1146,13 +1180,6 @@ router.post('/marks/bulk', authorize('teacher', 'headmaster'), async (req, res) 
     if (!(await isModuleAssigned(req.user.id, subject, className.trim()))) {
       return res.status(403).json({ message: 'You are not assigned to teach this module for the selected class.' });
     }
-    const assignedStudentIds = Array.isArray(assessment.assignedStudents)
-      ? assessment.assignedStudents.map((studentId) => String(studentId))
-      : [];
-    if (assignedStudentIds.length && studentIds.some((studentId) => !assignedStudentIds.includes(studentId))) {
-      return res.status(400).json({ message: 'One or more students are not assigned to this assessment', fields: { records: 'Every student must belong to this assessment.' } });
-    }
-
     const parsedRecords = records.map((record) => {
       const parsedMarks = Number(record.marks);
       return {
@@ -1239,8 +1266,11 @@ router.post('/marks/bulk', authorize('teacher', 'headmaster'), async (req, res) 
       ...mark,
       ...getMarkBreakdown(mark)
     }));
-    // Run rankings refresh in background to avoid blocking response
-    refreshRankingsForMarks(storedMarks).catch(() => {});
+    try {
+      await refreshRankingsForMarks(storedMarks);
+    } catch (rankingError) {
+      console.error('Unable to refresh academic positions after saving marks:', rankingError);
+    }
 
     await recordActivity(req.user, {
       action: 'Assessment marks recorded',
@@ -1284,12 +1314,6 @@ router.post('/marks/adjustments', authorize('teacher', 'headmaster'), async (req
     if (assessment.deliveryMode === 'online') return res.status(409).json({ message: 'Use the online assessment review workflow to adjust published results.' });
     if (!(await isModuleAssigned(req.user.id, assessment.module, assessment.className))) {
       return res.status(403).json({ message: 'You are not assigned to teach this module for the selected class.' });
-    }
-    const assignedStudentIds = Array.isArray(assessment.assignedStudents)
-      ? assessment.assignedStudents.map((assignedStudentId) => String(assignedStudentId))
-      : [];
-    if (assignedStudentIds.length && !assignedStudentIds.includes(String(studentId))) {
-      return res.status(400).json({ message: 'The student is not assigned to this assessment.', fields: { studentId: 'Choose a student assigned to this assessment.' } });
     }
     const student = await Student.findOne({ _id: studentId, class: assessment.className }).select('_id').lean();
     if (!student) return res.status(400).json({ message: 'The student does not belong to this assessment class.', fields: { studentId: 'Choose a student in this class.' } });
@@ -1335,6 +1359,33 @@ router.post('/marks/adjustments', authorize('teacher', 'headmaster'), async (req
   }
 });
 
+router.delete('/marks/:markId', authorize('teacher', 'headmaster'), async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.markId)) {
+    return res.status(400).json({ message: 'Select a valid mark.' });
+  }
+  try {
+    const mark = await Mark.findById(req.params.markId);
+    if (!mark) return res.status(404).json({ message: 'Mark not found.' });
+    if (!mark.assessment) return res.status(409).json({ message: 'Only marks attached to an assessment can be removed here.' });
+    const assessment = await Assessment.findById(mark.assessment).lean();
+    if (!assessment) return res.status(404).json({ message: 'Assessment not found.' });
+    if (assessment.deliveryMode === 'online') return res.status(409).json({ message: 'Online assessment marks are managed through the review workflow.' });
+    if (!(await isModuleAssigned(req.user.id, assessment.module, assessment.className))) {
+      return res.status(403).json({ message: 'You are not assigned to teach this module for the selected class.' });
+    }
+    await Mark.deleteOne({ _id: mark._id });
+    await refreshRankingsForMarks([mark]);
+    await recordActivity(req.user, {
+      action: 'Assessment mark deleted',
+      details: `${assessment.module} - ${assessment.assessmentType} ${assessment.assessmentNumber} mark deleted for ${mark.student}.`,
+      targetId: mark.id
+    });
+    return res.json({ message: 'Assessment mark deleted successfully.', markId: mark.id });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
 router.post('/marks', authorize('teacher', 'headmaster'), async (req, res) => {
   if (!isRecord(req.body)) {
     return res.status(400).json({ message: 'Student mark details are required', fields: {} });
@@ -1375,8 +1426,7 @@ router.post('/marks', authorize('teacher', 'headmaster'), async (req, res) => {
       totalMarks: parsedTotal,
       enteredBy: req.user.id
     });
-    // Run rankings refresh in background to avoid blocking response
-    refreshRankingsForMarks([mark]).catch(() => {});
+    await refreshRankingsForMarks([mark]);
     await recordActivity(req.user, {
       action: 'Assessment mark recorded',
       details: `${subject.trim()} mark recorded for ${testName.trim()}.`,

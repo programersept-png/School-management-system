@@ -583,7 +583,7 @@ const DeanStudiesDashboard = () => {
         case 'Student Records': {
           const [classResponse, studentResponse] = await Promise.all([
             api.get('/dean-studies/classes', config),
-            api.get('/dean-studies/students', config)
+            api.get('/student-directory/records', config)
           ]);
           if (active) {
             setClasses(Array.isArray(classResponse.data) ? classResponse.data : []);
@@ -892,7 +892,7 @@ const DeanStudiesDashboard = () => {
     const search = studentSearch.trim().toLowerCase();
     return students.filter((student) => (
       (!directoryClassFilter || student.class === directoryClassFilter)
-      && (!search || student.name.toLowerCase().includes(search) || student.studentId?.toLowerCase().includes(search))
+      && (!search || `${student.name} ${student.studentId || ''} ${student.parentGuardianName || ''} ${student.parentGuardianPhone || ''}`.toLowerCase().includes(search))
     ));
   }, [directoryClassFilter, studentSearch, students]);
 
@@ -1339,19 +1339,20 @@ const DeanStudiesDashboard = () => {
   const renderStudents = () => (
     <Panel title="Student directory" icon={<FaUsers />} action={<span className={styles.recordCount}>{formatNumber(filteredStudents.length)} of {formatNumber(students.length)} students</span>}>
       <div className={styles.filterToolbar}>
-        <div className={styles.searchBox}><FaSearch /><input aria-label="Search students" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Search student name or ID" /></div>
+        <div className={styles.searchBox}><FaSearch /><input aria-label="Search students" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Search name, ID, or parent" /></div>
         <FilterSelect label="Class" value={directoryClassFilter} onChange={setDirectoryClassFilter} options={classes.map((schoolClass) => schoolClass.name)} allLabel="All classes" />
       </div>
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <caption className={styles.srOnly}>Student records and current class assignments</caption>
-          <thead><tr><th scope="col">Student ID</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Current class</th><th scope="col">Assign class</th></tr></thead>
+          <thead><tr><th scope="col">Student ID</th><th scope="col">Name</th><th scope="col">Parent / guardian</th><th scope="col">Parent contact</th><th scope="col">Current class</th><th scope="col">Assign class</th></tr></thead>
           <tbody>
             {filteredStudents.map((student) => (
               <tr key={student._id}>
                 <td>{student.studentId || '—'}</td>
                 <td><strong>{student.name}</strong>{student.stream && <small className={styles.cellSubtext}>{student.stream}</small>}</td>
-                <td>{student.email || '—'}</td>
+                <td>{student.parentGuardianName || '—'}</td>
+                <td>{student.parentGuardianPhone || '—'}{student.parentGuardianEmail ? <small className={styles.cellSubtext}>{student.parentGuardianEmail}</small> : null}</td>
                 <td><span className={student.class ? styles.statusPill : styles.pendingPill}>{student.class || 'Unassigned'}</span></td>
                 <td>
                   <label className={styles.srOnly} htmlFor={`class-${student._id}`}>Assign class for {student.name}</label>

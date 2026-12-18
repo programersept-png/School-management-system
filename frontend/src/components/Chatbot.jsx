@@ -9,12 +9,13 @@ import styles from './Chatbot.module.css';
 
 export const CHATBOT_OPEN_EVENT = 'mubuga:open-school-assistant';
 
-const dashboardPaths = ['/teacher', '/dean-studies', '/headmaster', '/dean-discipline', '/student', '/super-admin'];
+const dashboardPaths = ['/teacher', '/dean-studies', '/headmaster', '/dean-discipline', '/admission', '/student', '/super-admin'];
 
 const roleLabels = {
   teacher: 'Teacher',
   dean_of_studies: 'Dean of Studies',
   dean_of_discipline: 'Dean of Discipline',
+  admission_officer: 'Admission Officer',
   headmaster: 'Headmaster',
   super_admin: 'Super Admin',
   student: 'Student'
@@ -135,6 +136,9 @@ const getAssistantResponse = (input, user) => {
   }
 
   if (includesAny(text, ['profile', 'password', 'account', 'setting', 'login'])) {
+    if (role === 'admission_officer') {
+      return 'Open Profile & Preferences to change your display name, profile picture, theme, or password. Email and role are managed by school administration.';
+    }
     return 'Open Settings to update your profile or password where available. Passwords must contain at least 8 characters. If you cannot sign in, contact school administration.';
   }
 
@@ -171,7 +175,8 @@ const quickPromptsByRole = {
   student: ['Summarize my academic performance', 'Which subjects should I focus on?', 'What is my attendance?'],
   headmaster: ['Summarize school performance', 'Which subjects need support in S2?', 'Where can I review school reports?'],
   dean_of_studies: ['Summarize class performance in S2', 'Which subjects need support?', 'How do I manage student records?'],
-  dean_of_discipline: ['How do I record an incident?', 'How do I message school staff?', 'Where can I see students at risk?']
+  dean_of_discipline: ['How do I record an incident?', 'How do I message school staff?', 'Where can I see students at risk?'],
+  admission_officer: ['How do I register a student?', 'How do I assign a class?', 'How do I record a transfer?']
 };
 
 export const openSchoolAssistant = () => {

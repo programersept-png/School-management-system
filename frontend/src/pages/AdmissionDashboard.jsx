@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  FaChartBar, FaClipboardCheck, FaFileAlt, FaExchangeAlt, FaRedo,
+  FaChartBar, FaClipboardCheck, FaCog, FaFileAlt, FaExchangeAlt, FaLock, FaRedo,
   FaUserEdit, FaUserPlus, FaUsers
 } from 'react-icons/fa';
 import Sidebar from '../components/Sidebar';
+import ProfilePictureEditor from '../components/ProfilePictureEditor';
+import ThemeSwitcher from '../components/ThemeSwitcher';
 import api from '../services/api';
 import styles from './AdmissionDashboard.module.css';
 
@@ -12,10 +14,12 @@ const documentNames = ['Birth certificate', 'Previous school report', 'Transfer 
 const tabs = [
   { name: 'Dashboard', icon: <FaChartBar /> },
   { name: 'Register Student', icon: <FaUserPlus /> },
+  { name: 'Current Students', icon: <FaUsers /> },
   { name: 'Student Records', icon: <FaUsers /> },
   { name: 'Class Assignment', icon: <FaClipboardCheck /> },
   { name: 'Transfers', icon: <FaExchangeAlt /> },
-  { name: 'Admission Reports', icon: <FaFileAlt /> }
+  { name: 'Admission Reports', icon: <FaFileAlt /> },
+  { name: 'Profile & Preferences', icon: <FaCog /> }
 ];
 
 const emptyForm = () => ({
@@ -143,7 +147,13 @@ const AdmissionDashboard = () => {
   const [user, setUser] = useState(readStoredUser);
   const [activeTab, setActiveTab] = useState('Dashboard');
   const [records, setRecords] = useState([]);
+  const [currentStudents, setCurrentStudents] = useState([]);
+  const [currentStudentsLoading, setCurrentStudentsLoading] = useState(false);
+  const [currentStudentsError, setCurrentStudentsError] = useState('');
   const [classes, setClasses] = useState([]);
+  const [profile, setProfile] = useState(null);
+  const [settingsForm, setSettingsForm] = useState({ name: '', currentPassword: '', newPassword: '' });
+  const [savingSettings, setSavingSettings] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -178,14 +188,20 @@ const AdmissionDashboard = () => {
     let active = true;
     setLoading(true);
     setError('');
-    Promise.all([api.get('/admission/records'), api.get('/admission/classes')])
-      .then(([recordResponse, classResponse]) => {
+    Promise.all([
+      api.get('/admission/records'),
+      api.get('/admission/classes'),
+      api.get('/admission/profile')
+    ])
+      .then(([recordResponse, classResponse, profileResponse]) => {
         if (!Array.isArray(recordResponse.data) || !Array.isArray(classResponse.data)) {
           throw new Error('The server returned admission data in an unexpected format.');
         }
         if (active) {
           setRecords(recordResponse.data);
           setClasses(classResponse.data);
+          setProfile(profileResponse.data);
+          setSettingsForm((current) => ({ ...current, name: profileResponse.data.name || '' }));
         }
       })
       .catch((requestError) => {
@@ -195,10 +211,36 @@ const AdmissionDashboard = () => {
     return () => { active = false; };
   }, [navigate, refreshKey, user?.role, user?.token]);
 
+  useEffect(() => {
+    if (activeTab !== 'Current Students' || !user?.token || user.role !== 'admission_officer') return undefined;
+    let active = true;
+    setCurrentStudentsLoading(true);
+    setCurrentStudentsError('');
+    api.get('/admission/students')
+      .then(({ data }) => {
+        if (!Array.isArray(data)) throw new Error('The server returned current student data in an unexpected format.');
+        if (active) setCurrentStudents(data);
+      })
+      .catch((requestError) => {
+        if (active) setCurrentStudentsError(requestError.response?.data?.message || requestError.message || 'Unable to load current students.');
+      })
+      .finally(() => { if (active) setCurrentStudentsLoading(false); });
+    return () => { active = false; };
+  }, [activeTab, refreshKey, user?.role, user?.token]);
+
   const filteredRecords = useMemo(() => records.filter((record) => {
     const matchesSearch = `${record.name} ${record.admissionNumber} ${record.parentGuardianName} ${record.class || ''}`.toLowerCase().includes(search.toLowerCase());
     return matchesSearch && (statusFilter === 'All' || record.admissionStatus === statusFilter);
   }), [records, search, statusFilter]);
+
+  const filteredCurrentStudents = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return currentStudents.filter((student) => (
+      `${student.studentId || ''} ${student.name || ''} ${student.email || ''} ${student.class || ''} ${student.stream || ''}`
+        .toLowerCase()
+        .includes(query)
+    ));
+  }, [currentStudents, search]);
 
   const updateRecord = (record) => setRecords((current) => current.map((item) => item._id === record._id ? record : item));
   const showError = (requestError, fallback) => setError(requestError.response?.data?.message || fallback);
@@ -252,6 +294,43 @@ const AdmissionDashboard = () => {
     } catch (requestError) {
       showError(requestError, 'Unable to record this transfer.');
     } finally { setSubmitting(false); }
+  };
+
+  const saveProfile = async (event) => {
+    event.preventDefault();
+    setSavingSettings(true);
+    setError('');
+    setSuccess('');
+    try {
+      const payload = { name: settingsForm.name };
+      if (settingsForm.currentPassword || settingsForm.newPassword) {
+        payload.currentPassword = settingsForm.currentPassword;
+        payload.newPassword = settingsForm.newPassword;
+      }
+      const { data } = await api.patch('/admission/profile', payload);
+      setProfile(data);
+      setSettingsForm((current) => ({
+        ...current,
+        name: data.name || '',
+        currentPassword: '',
+        newPassword: ''
+      }));
+      const updatedUser = { ...user, name: data.name, profilePic: data.profilePic ?? user.profilePic ?? '' };
+      localStorage.setItem('userInfo', JSON.stringify(updatedUser));
+      setUser(updatedUser);
+      setSuccess('Profile settings saved.');
+    } catch (requestError) {
+      showError(requestError, 'Unable to save profile settings.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const saveProfilePicture = (profilePic) => {
+    setProfile((current) => ({ ...current, profilePic }));
+    const updatedUser = { ...user, profilePic };
+    localStorage.setItem('userInfo', JSON.stringify(updatedUser));
+    setUser(updatedUser);
   };
 
   const logout = () => {
@@ -310,6 +389,31 @@ const AdmissionDashboard = () => {
               </>
             )}
             {activeTab === 'Register Student' && <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Register a new student</h2><p>A unique admission number is generated when the record is saved.</p></div></div><RecordForm value={form} onChange={setForm} classes={classes} onSubmit={registerStudent} submitLabel="Register student" submitting={submitting} /></section>}
+            {activeTab === 'Current Students' && (
+              <section className={styles.panel}>
+                <div className={styles.panelHeading}><div><h2>Current students</h2><p>Students with active accounts in the school system.</p></div></div>
+                <div className={styles.filters}><input aria-label="Search current students" placeholder="Search name, student ID, email, class…" value={search} onChange={(event) => setSearch(event.target.value)} /><span>{filteredCurrentStudents.length} students</span></div>
+                {currentStudentsError && <div className={styles.alertError} role="alert">{currentStudentsError}</div>}
+                {currentStudentsLoading ? <p className={styles.emptyState}>Loading current students…</p> : (
+                  <div className={styles.tableWrap}>
+                    <table>
+                      <thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Stream</th><th>Email</th><th>Registered</th></tr></thead>
+                      <tbody>{filteredCurrentStudents.map((student) => (
+                        <tr key={student._id}>
+                          <td><strong>{student.studentId}</strong></td>
+                          <td>{student.name}</td>
+                          <td>{student.class || 'Unassigned'}</td>
+                          <td>{student.stream || '—'}</td>
+                          <td>{student.email}</td>
+                          <td>{formatDate(student.registeredAt)}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                    {!filteredCurrentStudents.length && !currentStudentsError && <p className={styles.emptyState}>{search ? 'No current students match your search.' : 'No current students are registered in the system.'}</p>}
+                  </div>
+                )}
+              </section>
+            )}
             {activeTab === 'Student Records' && (
               <section className={styles.panel}>
                 <div className={styles.panelHeading}><div><h2>Student records</h2><p>Review and update student details, documents, and admission decisions.</p></div></div>
@@ -342,6 +446,44 @@ const AdmissionDashboard = () => {
                 <div className={styles.filters}><input aria-label="Search admission report" placeholder="Search name, admission number, guardian…" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter admission report by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option><option>Pending</option><option>Approved</option><option>Rejected</option></select><span>{filteredRecords.length} of {records.length} records</span></div>
                 {studentTable(filteredRecords)}
               </section>
+            )}
+            {activeTab === 'Profile & Preferences' && (
+              <div className={styles.settingsGrid}>
+                <section className={styles.panel}>
+                  <div className={styles.panelHeading}><div><h2>Profile information</h2><p>Update your personal account details.</p></div></div>
+                  <ProfilePictureEditor
+                    value={profile?.profilePic || user.profilePic || ''}
+                    name={profile?.name || user.name}
+                    onSaved={saveProfilePicture}
+                  />
+                  <form className={styles.profileForm} onSubmit={saveProfile}>
+                    <label>Display name
+                      <input required maxLength="120" value={settingsForm.name} onChange={(event) => setSettingsForm((current) => ({ ...current, name: event.target.value }))} />
+                    </label>
+                    <label>Email address
+                      <input type="email" value={profile?.email || user.email || ''} readOnly disabled />
+                    </label>
+                    <h3><FaLock /> Change password</h3>
+                    <label>Current password
+                      <input type="password" autoComplete="current-password" value={settingsForm.currentPassword} onChange={(event) => setSettingsForm((current) => ({ ...current, currentPassword: event.target.value }))} placeholder="Required only when changing password" />
+                    </label>
+                    <label>New password
+                      <input type="password" minLength="8" maxLength="72" autoComplete="new-password" value={settingsForm.newPassword} onChange={(event) => setSettingsForm((current) => ({ ...current, newPassword: event.target.value }))} placeholder="8 to 72 characters" />
+                    </label>
+                    <button type="submit" className={styles.primaryButton} disabled={savingSettings}>{savingSettings ? 'Saving…' : 'Save changes'}</button>
+                  </form>
+                </section>
+                <section className={styles.panel}>
+                  <div className={styles.panelHeading}><div><h2>Preferences</h2><p>Choose how the system appearance is displayed.</p></div></div>
+                  <ThemeSwitcher />
+                  <div className={styles.accountFacts}>
+                    <div><span>Role</span><strong>Admission Officer</strong></div>
+                    <div><span>Email</span><strong>{profile?.email || user.email || '—'}</strong></div>
+                    <div><span>Profile picture</span><strong>{profile?.profilePic || user.profilePic ? 'Uploaded' : 'Initials fallback'}</strong></div>
+                  </div>
+                  <p className={styles.settingsNote}>Your email and role are managed by school administration. Password changes require your current password.</p>
+                </section>
+              </div>
             )}
           </>
         )}

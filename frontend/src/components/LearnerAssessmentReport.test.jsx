@@ -284,6 +284,13 @@ test('switches between whole-class and one-student reports in the headmaster por
   expect(classReportRequests[0][1].params).toEqual({ className: 'L5 SOD', term: 'Term 1' });
   expect(screen.getByRole('button', { name: 'Print / Save PDF' })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Download CSV' })).toBeEnabled();
+  const print = jest.spyOn(window, 'print').mockImplementation(() => {});
+  fireEvent.click(screen.getByRole('button', { name: 'Print / Save PDF' }));
+  expect(print).toHaveBeenCalledTimes(1);
+  expect(document.body).toHaveClass('learner-report-printing');
+  fireEvent(window, new Event('afterprint'));
+  expect(document.body).not.toHaveClass('learner-report-printing');
+  print.mockRestore();
 
   fireEvent.click(screen.getByRole('radio', { name: 'One student' }));
 

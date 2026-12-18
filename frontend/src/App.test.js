@@ -54,6 +54,18 @@ test('validates required sign-in fields without asking for a role', () => {
   expect(api.post).not.toHaveBeenCalled();
 });
 
+test('does not autofocus the sign-in form on mobile screens', () => {
+  const originalWidth = window.innerWidth;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+
+  try {
+    render(<Login />);
+    expect(screen.getByLabelText('Email address')).not.toHaveFocus();
+  } finally {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+  }
+});
+
 test('rejects an invalid email address', () => {
   render(<Login />);
 

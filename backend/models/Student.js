@@ -8,6 +8,8 @@ const StudentSchema = new mongoose.Schema({
   password: { type: String, required: true },
   class: { type: String, default: 'Unassigned' }, // e.g., "S1A"
   registrationSource: { type: String, enum: ['school', 'teacher_code'], default: 'school' },
+  admissionNumber: { type: String, unique: true, sparse: true, default: undefined },
+  admissionStatus: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Approved' },
   registeredAt: { type: Date, default: Date.now },
   stream: { type: String }, // e.g., "Mathematics"
   phone: { type: String },

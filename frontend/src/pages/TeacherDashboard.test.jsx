@@ -101,7 +101,8 @@ const openAssessment = async () => {
   render(<TeacherDashboard />);
   fireEvent.click(await screen.findByRole('button', { name: 'Assessments' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Edit CAT Assessment 1 for L5 SOD' }));
-  return screen.findByLabelText('Original obtained marks for Alice');
+  await screen.findByText('Alice');
+  return screen.findByLabelText('Obtained marks for Alice');
 };
 
 test('locks saved originals and saves reasoned mark adjustments with history', async () => {
@@ -158,13 +159,36 @@ test('autosaves a new original once and prevents later overwrite', async () => {
   fireEvent.change(originalInput, { target: { value: '65' } });
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/teacher/marks/bulk', {
     assessmentId: 'assessment-1', term: 'Term 1', records: [{ studentId: 'student-1', marks: 65 }]
-  }));
+  }), { timeout: 7000 });
   await screen.findByText('Locked');
   expect(originalInput).toHaveAttribute('readonly');
 
   await userEvent.type(originalInput, '9');
   expect(originalInput).toHaveValue(65);
   expect(api.post).toHaveBeenCalledTimes(1);
+});
+
+test('preserves an unsaved original and retries through Save remaining original marks', async () => {
+  const originalInput = await openAssessment();
+  api.post
+    .mockRejectedValueOnce({ response: { status: 400, data: { message: 'Unable to save this mark.' } } })
+    .mockResolvedValueOnce({
+      data: {
+        marks: [{ ...makeSavedMark(), originalMarks: 72, marks: 72, finalMarks: 72, adjustmentTotal: 0, deductionTotal: 0, markAdjustments: [], disciplineDeductions: [] }],
+        classAverage: 72,
+        message: 'Assessment marks saved successfully.'
+      }
+    });
+
+  fireEvent.change(originalInput, { target: { value: '72' } });
+  await waitFor(() => expect(screen.getAllByText('Save failed').length).toBeGreaterThan(0), { timeout: 7000 });
+  expect(originalInput).toHaveValue(72);
+  expect(originalInput).not.toHaveAttribute('readonly');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save remaining original marks' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getAllByText('Marks saved').length).toBeGreaterThan(0));
+  expect(originalInput).toHaveValue(72);
 });
 
 test('saves original conduct, reasoned adjustments, and report-card remarks separately', async () => {
@@ -182,7 +206,7 @@ test('saves original conduct, reasoned adjustments, and report-card remarks sepa
   };
   api.post.mockResolvedValueOnce({ data: { records: [conductRecord] } });
   fireEvent.change(marksInput, { target: { value: '80' } });
-  fireEvent.change(screen.getByLabelText('Original reason'), { target: { value: 'Good conduct' } });
+  fireEvent.change(screen.getByLabelText(/Original reason/i), { target: { value: 'Good conduct' } });
   fireEvent.change(screen.getByLabelText('Conduct remark'), { target: { value: 'Excellent' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save original conduct' }));
 

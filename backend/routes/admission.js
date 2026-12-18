@@ -1,9 +1,16 @@
 const express = require('express');
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+const User = require('../models/User');
+const Student = require('../models/Student');
 const Admission = require('../models/Admission');
 const SchoolClass = require('../models/SchoolClass');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const recordActivity = require('../utils/recordActivity');
+const {
+  syncApprovedAdmission,
+  syncApprovedAdmissionsForClasses
+} = require('../utils/syncApprovedAdmissions');
 
 const router = express.Router();
 const statuses = ['Pending', 'Approved', 'Rejected'];
@@ -11,6 +18,7 @@ const documentNames = ['Birth certificate', 'Previous school report', 'Transfer 
 router.use(protect, authorize('admission_officer'));
 
 const normalize = (value) => typeof value === 'string' ? value.trim() : '';
+
 const normalizeDocuments = (documents) => {
   if (!Array.isArray(documents)) return null;
   const supplied = new Map(documents.map((document) => [document?.name, document?.verified === true]));
@@ -26,10 +34,89 @@ router.get('/classes', async (req, res) => {
   }
 });
 
+router.get('/profile', async (req, res) => {
+  try {
+    const profile = await User.findById(req.user.id).select('name email role profilePic themePreference').lean();
+    if (!profile) return res.status(404).json({ message: 'Admission Officer account not found.' });
+    res.json(profile);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/profile', async (req, res) => {
+  try {
+    const { name, currentPassword, newPassword } = req.body || {};
+    const profile = await User.findById(req.user.id);
+    if (!profile || profile.role !== 'admission_officer') {
+      return res.status(404).json({ message: 'Admission Officer account not found.' });
+    }
+
+    if (name !== undefined) {
+      if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) {
+        return res.status(400).json({ message: 'Name must be between 1 and 120 characters.' });
+      }
+      profile.name = name.trim();
+    }
+
+    const changingPassword = currentPassword !== undefined || newPassword !== undefined;
+    if (changingPassword) {
+      if (typeof currentPassword !== 'string' || !currentPassword
+        || typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 72) {
+        return res.status(400).json({
+          message: 'Enter your current password and a new password of 8 to 72 characters.'
+        });
+      }
+      if (!(await bcrypt.compare(currentPassword, profile.password))) {
+        return res.status(400).json({ message: 'Current password is incorrect.' });
+      }
+      profile.password = await bcrypt.hash(newPassword, 10);
+    }
+
+    await profile.save();
+    await recordActivity(req.user, {
+      action: 'Admission Officer profile updated',
+      details: 'The Admission Officer updated account profile settings.',
+      targetId: profile.id
+    });
+    res.json({
+      _id: profile._id,
+      name: profile.name,
+      email: profile.email,
+      role: profile.role,
+      profilePic: profile.profilePic,
+      themePreference: profile.themePreference
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.get('/records', async (req, res) => {
   try {
     const records = await Admission.find().sort({ createdAt: -1 }).lean();
+    // Reconcile previously approved admissions too. Earlier versions updated
+    // admission records without creating the Student documents used by
+    // teacher class rosters and assessment mark entry.
+    const approvedAdmissions = records.filter((record) => (
+      record.admissionStatus === 'Approved' && record.class
+    ));
+    await Promise.all(approvedAdmissions.map((admission) => syncApprovedAdmission(admission)));
     res.json(records);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/students', async (req, res) => {
+  try {
+    const classes = await SchoolClass.find().distinct('name');
+    await syncApprovedAdmissionsForClasses(classes);
+    const students = await Student.find()
+      .select('studentId name email class stream registeredAt')
+      .sort({ class: 1, name: 1 })
+      .lean();
+    res.json(students);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -135,6 +222,17 @@ router.patch('/records/:id', async (req, res) => {
     }
     const admission = await Admission.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
     if (!admission) return res.status(404).json({ message: 'Admission record not found.' });
+    // Keep the teacher-facing Student roster in sync when an admission is
+    // approved or its class assignment changes. Without this, the admission
+    // record can show a class while no Student record exists in that class.
+    if (admission.admissionStatus === 'Approved' && admission.class) {
+      const syncedStudent = await syncApprovedAdmission(admission);
+      if (!syncedStudent) {
+        return res.status(409).json({
+          message: 'The admission was updated, but a student account could not be created because its generated email is already in use.'
+        });
+      }
+    }
     if (updates.admissionStatus) {
       await recordActivity(req.user, {
         action: 'Admission status updated',
