@@ -13,6 +13,7 @@ const categorizeMessage = require('../utils/messageCategory');
 const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
 const LearnerReportApproval = require('../models/LearnerReportApproval');
+const GeneratedReport = require('../models/GeneratedReport');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const recordActivity = require('../utils/recordActivity');
 const {
@@ -284,6 +285,56 @@ router.get('/performance', async (req, res) => {
 });
 
 // @route GET /api/headmaster/learner-reports
+router.get('/performance/:studentId/report-card', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.studentId)) {
+    return res.status(400).json({ message: 'Invalid student account ID.' });
+  }
+
+  try {
+    const student = await Student.findById(req.params.studentId).select('_id studentId class').lean();
+    if (!student) return res.status(404).json({ message: 'Student account not found.' });
+
+    const reports = await GeneratedReport.find({
+      publishedAt: { $ne: null },
+      status: 'Successful',
+      publishable: 'Yes',
+      reportType: { $in: ['student-periodic-report', 'student-termly-report', 'reb-annual-report-card', 'rtb-report-card'] },
+      $or: [
+        { targetType: 'Student', student: student._id },
+        { targetType: 'Class', className: student.class }
+      ]
+    })
+      .select('reportTypeLabel targetType academicYear term className generatedAt generatedBy publishedAt payload')
+      .populate('generatedBy', 'name')
+      .sort({ publishedAt: -1 })
+      .limit(30)
+      .lean();
+
+    for (const report of reports) {
+      if (report.targetType === 'Student' && report.payload?.learner) {
+        return res.json({ report: { ...report, generatedBy: report.generatedBy?.name || '' } });
+      }
+      const card = report.payload?.cards?.find((candidate) => (
+        String(candidate.student?._id || '') === String(student._id)
+        || (student.studentId && candidate.student?.studentId === student.studentId)
+      ));
+      if (card?.learner) {
+        return res.json({
+          report: {
+            ...report,
+            generatedBy: report.generatedBy?.name || '',
+            payload: { ...report.payload, cards: [card] }
+          }
+        });
+      }
+    }
+
+    return res.status(404).json({ message: 'No published report card is available for this student yet.' });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
 router.get('/learner-reports/class', async (req, res) => {
   const validation = validateClassReportRequest({
     className: req.query.className,
@@ -547,7 +598,7 @@ router.get('/attendance-history', async (req, res) => {
 // @route GET /api/headmaster/staff
 router.get('/staff', async (req, res) => {
   try {
-    const staff = await User.find().select('name email role profilePic createdAt').sort({ role: 1, name: 1 }).lean();
+    const staff = await User.find({ role: { $ne: 'super_admin' } }).select('name email role profilePic approvalStatus isActive createdAt').sort({ role: 1, name: 1 }).lean();
     res.json(staff);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -672,7 +723,9 @@ const createSchoolAccount = async (req, res, fixedRole) => {
         name: normalizedName,
         email: normalizedEmail,
         password: hashedPassword,
-        role
+        role,
+        approvalStatus: 'Pending',
+        isActive: false
       });
     const roleLabel = {
       teacher: 'Teacher',
@@ -692,6 +745,10 @@ const createSchoolAccount = async (req, res, fixedRole) => {
       name: account.name,
       email: account.email,
       role,
+      ...(role === 'student' ? {} : {
+        approvalStatus: account.approvalStatus,
+        isActive: account.isActive
+      }),
       ...(role === 'student' ? { studentId: account.studentId, class: account.class } : {}),
       createdAt: account.createdAt
     });
@@ -952,7 +1009,7 @@ router.get('/help', (req, res) => {
       {
         title: 'Staff, messages, and account',
         items: [
-          'Register teachers in Staff Management and share their initial password securely.',
+          'Register staff in Staff Management and share their initial password securely. New staff accounts require Super Admin approval before login.',
           'Use Messages to contact staff or students and Notifications to review school activity.',
           'System Logs lists recent actions. Settings lets you update your display name and password.'
         ]

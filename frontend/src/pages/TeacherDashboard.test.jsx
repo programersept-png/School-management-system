@@ -1,6 +1,5 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import TeacherDashboard from './TeacherDashboard';
 import api from '../services/api';
 
@@ -105,7 +104,7 @@ const openAssessment = async () => {
   return screen.findByLabelText('Obtained marks for Alice');
 };
 
-test('locks saved originals and saves reasoned mark adjustments with history', async () => {
+test('edits a saved original score directly and preserves its history', async () => {
   api.get.mockImplementation((url) => {
     if (url === '/teacher/assessments') return Promise.resolve({ data: [makeAssessment([makeSavedMark()])] });
     if (url === '/teacher/dashboard') return Promise.resolve({ data: { students: [student], classes: [], marks: [], totalStudents: 1, attendanceToday: { present: 0, total: 1, percentage: 0 }, classAverage: 0 } });
@@ -114,43 +113,31 @@ test('locks saved originals and saves reasoned mark adjustments with history', a
     return Promise.resolve({ data: [] });
   });
   const originalInput = await openAssessment();
-  expect(originalInput).toHaveAttribute('readonly');
+  expect(originalInput).not.toHaveAttribute('readonly');
   expect(originalInput).toHaveValue(65);
 
   const row = screen.getByRole('row', { name: /Alice/ });
-  fireEvent.click(within(row).getByRole('button', { name: 'Apply adjustment' }));
-  expect(within(row).getByText('Enter a positive or negative adjustment that is not zero.')).toBeInTheDocument();
-  expect(within(row).getByText('Enter a reason for this adjustment.')).toBeInTheDocument();
-  expect(api.post).not.toHaveBeenCalled();
-
-  fireEvent.change(within(row).getByLabelText('Adjustment for Alice'), { target: { value: '-80' } });
-  fireEvent.change(within(row).getByLabelText('Adjustment reason for Alice'), { target: { value: 'Out of range check' } });
-  fireEvent.click(within(row).getByRole('button', { name: 'Apply adjustment' }));
-  expect(within(row).getByText('Adjusted obtained marks must remain between 0 and 100.')).toBeInTheDocument();
-
   const updatedMark = {
     ...makeSavedMark(),
-    marks: 65,
-    finalMarks: 65,
-    adjustmentTotal: 10,
-    markAdjustments: [savedAdjustment, { ...savedAdjustment, _id: 'adjustment-2', delta: 5, reason: 'Additional verified marks' }]
+    originalMarks: 72,
+    marks: 67,
+    finalMarks: 67
   };
-  api.post.mockResolvedValueOnce({ data: { mark: updatedMark } });
-  fireEvent.change(within(row).getByLabelText('Adjustment for Alice'), { target: { value: '5' } });
-  fireEvent.change(within(row).getByLabelText('Adjustment reason for Alice'), { target: { value: 'Additional verified marks' } });
-  fireEvent.click(within(row).getByRole('button', { name: 'Apply adjustment' }));
+  api.post.mockResolvedValueOnce({ data: { marks: [updatedMark], classAverage: 67, message: 'Assessment marks saved successfully.' } });
+  fireEvent.change(originalInput, { target: { value: '72' } });
 
-  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/teacher/marks/adjustments', {
-    assessmentId: 'assessment-1', studentId: 'student-1', delta: 5, reason: 'Additional verified marks'
-  }));
-  expect(await screen.findByText(/mark adjustment was saved/)).toHaveTextContent('Final mark: 65 / 100');
-  expect(within(screen.getByRole('row', { name: /Alice/ })).getByText('65 / 100')).toBeInTheDocument();
-  expect(originalInput).toHaveAttribute('readonly');
-  expect(originalInput).toHaveValue(65);
-  expect(screen.getByText('History (3)')).toBeInTheDocument();
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/teacher/marks/bulk', {
+    assessmentId: 'assessment-1', term: 'Term 1', records: [{ studentId: 'student-1', marks: 72 }]
+  }), { timeout: 7000 });
+  expect(await screen.findByText('Marks edited successfully.')).toBeInTheDocument();
+  expect(within(row).getByText('67 / 100')).toBeInTheDocument();
+  expect(originalInput).not.toHaveAttribute('readonly');
+  expect(originalInput).toHaveValue(72);
+  expect(screen.getByText('History (2)')).toBeInTheDocument();
+  expect(within(row).queryByRole('button', { name: 'Edit mark' })).not.toBeInTheDocument();
 });
 
-test('autosaves a new original once and prevents later overwrite', async () => {
+test('autosaves a new original and allows direct edits in the same field', async () => {
   const originalInput = await openAssessment();
   expect(originalInput).not.toHaveAttribute('readonly');
   const savedMark = { ...makeSavedMark(), originalMarks: 65, marks: 65, finalMarks: 65, adjustmentTotal: 0, deductionTotal: 0, markAdjustments: [], disciplineDeductions: [] };
@@ -160,12 +147,17 @@ test('autosaves a new original once and prevents later overwrite', async () => {
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/teacher/marks/bulk', {
     assessmentId: 'assessment-1', term: 'Term 1', records: [{ studentId: 'student-1', marks: 65 }]
   }), { timeout: 7000 });
-  await screen.findByText('Locked');
-  expect(originalInput).toHaveAttribute('readonly');
+  await screen.findByText('Edit the score in the Obtained marks field.');
+  expect(originalInput).not.toHaveAttribute('readonly');
 
-  await userEvent.type(originalInput, '9');
-  expect(originalInput).toHaveValue(65);
-  expect(api.post).toHaveBeenCalledTimes(1);
+  const correctedMark = { ...savedMark, originalMarks: 72, marks: 72, finalMarks: 72 };
+  api.post.mockResolvedValueOnce({ data: { marks: [correctedMark], classAverage: 72, message: 'Assessment marks saved successfully.' } });
+  fireEvent.change(originalInput, { target: { value: '72' } });
+  await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2), { timeout: 7000 });
+  expect(api.post).toHaveBeenLastCalledWith('/teacher/marks/bulk', {
+    assessmentId: 'assessment-1', term: 'Term 1', records: [{ studentId: 'student-1', marks: 72 }]
+  });
+  expect(originalInput).toHaveValue(72);
 });
 
 test('preserves an unsaved original and retries through Save remaining original marks', async () => {

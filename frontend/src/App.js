@@ -13,6 +13,7 @@ import StudentAssessmentAttempt from './components/online-assessments/StudentAss
 import SchoolChatbot from './components/Chatbot';
 import ThemeProvider from './components/ThemeProvider';
 import AccountEntryLoader from './components/AccountEntryLoader';
+import NotFound from './pages/NotFound';
 
 function App() {
   return (
@@ -29,6 +30,7 @@ function App() {
           <Route path="/student" element={<AccountEntryLoader><StudentDashboard /></AccountEntryLoader>} />
           <Route path="/admission" element={<AccountEntryLoader><AdmissionDashboard /></AccountEntryLoader>} />
           <Route path="/student/assessments/:assessmentId" element={<AccountEntryLoader><StudentAssessmentAttempt /></AccountEntryLoader>} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
         <SchoolChatbot />
       </ThemeProvider>

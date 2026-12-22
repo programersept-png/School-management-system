@@ -1,20 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
+import NotificationBell from '../components/NotificationBell';
 import api from '../services/api';
+import ProfilePictureEditor from '../components/ProfilePictureEditor';
 import styles from './SuperAdminDashboard.module.css';
 import {
   FaBook, FaBuilding, FaCalendarAlt, FaChartBar, FaChevronDown, FaChevronUp, FaClock,
   FaCog, FaDatabase, FaExclamationTriangle, FaFileAlt, FaGraduationCap, FaLayerGroup,
   FaPuzzlePiece, FaRedo, FaSearch, FaShieldAlt, FaTag, FaUserGraduate,
-  FaUserTie, FaUsers, FaClipboardCheck, FaServer
+  FaUserTie, FaUsers, FaClipboardCheck, FaServer, FaCheck, FaTimes, FaTrash, FaPowerOff
 } from 'react-icons/fa';
 
 const menu = [
   { name: 'Overview', icon: <FaChartBar /> },
   { name: 'User directory', icon: <FaUsers /> },
+  { name: 'Staff Management', icon: <FaUserTie /> },
   { name: 'Trade Management', icon: <FaLayerGroup /> },
   { name: 'Competency Management', icon: <FaPuzzlePiece /> },
+  { name: 'Profile & Security', icon: <FaCog /> },
   { name: 'Academics', icon: <FaGraduationCap /> },
   { name: 'Reports & approvals', icon: <FaClipboardCheck /> },
   { name: 'School profile', icon: <FaBuilding /> },
@@ -59,15 +63,40 @@ const SuperAdminDashboard = () => {
   const [accounts, setAccounts] = useState([]);
   const [accountsLoading, setAccountsLoading] = useState(false);
   const [accountsError, setAccountsError] = useState('');
+  const [staff, setStaff] = useState([]);
+  const [staffLoading, setStaffLoading] = useState(false);
+  const [staffError, setStaffError] = useState('');
+  const [staffNotice, setStaffNotice] = useState('');
+  const [staffActionId, setStaffActionId] = useState('');
+  const [pendingStaffDeletion, setPendingStaffDeletion] = useState(null);
+  const [pendingStaffStatusChange, setPendingStaffStatusChange] = useState(null);
+  const [staffCreating, setStaffCreating] = useState(false);
+  const [staffFormOpen, setStaffFormOpen] = useState(false);
+  const [staffForm, setStaffForm] = useState({ name: '', email: '', password: '', role: 'teacher' });
+  const [staffRefreshKey, setStaffRefreshKey] = useState(0);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [operations, setOperations] = useState(null);
   const [operationsLoading, setOperationsLoading] = useState(false);
   const [operationsError, setOperationsError] = useState('');
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({ name: '', email: '', currentPassword: '', newPassword: '' });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileNotice, setProfileNotice] = useState('');
 
   const token = user?.token;
   const role = user?.role;
+
+  useEffect(() => {
+    setProfileForm((current) => ({
+      ...current,
+      name: user?.name || '',
+      email: user?.email || '',
+      currentPassword: '',
+      newPassword: ''
+    }));
+  }, [user?.name, user?.email]);
 
   useEffect(() => {
     const syncSession = () => {
@@ -137,6 +166,18 @@ const SuperAdminDashboard = () => {
     return () => { active = false; };
   }, [section, token, role]);
 
+  useEffect(() => {
+    if (section !== 'Staff Management' || !token || role !== 'super_admin') return undefined;
+    let active = true;
+    setStaffLoading(true);
+    setStaffError('');
+    api.get('/super-admin/staff')
+      .then(({ data }) => { if (active) setStaff(Array.isArray(data.staff) ? data.staff : []); })
+      .catch((requestError) => { if (active) setStaffError(requestError.response?.data?.message || 'Unable to load staff accounts.'); })
+      .finally(() => { if (active) setStaffLoading(false); });
+    return () => { active = false; };
+  }, [section, token, role, staffRefreshKey]);
+
   const menuItems = useMemo(() => menu.map((item) => ({ ...item, active: section === item.name })), [section]);
   const counts = overview?.counts || {};
   const maxClassSize = Math.max(1, ...(overview?.studentsByClass || []).map((item) => item.students));
@@ -149,6 +190,80 @@ const SuperAdminDashboard = () => {
     localStorage.removeItem('userInfo');
     setUser(null);
     navigate('/', { replace: true });
+  };
+
+  const createStaffAccount = async (event) => {
+    event.preventDefault();
+    setStaffError('');
+    setStaffNotice('');
+    setStaffCreating(true);
+    try {
+      const { data } = await api.post('/super-admin/staff', staffForm);
+      setStaff((current) => [data.staff, ...current]);
+      setStaffForm({ name: '', email: '', password: '', role: 'teacher' });
+      setStaffFormOpen(false);
+      setStaffNotice(`${data.staff.name}'s ${roleLabels[data.staff.role]} account is active.`);
+    } catch (requestError) {
+      setStaffError(requestError.response?.data?.message || 'Unable to create the staff account.');
+    } finally {
+      setStaffCreating(false);
+    }
+  };
+
+  const updateStaffAccount = async (member, action) => {
+    setStaffError('');
+    setStaffNotice('');
+    setStaffActionId(member._id);
+    try {
+      if (action === 'delete') {
+        await api.delete(`/super-admin/staff/${member._id}`);
+        setStaff((current) => current.filter((item) => item._id !== member._id));
+        setStaffNotice(`${member.name}'s staff account was deleted.`);
+        setPendingStaffDeletion(null);
+        return;
+      }
+      const endpoint = action === 'approve' || action === 'reject'
+        ? `/super-admin/staff/${member._id}/approval`
+        : `/super-admin/staff/${member._id}/status`;
+      const body = action === 'approve'
+        ? { approvalStatus: 'Approved' }
+        : action === 'reject'
+          ? { approvalStatus: 'Rejected' }
+          : { isActive: !member.isActive };
+      const { data } = await api.patch(endpoint, body);
+      setStaff((current) => current.map((item) => item._id === member._id ? data.staff : item));
+      setStaffNotice(`${member.name}'s account ${action === 'approve' ? 'was approved and activated' : action === 'reject' ? 'was rejected' : data.staff.isActive ? 'was activated' : 'was deactivated'}.`);
+      if (action === 'toggle') setPendingStaffStatusChange(null);
+    } catch (requestError) {
+      setStaffError(requestError.response?.data?.message || 'Unable to update this staff account.');
+    } finally {
+      setStaffActionId('');
+    }
+  };
+
+  const saveProfile = async (event) => {
+    event.preventDefault();
+    setProfileSaving(true);
+    setProfileError('');
+    setProfileNotice('');
+    try {
+      const { data } = await api.patch('/super-admin/profile', profileForm);
+      const updatedUser = { ...user, ...data.user, token: data.token || user.token };
+      localStorage.setItem('userInfo', JSON.stringify(updatedUser));
+      setUser(updatedUser);
+      setProfileForm((current) => ({ ...current, currentPassword: '', newPassword: '' }));
+      setProfileNotice('Your profile settings were saved.');
+    } catch (requestError) {
+      setProfileError(requestError.response?.data?.message || 'Unable to save your profile settings.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const saveProfilePicture = (profilePic) => {
+    const updatedUser = { ...user, profilePic };
+    localStorage.setItem('userInfo', JSON.stringify(updatedUser));
+    setUser(updatedUser);
   };
 
   const renderOverview = () => (
@@ -255,6 +370,39 @@ const SuperAdminDashboard = () => {
     </section>
   );
 
+  const renderStaffManagement = () => {
+    const pendingStaffCount = staff.filter((member) => member.approvalStatus === 'Pending').length;
+    return (
+      <section className={styles.panel}>
+        <div className={styles.directoryHeading}>
+          <div><span className={styles.sectionEyebrow}>Staff accounts</span><h2>Staff Management</h2><p>Review headmaster registrations, manage access, and create staff accounts.</p></div>
+          <div className={styles.staffHeaderActions}>
+            <button type="button" className={styles.refreshButton} onClick={() => setStaffRefreshKey((current) => current + 1)} disabled={staffLoading}><FaRedo /> Refresh</button>
+            <button type="button" className={styles.createStaffButton} onClick={() => setStaffFormOpen(true)}>Create staff</button>
+          </div>
+        </div>
+        <div className={styles.smallBadge}>{pendingStaffCount} pending approval{pendingStaffCount === 1 ? '' : 's'}</div>
+        {staffError && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {staffError}</div>}
+        {staffNotice && <p className={styles.staffNotice} role="status">{staffNotice}</p>}
+        {staffLoading ? <p className={styles.emptyState}>Loading staff accounts…</p> : staff.length ? (
+          <div className={styles.tableWrap}><table className={styles.userTable}>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Approval</th><th>Access</th><th>Created</th><th>Actions</th></tr></thead>
+            <tbody>{staff.map((member) => <tr key={member._id}>
+              <td><strong>{member.name}</strong></td><td>{member.email}</td><td>{roleLabels[member.role] || member.role}</td>
+              <td>{member.approvalStatus}</td><td>{member.isActive ? 'Active' : 'Inactive'}</td><td>{formatDate(member.createdAt)}</td>
+              <td><div className={styles.staffActions}>
+                {member.approvalStatus !== 'Approved' && <button type="button" onClick={() => updateStaffAccount(member, 'approve')} disabled={staffActionId === member._id}><FaCheck /> Approve</button>}
+                {member.approvalStatus === 'Pending' && <button type="button" onClick={() => updateStaffAccount(member, 'reject')} disabled={staffActionId === member._id}><FaTimes /> Reject</button>}
+                {member.approvalStatus === 'Approved' && <button type="button" onClick={() => { setStaffError(''); setPendingStaffStatusChange(member); }} disabled={staffActionId === member._id}><FaPowerOff /> {member.isActive ? 'Deactivate' : 'Activate'}</button>}
+                <button type="button" className={styles.staffDeleteButton} onClick={() => { setStaffError(''); setPendingStaffDeletion(member); }} disabled={staffActionId === member._id}><FaTrash /> Delete</button>
+              </div></td>
+            </tr>)}</tbody>
+          </table></div>
+        ) : <p className={styles.emptyState}>No staff accounts are registered.</p>}
+      </section>
+    );
+  };
+
   const renderSchoolProfile = () => (
     <section className={styles.panel}>
       <div className={styles.directoryHeading}><div><span className={styles.sectionEyebrow}>School identity</span><h2>{overview?.school?.name || 'Mubuga Technical Secondary School'}</h2><p>School details currently configured for this portal.</p></div><span className={styles.smallBadge}>Single-school workspace</span></div>
@@ -267,6 +415,22 @@ const SuperAdminDashboard = () => {
         <div className={styles.factWide}><span>Motto</span><strong>{overview?.school?.motto || 'Not configured'}</strong></div>
       </div>
       <div className={styles.schoolNote}><FaShieldAlt /><span>School identity and academic settings are managed in the Headmaster report settings. This page provides platform-wide visibility.</span></div>
+    </section>
+  );
+
+  const renderProfileSettings = () => (
+    <section className={styles.panel}>
+      <div className={styles.directoryHeading}><div><span className={styles.sectionEyebrow}>Account security</span><h2>Profile & Security</h2><p>Update your Super Admin identity, profile photo, email address, and password.</p></div></div>
+      <ProfilePictureEditor value={user.profilePic || ''} name={user.name || 'Super Admin'} onSaved={saveProfilePicture} />
+      <form className={styles.profileSettingsForm} onSubmit={saveProfile}>
+        <label>Display name<input required maxLength="120" value={profileForm.name} onChange={(event) => setProfileForm((current) => ({ ...current, name: event.target.value }))} /></label>
+        <label>Email address<input type="email" required maxLength="254" value={profileForm.email} onChange={(event) => setProfileForm((current) => ({ ...current, email: event.target.value }))} /></label>
+        <label>Current password<input type="password" autoComplete="current-password" value={profileForm.currentPassword} onChange={(event) => setProfileForm((current) => ({ ...current, currentPassword: event.target.value }))} /><small>Required to change your email or password.</small></label>
+        <label>New password<input type="password" autoComplete="new-password" minLength="8" maxLength="72" value={profileForm.newPassword} onChange={(event) => setProfileForm((current) => ({ ...current, newPassword: event.target.value }))} /><small>Leave blank to keep your current password.</small></label>
+        {profileError && <p className={styles.competencyEditError} role="alert">{profileError}</p>}
+        {profileNotice && <p className={styles.staffNotice} role="status">{profileNotice}</p>}
+        <button type="submit" className={styles.tradeSubmitButton} disabled={profileSaving}>{profileSaving ? 'Saving…' : 'Save profile'}</button>
+      </form>
     </section>
   );
 
@@ -312,19 +476,58 @@ const SuperAdminDashboard = () => {
       <main className={styles.main}>
         <header className={styles.topbar}>
           <div><span className={styles.sectionEyebrow}>Platform administration</span><h1>{section}</h1><p>{overview?.school?.name || 'Mubuga Technical Secondary School'} · Super Admin workspace</p></div>
-          <div className={styles.topbarActions}><div className={styles.feedBadge}><i /> Database connected</div><button type="button" className={styles.refreshButton} onClick={() => loadOverview(true)} disabled={refreshing}><FaRedo className={refreshing ? styles.spin : ''} /> Refresh</button><div className={styles.adminChip}><span>{(user.name || 'S').slice(0, 1).toUpperCase()}</span><div><strong>{user.name || 'Super Admin'}</strong><small>Super Admin</small></div></div></div>
+          <div className={styles.topbarActions}><div className={styles.feedBadge}><i /> Database connected</div><NotificationBell /><button type="button" className={styles.refreshButton} onClick={() => loadOverview(true)} disabled={refreshing}><FaRedo className={refreshing ? styles.spin : ''} /> Refresh</button><div className={styles.adminChip}><span>{(user.name || 'S').slice(0, 1).toUpperCase()}</span><div><strong>{user.name || 'Super Admin'}</strong><small>Super Admin</small></div></div></div>
         </header>
         {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error} <button type="button" onClick={() => loadOverview(true)}>Retry</button></div>}
         {loading ? <section className={styles.loadingPanel}><span className={styles.spinner} /><strong>Loading platform overview</strong><p>Collecting school, account, and system activity data.</p></section>
           : section === 'Overview' ? renderOverview()
             : section === 'User directory' ? renderUsers()
+              : section === 'Staff Management' ? renderStaffManagement()
               : section === 'Trade Management' ? <TradeManagement />
                 : section === 'Competency Management' ? <CompetencyManagement />
+                : section === 'Profile & Security' ? renderProfileSettings()
               : section === 'School profile' ? renderSchoolProfile()
                 : section === 'System activity' ? renderActivity()
                   : renderOperations()}
         <footer className={styles.footer}><span><FaShieldAlt /> Authorized platform administration</span><span>Last dashboard refresh: {formatDate(overview?.system?.generatedAt)}</span></footer>
       </main>
+      {pendingStaffStatusChange && <div className={styles.dialogBackdrop} onMouseDown={(event) => event.target === event.currentTarget && staffActionId !== pendingStaffStatusChange._id && setPendingStaffStatusChange(null)}>
+        <section className={styles.competencyDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="staff-status-title" aria-describedby="staff-status-description" onKeyDown={(event) => event.key === 'Escape' && staffActionId !== pendingStaffStatusChange._id && setPendingStaffStatusChange(null)}>
+          <span className={styles.competencyEditIcon}><FaPowerOff /></span>
+          <h2 id="staff-status-title">{pendingStaffStatusChange.isActive ? 'Deactivate' : 'Activate'} staff account?</h2>
+          <p id="staff-status-description"><strong>{pendingStaffStatusChange.name}</strong>'s account will {pendingStaffStatusChange.isActive ? 'be deactivated and they will no longer be able to sign in' : 'be activated and they will be able to sign in again'}.</p>
+          {staffError && <p className={styles.competencyEditError} role="alert">{staffError}</p>}
+          <div className={styles.dialogActions}>
+            <button type="button" className={styles.cancelButton} autoFocus onClick={() => { setStaffError(''); setPendingStaffStatusChange(null); }} disabled={staffActionId === pendingStaffStatusChange._id}>Cancel</button>
+            <button type="button" className={styles.tradeSubmitButton} onClick={() => updateStaffAccount(pendingStaffStatusChange, 'toggle')} disabled={staffActionId === pendingStaffStatusChange._id}>{staffActionId === pendingStaffStatusChange._id ? 'Saving…' : pendingStaffStatusChange.isActive ? 'Deactivate' : 'Activate'}</button>
+          </div>
+        </section>
+      </div>}
+      {pendingStaffDeletion && <div className={styles.dialogBackdrop} onMouseDown={(event) => event.target === event.currentTarget && staffActionId !== pendingStaffDeletion._id && setPendingStaffDeletion(null)}>
+        <section className={styles.competencyDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="delete-staff-title" aria-describedby="delete-staff-description" onKeyDown={(event) => event.key === 'Escape' && staffActionId !== pendingStaffDeletion._id && setPendingStaffDeletion(null)}>
+          <span className={styles.competencyDeleteIcon}><FaTrash /></span>
+          <h2 id="delete-staff-title">Delete staff account?</h2>
+          <p id="delete-staff-description"><strong>{pendingStaffDeletion.name}</strong>'s account will be permanently deleted, and they will no longer be able to sign in.</p>
+          {staffError && <p className={styles.competencyEditError} role="alert">{staffError}</p>}
+          <div className={styles.dialogActions}>
+            <button type="button" className={styles.cancelButton} autoFocus onClick={() => { setStaffError(''); setPendingStaffDeletion(null); }} disabled={staffActionId === pendingStaffDeletion._id}>Cancel</button>
+            <button type="button" className={styles.competencyConfirmDelete} onClick={() => updateStaffAccount(pendingStaffDeletion, 'delete')} disabled={staffActionId === pendingStaffDeletion._id}>{staffActionId === pendingStaffDeletion._id ? 'Deleting…' : 'Delete staff'}</button>
+          </div>
+        </section>
+      </div>}
+      {staffFormOpen && <div className={styles.dialogBackdrop} onMouseDown={(event) => event.target === event.currentTarget && !staffCreating && setStaffFormOpen(false)}>
+        <section className={styles.staffDialog} role="dialog" aria-modal="true" aria-labelledby="create-staff-title" onKeyDown={(event) => event.key === 'Escape' && !staffCreating && setStaffFormOpen(false)}>
+          <h2 id="create-staff-title">Add Staff</h2>
+          <p className={styles.staffDialogIntro}>Create an active staff account for the school.</p>
+          <form className={styles.staffForm} onSubmit={createStaffAccount}>
+            <label>Staff role<select value={staffForm.role} onChange={(event) => setStaffForm((current) => ({ ...current, role: event.target.value }))}><option value="teacher">Teacher</option><option value="dean_of_studies">Dean of Studies</option><option value="headmaster">Headmaster</option><option value="dean_of_discipline">Dean of Discipline</option><option value="admission_officer">Admission Officer</option></select></label>
+            <label>Full name<input required maxLength="120" value={staffForm.name} onChange={(event) => setStaffForm((current) => ({ ...current, name: event.target.value }))} /></label>
+            <label>Email address<input type="email" required maxLength="254" value={staffForm.email} onChange={(event) => setStaffForm((current) => ({ ...current, email: event.target.value }))} /></label>
+            <label>Initial password<input type="password" required minLength="8" maxLength="72" value={staffForm.password} onChange={(event) => setStaffForm((current) => ({ ...current, password: event.target.value }))} /><small>At least 8 characters.</small></label>
+            <div className={styles.dialogActions}><button type="button" className={styles.cancelButton} onClick={() => setStaffFormOpen(false)} disabled={staffCreating}>Cancel</button><button type="submit" className={styles.createStaffSubmit} disabled={staffCreating}>{staffCreating ? 'Adding…' : 'Add Staff'}</button></div>
+          </form>
+        </section>
+      </div>}
       {logoutDialogOpen && (
         <div
           className={styles.dialogBackdrop}

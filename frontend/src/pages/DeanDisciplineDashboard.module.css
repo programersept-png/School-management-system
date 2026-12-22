@@ -395,6 +395,13 @@
 .tableWrap { overflow-x: auto; width: 100%; }
 .attendanceStatus, .attendanceRemark { box-sizing: border-box; width: 100%; min-width: 120px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #334155; font: inherit; }
 .attendanceRemark { min-width: 180px; }
+.attendanceBulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 11px 13px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; color: #475569; font-size: 12px; font-weight: 700; }
+.attendanceBulkButton { min-height: 32px; padding: 5px 12px; border: 1px solid #d8e2ef; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.attendanceBulkButton:hover { background: #eff6ff; }
+.attendanceBulkButton:focus-visible { outline: 3px solid rgba(37, 99, 235, .22); outline-offset: 2px; }
+.attendanceBulkPresent { color: #16815b; }
+.attendanceBulkAbsent { color: #b4232f; }
+.attendanceBulkLate { color: #a56808; }
 .attendanceFooter { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 16px; color: #64748b; font-size: 13px; }
 .emptyCell { text-align: center !important; color: #94a3b8 !important; padding: 24px 10px !important; }
 .emptyText { color: #94a3b8; font-size: 13px; }
@@ -446,11 +453,18 @@
   z-index: 1000;
   display: grid;
   place-items: center;
+  box-sizing: border-box;
+  overflow-y: auto;
   background: rgba(15, 23, 42, 0.55);
   padding: 20px;
 }
 .modal, .logoutDialog {
   width: min(480px, 100%);
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100vh - 40px);
+  box-sizing: border-box;
+  overflow-y: auto;
   border-radius: 12px;
   background: #fff;
   padding: 24px;
@@ -458,10 +472,12 @@
 }
 .logoutDialog { width: min(380px, 100%); }
 .modal h2, .logoutDialog h2 { margin: 0 0 18px; color: #0b2265; }
-.modal form { display: flex; flex-direction: column; gap: 14px; }
-.modal label { display: flex; flex-direction: column; gap: 6px; color: #334155; font-size: 13px; font-weight: 700; }
+.modal form { display: flex; min-width: 0; flex-direction: column; gap: 14px; }
+.modal label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #334155; font-size: 13px; font-weight: 700; }
 .modal input, .modal select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   box-sizing: border-box;
   border: 1px solid #cbd5e1;
   border-radius: 7px;
@@ -470,6 +486,7 @@
   color: #1e293b;
   background: #fff;
 }
+.modal textarea { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .modalActions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 .secondaryButton, .primaryButton, .logoutConfirmButton {
   border: 0;
@@ -482,6 +499,15 @@
 .primaryButton { background: #0056b3; color: #fff; }
 .logoutConfirmButton { background: #dc2626; color: #fff; }
 
+@media (max-width: 520px) {
+  .dialogBackdrop { place-items: center; padding: 12px; }
+  .modal, .logoutDialog { width: 100%; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 18px; }
+  .modal h2, .logoutDialog h2 { font-size: 21px; line-height: 1.25; overflow-wrap: anywhere; }
+  .modal input, .modal select, .modal textarea { font-size: 16px; }
+  .modalActions { align-items: stretch; flex-direction: column-reverse; }
+  .modalActions button { box-sizing: border-box; width: 100%; min-height: 44px; }
+}
+
 @media (max-width: 1200px) {
   .statsGrid { grid-template-columns: repeat(2, 1fr); }
   .gridRow1, .gridRow2, .gridRow3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -491,8 +517,8 @@
 
 @media (max-width: 800px) {
   .conductFilters { grid-template-columns: 1fr; }
-  .conductDeductionForm { grid-template-columns: 1fr; }
-  .conductDeductionForm > button { width: 100%; }
+  .conductRosterToolbar { align-items: stretch; flex-direction: column; }
+  .conductRosterSearch input { max-width: none; }
   .layout { display: block; }
   .mainContent { padding: 18px; }
   .statsGrid, .gridRow1, .gridRow2, .gridRow3 { grid-template-columns: minmax(0, 1fr); }
@@ -607,7 +633,7 @@
 }
 .deductionHero h1 { margin: 0 0 4px; color: #0b2265; font-size: 28px; font-weight: 800; }
 .deductionHero p { margin: 0; color: #64748b; font-size: 13px; }
-.deductionHero .iconBtn { margin-left: auto; }
+.deductionHero > :last-child { margin-left: auto; }
 .deductionCard { padding: 0; overflow: hidden; border: 1px solid #dbeafe; border-radius: 16px; }
 .deductionCardHeader { display: flex; align-items: center; gap: 14px; padding: 22px 24px 18px; }
 .deductionTitleIcon { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px; background: #dbeafe; color: #2563eb; font-size: 21px; }
@@ -655,23 +681,57 @@
 .deductionFooter { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .deductionNote { display: flex; align-items: center; gap: 9px; flex: 1; margin: 0; padding: 12px 14px; border: 1px solid #dbeafe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; font-size: 12px; line-height: 1.5; }
 .deductionNote svg { flex: 0 0 auto; font-size: 16px; }
+.deductionSelectionNote { display: flex; align-items: flex-start; gap: 9px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #dbeafe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; font-size: 11px; line-height: 1.5; }
+.deductionSelectionNote svg { flex: 0 0 auto; margin-top: 1px; }
 .historyToggle { display: flex; align-items: center; gap: 9px; width: 100%; padding: 13px 16px; border: 1px solid #dbeafe; border-radius: 10px; background: #fff; color: #334155; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .historyToggle > svg:first-child { color: #2563eb; }
 .historyToggle strong { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font-size: 11px; }
 .historyToggle > svg:last-child { margin-left: auto; color: #64748b; }
 .conductManagement { display: grid; gap: 16px; min-width: 0; }
 .conductFilters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
-.conductFilters label, .conductDeductionForm label { display: grid; gap: 7px; color: #334155; font-size: 13px; font-weight: 700; }
-.conductFilters select, .conductFilters input, .conductDeductionForm select, .conductDeductionForm input, .conductDeductionForm textarea { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; font-size: 13px; }
-.conductDeductionForm { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(130px, .7fr) minmax(220px, 2fr) auto; gap: 12px; align-items: end; padding: 16px; border: 1px solid #bfdbfe; border-radius: 10px; background: #f8fbff; }
-.conductDeductionForm .conductReason textarea { min-height: 42px; resize: vertical; }
-.conductDeductionForm > button { min-height: 42px; white-space: nowrap; }
+.conductFilters label { display: grid; gap: 7px; color: #334155; font-size: 13px; font-weight: 700; }
+.conductFilters select, .conductFilters input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; font-size: 13px; }
+.conductRosterToolbar { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 14px 0 10px; color: #64748b; font-size: 12px; }
+.conductRosterToolbar > span { padding-bottom: 10px; white-space: nowrap; }
+.conductRosterSearch { display: grid; gap: 7px; width: min(420px, 100%); color: #334155; font-size: 13px; font-weight: 700; }
+.conductRosterSearch input, .conductMarksTable input, .conductMarksTable textarea { box-sizing: border-box; width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; font-size: 13px; }
+.conductMarksTable { min-width: 1260px; table-layout: fixed; }
+.conductMarksTable th, .conductMarksTable td { vertical-align: middle; }
+.conductMarksTable th:nth-child(1), .conductMarksTable td:nth-child(1) { width: 75px; }
+.conductMarksTable th:nth-child(2), .conductMarksTable td:nth-child(2) { width: 165px; }
+.conductMarksTable th:nth-child(3), .conductMarksTable td:nth-child(3) { width: 135px; }
+.conductMarksTable th:nth-child(4), .conductMarksTable td:nth-child(4) { width: 145px; }
+.conductMarksTable th:nth-child(5), .conductMarksTable td:nth-child(5) { width: 245px; }
+.conductMarksTable th:nth-child(6), .conductMarksTable td:nth-child(6) { width: 155px; }
+.conductMarksTable th:nth-child(7), .conductMarksTable td:nth-child(7) { width: 300px; }
+.conductMarksTable textarea { min-height: 66px; resize: vertical; }
+.conductMarksTable .primaryButton { min-height: 42px; white-space: normal; }
 .conductSummary { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0 8px; color: #475569; font-size: 13px; }
 .conductSummary strong { color: #0b2265; }
 .conductHistoryItem { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
 .conductHistoryItem + .conductHistoryItem { border-top: 1px solid #e2e8f0; }
 .conductHistoryItem small { color: #64748b; }
 .conductHistoryCount { margin: 10px 0 0; color: #64748b; font-size: 12px; }
+@media (max-width: 640px) {
+  .conductManagement .whiteCard { padding: 16px 12px; }
+  .conductFilters { gap: 10px; margin: 14px 0; }
+  .conductSummary { margin: 12px 0 8px; font-size: 12px; }
+  .conductRosterToolbar { align-items: stretch; flex-direction: column; gap: 8px; }
+  .conductRosterSearch { width: 100%; }
+  .conductRosterToolbar > span { padding: 0; white-space: normal; }
+  .conductManagement .tableWrap { overflow: visible; }
+  .conductMarksTable { display: block; width: 100%; min-width: 0; table-layout: auto; }
+  .conductMarksTable thead { display: none; }
+  .conductMarksTable tbody { display: grid; width: 100%; gap: 12px; }
+  .conductMarksTable tbody tr { display: block; box-sizing: border-box; width: 100%; padding: 4px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+  .conductMarksTable td { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; box-sizing: border-box; width: auto !important; padding: 10px 0; border-bottom: 1px solid #e2e8f0; }
+  .conductMarksTable td::before { color: #64748b; content: attr(data-label); font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+  .conductMarksTable td:last-child { border-bottom: 0; }
+  .conductMarksTable input, .conductMarksTable textarea { min-height: 44px; padding: 10px 11px; font-size: 16px; }
+  .conductMarksTable textarea { min-height: 78px; }
+  .conductMarksTable td[data-label="Action"] .primaryButton { width: 100%; min-height: 44px; }
+  .conductHistoryItem { align-items: flex-start; }
+}
 .historyCount { color: #64748b; font-size: 12px; font-weight: 700; }
 .assessmentCreateForm { display: grid; gap: 18px; padding: 0 24px 24px; }
 .assessmentFormGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -877,4 +937,142 @@
 :global(html[data-theme='dark']) .finalMarkDeducted {
   background-color: rgba(99, 102, 241, .18);
   color: #c7d2fe;
+}
+
+.dashboardHeader {
+  position: relative;
+  z-index: 10;
+  min-height: 82px;
+  gap: 24px;
+  margin-bottom: 2px;
+  padding: 17px 20px;
+  border: 1px solid rgba(226, 232, 240, .9);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 8px 26px rgba(15, 23, 42, .045);
+  backdrop-filter: blur(14px);
+}
+.schoolEyebrow {
+  display: block;
+  margin-bottom: 5px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.dashboardHeader .pageTitle h1 { margin: 0; color: #0f172a; font-size: clamp(22px, 2vw, 28px); font-weight: 800; letter-spacing: -.035em; }
+.dashboardHeader .pageTitle p { margin-top: 5px; color: #64748b; font-size: 12px; }
+.dashboardHeaderActions { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
+.dashboardDate {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid #e8eef6;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #334155;
+}
+.dashboardDate > svg { color: #2563eb; }
+.dashboardDate > div { display: flex; flex-direction: column; gap: 2px; }
+.dashboardDate span { font-size: 11px; font-weight: 700; }
+.dashboardDate small { color: #64748b; font-size: 10px; }
+.dashboardProfileButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 5px 10px 5px 5px;
+  border: 1px solid #e8eef6;
+  border-radius: 12px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dashboardProfileButton img, .dashboardProfileInitials { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 9px; object-fit: cover; }
+.dashboardProfileInitials { display: grid; place-items: center; background: #eaf1ff; color: #1d4ed8; font-size: 11px; }
+.dashboardProfileButton > svg { color: #64748b; font-size: 10px; }
+.dashboardWelcome {
+  position: relative;
+  display: flex;
+  min-height: 126px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  overflow: hidden;
+  padding: 24px 28px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 86% 20%, rgba(96, 165, 250, .2), transparent 30%), linear-gradient(120deg, #0b1733, #12264e 62%, #173b73);
+  color: #fff;
+  box-shadow: 0 18px 40px rgba(11, 23, 51, .16);
+}
+.dashboardWelcome::after { position: absolute; right: -58px; bottom: -120px; width: 290px; height: 290px; border: 1px solid rgba(255, 255, 255, .07); border-radius: 50%; box-shadow: 0 0 0 38px rgba(255, 255, 255, .025), 0 0 0 76px rgba(255, 255, 255, .018); content: ''; pointer-events: none; }
+.dashboardWelcome > div { position: relative; z-index: 1; }
+.dashboardEyebrow { display: block; margin-bottom: 6px; color: #93c5fd; font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+.dashboardWelcome h2 { margin: 0; font-size: clamp(21px, 2.3vw, 28px); font-weight: 750; letter-spacing: -.035em; }
+.dashboardWelcome p { margin: 8px 0 0; color: #cbd5e1; font-size: 12px; }
+.dashboardFreshness { display: flex; align-items: center; gap: 11px; padding: 12px 15px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 13px; background: rgba(255, 255, 255, .07); backdrop-filter: blur(8px); }
+.dashboardFreshness > div { display: flex; flex-direction: column; gap: 4px; }
+.dashboardFreshness strong { font-size: 11px; }
+.dashboardFreshness small { color: #bfdbfe; font-size: 10px; }
+.dashboardFreshnessDot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 5px rgba(52, 211, 153, .12); }
+.dashboardStatsGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.dashboardMetricCard { --metric-color: #2563eb; --metric-soft: #eff6ff; position: relative; min-width: 0; overflow: hidden; padding: 18px; border: 1px solid #e6edf5; border-radius: 16px; background: #fff; box-shadow: 0 7px 22px rgba(15, 23, 42, .04); transition: transform .2s ease, box-shadow .2s ease; }
+.dashboardMetricCard::before { position: absolute; top: 0; right: 0; left: 0; height: 3px; background: var(--metric-color); content: ''; }
+.dashboardMetricCard:hover { box-shadow: 0 14px 30px rgba(15, 23, 42, .075); transform: translateY(-2px); }
+.dashboardToneBlue { --metric-color: #2563eb; --metric-soft: #eff6ff; }
+.dashboardToneGreen { --metric-color: #047857; --metric-soft: #ecfdf5; }
+.dashboardToneOrange { --metric-color: #b45309; --metric-soft: #fff7ed; }
+.dashboardTonePurple { --metric-color: #7c3aed; --metric-soft: #f5f3ff; }
+.dashboardMetricTop { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.dashboardMetricIcon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 12px; background: var(--metric-soft); color: var(--metric-color); font-size: 18px; }
+.dashboardLive { display: inline-flex; align-items: center; gap: 5px; color: #64748b; font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.dashboardLive i { width: 5px; height: 5px; border-radius: 50%; background: #10b981; }
+.dashboardMetricCard p { margin: 0 0 5px; color: #64748b; font-size: 11px; font-weight: 650; }
+.dashboardMetricCard > strong { display: block; color: #0f172a; font-size: clamp(25px, 2.5vw, 32px); font-weight: 800; letter-spacing: -.04em; line-height: 1.15; }
+.dashboardMetricCard > small { display: block; margin-top: 8px; color: #64748b; font-size: 10px; line-height: 1.5; }
+
+:global(html[data-theme='dark']) .dashboardHeader,
+:global(html[data-theme='dark']) .dashboardProfileButton,
+:global(html[data-theme='dark']) .dashboardMetricCard {
+  border-color: var(--border-subtle);
+  background: var(--surface);
+}
+:global(html[data-theme='dark']) .dashboardDate { border-color: var(--border-subtle); background: var(--surface-soft); color: var(--text-primary); }
+:global(html[data-theme='dark']) .dashboardProfileButton { color: var(--text-primary); }
+:global(html[data-theme='dark']) .dashboardHeader .pageTitle h1,
+:global(html[data-theme='dark']) .dashboardMetricCard > strong { color: var(--text-strong); }
+:global(html[data-theme='dark']) .schoolEyebrow,
+:global(html[data-theme='dark']) .dashboardHeader .pageTitle p,
+:global(html[data-theme='dark']) .dashboardMetricCard p,
+:global(html[data-theme='dark']) .dashboardMetricCard > small,
+:global(html[data-theme='dark']) .dashboardLive { color: var(--text-muted); }
+
+@media (max-width: 1200px) {
+  .dashboardStatsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 800px) {
+  .dashboardHeader { align-items: flex-start; flex-direction: column; gap: 14px; }
+  .dashboardHeaderActions { width: 100%; justify-content: flex-end; }
+  .dashboardDate { margin-right: auto; }
+  .dashboardWelcome { padding: 22px; }
+}
+@media (max-width: 560px) {
+  .dashboardHeaderActions { flex-wrap: wrap; justify-content: space-between; }
+  .dashboardDate { min-height: 40px; padding: 7px 9px; }
+  .dashboardDate span, .dashboardDate small { font-size: 9px; }
+  .dashboardProfileButton { min-height: 40px; }
+  .dashboardProfileButton > span:not(.dashboardProfileInitials) { display: none; }
+  .dashboardWelcome { min-height: 118px; padding: 20px; border-radius: 16px; }
+  .dashboardWelcome h2 { font-size: 22px; }
+  .dashboardWelcome p { font-size: 11px; line-height: 1.55; }
+  .dashboardFreshness { display: none; }
+  .dashboardStatsGrid { grid-template-columns: 1fr; gap: 12px; }
+  .dashboardMetricCard { padding: 16px; }
+  .dashboardMetricCard > strong { font-size: 29px; }
 }

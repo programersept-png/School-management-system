@@ -38,7 +38,7 @@ router.get('/records', async (req, res) => {
     if (assignedClasses && !assignedClasses.length) return res.json([]);
     const studentQuery = assignedClasses ? { class: { $in: assignedClasses } } : {};
     const [students, admissions] = await Promise.all([
-      Student.find(studentQuery).select('_id studentId name email class stream registeredAt').lean(),
+      Student.find(studentQuery).select('_id studentId name email class stream registeredAt isActive').lean(),
       Admission.find(assignedClasses ? { class: { $in: assignedClasses } } : {})
         .select('admissionNumber name dateOfBirth gender address parentGuardianName parentGuardianPhone parentGuardianEmail class academicYear admissionStatus academicRecords')
         .lean()
@@ -65,6 +65,7 @@ router.get('/records', async (req, res) => {
         class: student.class,
         stream: student.stream,
         registeredAt: student.registeredAt,
+        isActive: student.isActive !== false,
         admissionNumber: admission?.admissionNumber || '',
         dateOfBirth: admission?.dateOfBirth || null,
         gender: admission?.gender || '',
@@ -107,6 +108,34 @@ router.get('/records', async (req, res) => {
     res.json(records);
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/records/:studentId/status', authorize('headmaster'), async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.studentId)) {
+    return res.status(400).json({ message: 'Student ID is invalid.' });
+  }
+  if (typeof req.body?.isActive !== 'boolean') {
+    return res.status(400).json({ message: 'Choose whether the student account should be active.' });
+  }
+  try {
+    const student = await Student.findByIdAndUpdate(
+      req.params.studentId,
+      { $set: { isActive: req.body.isActive } },
+      { new: true, runValidators: true }
+    ).select('_id name studentId class isActive');
+    if (!student) return res.status(404).json({ message: 'Student account not found.' });
+    await AuditLog.create({
+      actor: req.user.id,
+      actorName: req.user.name || 'School user',
+      actorRole: req.user.role,
+      action: req.body.isActive ? 'Student account activated' : 'Student account deactivated',
+      details: `${student.name} (${student.studentId}) from ${student.class || 'Unassigned'} was ${req.body.isActive ? 'activated' : 'deactivated'} by the headmaster.`,
+      targetId: String(student._id)
+    });
+    res.json({ message: `${student.name}'s account is now ${student.isActive ? 'active' : 'inactive'}.`, student: { _id: student._id, isActive: student.isActive } });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to update the student account status.' });
   }
 });
 

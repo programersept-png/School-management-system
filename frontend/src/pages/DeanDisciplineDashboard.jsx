@@ -4,9 +4,10 @@ import Sidebar from '../components/Sidebar';
 import ProfilePictureEditor from '../components/ProfilePictureEditor';
 import api from '../services/api';
 import PortalMessages from '../components/PortalMessages';
+import NotificationBell from '../components/NotificationBell';
 import styles from './DeanDisciplineDashboard.module.css';
 import {
-  FaUsers, FaShieldAlt, FaExclamationTriangle, FaBell, FaChartBar,
+  FaUsers, FaShieldAlt, FaExclamationTriangle, FaChartBar,
   FaFileAlt, FaEnvelope, FaCog, FaPlus, FaBolt,
   FaInfoCircle, FaClipboardList, FaCheck, FaCheckCircle, FaDownload,
   FaGraduationCap, FaUndo, FaHistory, FaCalendarCheck,
@@ -18,7 +19,6 @@ const sections = [
   { name: 'Dashboard', icon: <FaShieldAlt /> },
   { name: 'Student Directory', icon: <FaUsers /> },
   { name: 'Discipline Records', icon: <FaClipboardList /> },
-  { name: 'Mark Deductions', icon: <FaGraduationCap /> },
   { name: 'Behaviour Marks', icon: <FaBalanceScale /> },
   { name: 'Take Attendance', icon: <FaCalendarCheck /> },
   { name: 'Behaviour Reports', icon: <FaFileAlt /> },
@@ -91,18 +91,6 @@ const DeanDisciplineDashboard = () => {
   const [deductionHistoryOpen, setDeductionHistoryOpen] = useState(false);
   const [deductionFeedback, setDeductionFeedback] = useState('');
   const [restoredStudentId, setRestoredStudentId] = useState('');
-  const [deductionAssessmentFormOpen, setDeductionAssessmentFormOpen] = useState(false);
-  const [deductionAssessmentForm, setDeductionAssessmentForm] = useState({
-    module: '',
-    className: '',
-    assessmentType: 'CAT',
-    maximumMarks: '20',
-    assessmentNumber: 'Assessment 1',
-    term: 'Term 1',
-    description: ''
-  });
-  const [assessmentFieldErrors, setAssessmentFieldErrors] = useState({});
-  const [creatingAssessment, setCreatingAssessment] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -143,6 +131,10 @@ const DeanDisciplineDashboard = () => {
   useEffect(() => {
     if (!token || role !== 'dean_of_discipline') navigate('/', { replace: true });
   }, [navigate, role, token]);
+
+  useEffect(() => {
+    if (!sections.some((section) => section.name === activeSection)) setActiveSection('Dashboard');
+  }, [activeSection]);
 
   useEffect(() => {
     if (!token || role !== 'dean_of_discipline') return undefined;
@@ -256,6 +248,13 @@ const DeanDisciplineDashboard = () => {
   }, [activeSection, deductionClass, refreshKey]);
 
   const unreadMessages = messages.filter((message) => message.direction === 'inbox' && !message.isRead).length;
+  const schoolNow = new Date();
+  const schoolDate = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Kigali', weekday: 'short', day: '2-digit', month: 'short', year: 'numeric'
+  }).format(schoolNow);
+  const schoolTime = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Kigali', hour: '2-digit', minute: '2-digit'
+  }).format(schoolNow);
   const menuItems = useMemo(() => sections.map((section) => ({
     ...section,
     active: section.name === activeSection,
@@ -387,70 +386,6 @@ const DeanDisciplineDashboard = () => {
     setError('');
   };
 
-  const openDeductionAssessmentForm = () => {
-    setDeductionAssessmentForm({
-      module: '',
-      className: deductionClass || deductionClasses[0] || '',
-      assessmentType: 'CAT',
-      maximumMarks: '20',
-      assessmentNumber: 'Assessment 1',
-      term: 'Term 1',
-      description: ''
-    });
-    setAssessmentFieldErrors({});
-    setDeductionRoster(null);
-    setSelectedDeductionStudents([]);
-    setDeductionPoints('');
-    setDeductionReason('');
-    setDeductionFeedback('');
-    setError('');
-    setNotice('');
-    setDeductionAssessmentFormOpen(true);
-  };
-
-  const closeDeductionAssessmentForm = () => {
-    if (creatingAssessment) return;
-    setDeductionAssessmentFormOpen(false);
-    setAssessmentFieldErrors({});
-  };
-
-  const updateDeductionAssessmentField = (field, value) => {
-    setDeductionAssessmentForm((current) => ({ ...current, [field]: value }));
-    setAssessmentFieldErrors((current) => ({ ...current, [field]: '' }));
-  };
-
-  const createDeductionAssessment = async (event) => {
-    event.preventDefault();
-    setError('');
-    setNotice('');
-    setAssessmentFieldErrors({});
-    setCreatingAssessment(true);
-    try {
-      const { data } = await api.post('/dean-discipline/mark-deductions/assessments', {
-        ...deductionAssessmentForm,
-        maximumMarks: Number(deductionAssessmentForm.maximumMarks)
-      });
-      const className = data.assessment.className;
-      const { data: assessments } = await api.get('/dean-discipline/mark-deductions/assessments', {
-        params: { className }
-      });
-      setDeductionClass(className);
-      setDeductionAssessments(assessments);
-      setDeductionAssessmentId(data.assessment._id);
-      setDeductionRoster(null);
-      setSelectedDeductionStudents([]);
-      setDeductionAssessmentFormOpen(false);
-      setDeductionHistoryOpen(false);
-      setDeductionFeedback('Assessment created. Load students to continue.');
-      setNotice(data.message);
-    } catch (requestError) {
-      setAssessmentFieldErrors(requestError.response?.data?.fields || {});
-      setError(requestError.response?.data?.message || 'Unable to create the assessment.');
-    } finally {
-      setCreatingAssessment(false);
-    }
-  };
-
   const toggleDeductionStudent = (studentId) => {
     setSelectedDeductionStudents((current) => current.includes(studentId)
       ? current.filter((id) => id !== studentId)
@@ -567,17 +502,30 @@ const DeanDisciplineDashboard = () => {
 
   const dashboardSection = () => {
     const recentIncidents = overview?.recentIncidents || [];
+    const deanName = profile?.name || userInfo.name || 'Dean of Discipline';
     const pieData = [
       { name: 'Good Behaviour', value: overview?.goodBehaviourCount ?? 0, color: '#10b981' },
       { name: 'At Risk', value: overview?.atRiskCount ?? 0, color: '#ef4444' }
     ];
     return (
       <>
-        <div className={styles.statsGrid}>
-          <StatCard color="bgBlue" icon={<FaUsers />} title="Total Students" value={overview?.totalStudents ?? 0} note="School population" />
-          <StatCard color="bgGreen" icon={<FaShieldAlt />} title="Good Behaviour" value={`${overview?.goodBehaviourRate ?? 0}%`} note="Current status" />
-          <StatCard color="bgOrange" icon={<FaExclamationTriangle />} title="Disciplinary Cases" value={overview?.totalIncidents ?? 0} note="Recorded incidents" />
-          <StatCard color="bgPurple" icon={<FaUsers />} title="At Risk Students" value={overview?.atRiskCount ?? 0} note="Needs attention" />
+        <section className={styles.dashboardWelcome} aria-label="Discipline overview">
+          <div>
+            <span className={styles.dashboardEyebrow}>Discipline command centre</span>
+            <h2>Welcome back, {deanName}.</h2>
+            <p>A live view of student wellbeing, behaviour, and school activity.</p>
+          </div>
+          <div className={styles.dashboardFreshness}>
+            <span className={styles.dashboardFreshnessDot} />
+            <div><strong>Current school records</strong><small>Student conduct and incident overview</small></div>
+          </div>
+        </section>
+
+        <div className={styles.dashboardStatsGrid}>
+          <DashboardMetric icon={<FaUsers />} title="Total students" value={overview?.totalStudents ?? 0} detail="School population" tone="blue" />
+          <DashboardMetric icon={<FaShieldAlt />} title="Good behaviour" value={`${overview?.goodBehaviourRate ?? 0}%`} detail="Current student status" tone="green" />
+          <DashboardMetric icon={<FaExclamationTriangle />} title="Disciplinary cases" value={overview?.totalIncidents ?? 0} detail="Recorded incidents" tone="orange" />
+          <DashboardMetric icon={<FaUsers />} title="Students at risk" value={overview?.atRiskCount ?? 0} detail="Needs attention" tone="purple" />
         </div>
         <div className={styles.gridRow1}>
           <article className={styles.whiteCard}>
@@ -633,35 +581,6 @@ const DeanDisciplineDashboard = () => {
           </article>
         );
       case 'Mark Deductions': {
-        if (deductionAssessmentFormOpen) {
-          return (
-            <article className={`${styles.whiteCard} ${styles.deductionCard}`}>
-              <div className={styles.deductionCardHeader}>
-                <span className={styles.deductionTitleIcon}><FaPlus /></span>
-                <div className={styles.deductionCardHeading}>
-                  <h2>Create assessment</h2>
-                  <p>Add a new assessment for a class, then select it from the Mark Deductions screen.</p>
-                </div>
-              </div>
-              <form className={styles.assessmentCreateForm} onSubmit={createDeductionAssessment}>
-                <div className={styles.assessmentFormGrid}>
-                  <label>Assessment name<input required maxLength="80" value={deductionAssessmentForm.module} onChange={(event) => updateDeductionAssessmentField('module', event.target.value)} placeholder="e.g. COCA" aria-invalid={Boolean(assessmentFieldErrors.module)} />{assessmentFieldErrors.module && <span className={styles.assessmentFieldError}>{assessmentFieldErrors.module}</span>}</label>
-                  <label>Class<select required value={deductionAssessmentForm.className} onChange={(event) => updateDeductionAssessmentField('className', event.target.value)} aria-invalid={Boolean(assessmentFieldErrors.className)}><option value="">Select class</option>{deductionClasses.map((className) => <option key={className} value={className}>{className}</option>)}</select>{assessmentFieldErrors.className && <span className={styles.assessmentFieldError}>{assessmentFieldErrors.className}</span>}</label>
-                  <label>Assessment type<select required value={deductionAssessmentForm.assessmentType} onChange={(event) => updateDeductionAssessmentField('assessmentType', event.target.value)} aria-invalid={Boolean(assessmentFieldErrors.assessmentType)}>{['CAT', 'COCA'].map((type) => <option key={type}>{type}</option>)}</select>{assessmentFieldErrors.assessmentType && <span className={styles.assessmentFieldError}>{assessmentFieldErrors.assessmentType}</span>}</label>
-                  <label>Term<select required value={deductionAssessmentForm.term} onChange={(event) => updateDeductionAssessmentField('term', event.target.value)} aria-invalid={Boolean(assessmentFieldErrors.term)}>{['Term 1', 'Term 2', 'Term 3'].map((term) => <option key={term}>{term}</option>)}</select>{assessmentFieldErrors.term && <span className={styles.assessmentFieldError}>{assessmentFieldErrors.term}</span>}</label>
-                  <label>Maximum marks<input required type="number" min="0.01" step="0.01" value={deductionAssessmentForm.maximumMarks} onChange={(event) => updateDeductionAssessmentField('maximumMarks', event.target.value)} aria-invalid={Boolean(assessmentFieldErrors.maximumMarks)} />{assessmentFieldErrors.maximumMarks && <span className={styles.assessmentFieldError}>{assessmentFieldErrors.maximumMarks}</span>}</label>
-                  <label>Assessment number<select required value={deductionAssessmentForm.assessmentNumber} onChange={(event) => updateDeductionAssessmentField('assessmentNumber', event.target.value)} aria-invalid={Boolean(assessmentFieldErrors.assessmentNumber)}>{Array.from({ length: 10 }, (_, index) => `Assessment ${index + 1}`).map((number) => <option key={number}>{number}</option>)}</select>{assessmentFieldErrors.assessmentNumber && <span className={styles.assessmentFieldError}>{assessmentFieldErrors.assessmentNumber}</span>}</label>
-                  <label className={styles.assessmentDescriptionField}>Description<textarea required maxLength="5000" rows="4" value={deductionAssessmentForm.description} onChange={(event) => updateDeductionAssessmentField('description', event.target.value)} placeholder="Describe the assessment" aria-invalid={Boolean(assessmentFieldErrors.description)} />{assessmentFieldErrors.description && <span className={styles.assessmentFieldError}>{assessmentFieldErrors.description}</span>}</label>
-                </div>
-                <div className={styles.assessmentFormNote}><FaInfoCircle /><span>Marks must be recorded before students can receive deductions. Creating an assessment does not change existing marks.</span></div>
-                <div className={styles.assessmentFormActions}>
-                  <button type="button" className={styles.secondaryButton} onClick={closeDeductionAssessmentForm} disabled={creatingAssessment}>Cancel</button>
-                  <button type="submit" className={styles.primaryButton} disabled={creatingAssessment}>{creatingAssessment ? <FaSpinner className={styles.spin} /> : <FaCheck />}{creatingAssessment ? 'Creating…' : 'Create assessment'}</button>
-                </div>
-              </form>
-            </article>
-          );
-        }
         const rosterStudents = deductionRoster?.students || [];
         const eligibleStudents = rosterStudents.filter((student) => student.mark && student.conduct);
         const selectedStudents = eligibleStudents.filter((student) => selectedDeductionStudents.includes(student._id));
@@ -689,7 +608,6 @@ const DeanDisciplineDashboard = () => {
                   <h2>Manage {assessmentModule || 'Assessment'} Marks</h2>
                   <p>Select a class and assessment{assessmentModule ? ` (${assessmentModule})` : ''}, then apply deductions to both the assessment and conduct scores for that term.</p>
                 </div>
-                <button type="button" className={`${styles.secondaryButton} ${styles.createAssessmentButton}`} onClick={openDeductionAssessmentForm}><FaPlus />Create assessment</button>
                 {deductionFeedback && <span className={styles.deductionFeedback} role="status"><FaCheckCircle />{deductionFeedback}</span>}
               </div>
               <div className={styles.deductionFilters}>
@@ -703,9 +621,10 @@ const DeanDisciplineDashboard = () => {
               )}
               {deductionRoster && !deductionRosterLoading && (
                 <form className={styles.deductionForm} onSubmit={submitDeduction}>
+                  <div className={styles.deductionSelectionNote} role="status"><FaInfoCircle /><span>Select all applies only to eligible students. {eligibleStudents.length} of {rosterStudents.length} students have both a saved assessment mark and a conduct score for this term. Students without both records cannot receive this deduction yet.</span></div>
                   <div className={styles.tableWrap}><table className={`${styles.table} ${styles.deductionTable}`}>
                     <thead><tr>
-                      <th><input type="checkbox" aria-label="Select all students with assessment and conduct marks" checked={allEligibleSelected} disabled={!eligibleStudents.length} onChange={() => setSelectedDeductionStudents(allEligibleSelected ? [] : eligibleStudents.map((student) => student._id))} /></th>
+                      <th><input type="checkbox" aria-label={`Select all eligible students (${eligibleStudents.length} of ${rosterStudents.length})`} title={`Select all eligible students (${eligibleStudents.length} of ${rosterStudents.length})`} checked={allEligibleSelected} disabled={!eligibleStudents.length} onChange={() => setSelectedDeductionStudents(allEligibleSelected ? [] : eligibleStudents.map((student) => student._id))} /></th>
                       <th>Student</th><th>{assessmentModule || 'Assessment'} Mark</th><th>Conduct score</th><th>Deducted Marks</th><th>Final Mark</th><th>Reason</th><th>Action</th>
                     </tr></thead>
                     <tbody>{rosterStudents.map((student) => {
@@ -916,16 +835,32 @@ const DeanDisciplineDashboard = () => {
           <header className={styles.deductionHero}>
             <span className={styles.deductionHeroIcon}><FaBalanceScale /></span>
             <div><h1>Mark Deductions</h1><p>Mubuga Technical Secondary School · Dean of Discipline Portal</p></div>
-            <button type="button" className={styles.iconBtn} aria-label={`${unreadMessages} unread messages`} onClick={() => changeSection('Messages')}>
-              <FaBell />{unreadMessages > 0 && <span className={styles.badge}>{Math.min(unreadMessages, 99)}</span>}
-            </button>
+            <NotificationBell />
           </header>
         ) : (
-          <header className={styles.topHeader}>
-            <div className={styles.pageTitle}><h1>{activeSection}</h1><p>Mubuga Technical Secondary School · Dean of Discipline Portal</p></div>
-            <button type="button" className={styles.iconBtn} aria-label={`${unreadMessages} unread messages`} onClick={() => changeSection('Messages')}>
-              <FaBell />{unreadMessages > 0 && <span className={styles.badge}>{Math.min(unreadMessages, 99)}</span>}
-            </button>
+          <header className={`${styles.topHeader} ${activeSection === 'Dashboard' ? styles.dashboardHeader : ''}`}>
+            <div className={styles.pageTitle}>
+              {activeSection === 'Dashboard' && <span className={styles.schoolEyebrow}>Mubuga Technical Secondary School</span>}
+              <h1>{activeSection === 'Dashboard' ? 'Dean of Discipline Portal' : activeSection}</h1>
+              <p>{activeSection === 'Dashboard'
+                ? 'A live view of student behaviour, conduct cases, and school activity.'
+                : 'Mubuga Technical Secondary School · Dean of Discipline Portal'}</p>
+            </div>
+            {activeSection === 'Dashboard' ? (
+              <div className={styles.dashboardHeaderActions}>
+                <div className={styles.dashboardDate}>
+                  <FaCalendarCheck />
+                  <div><span>{schoolDate}</span><small>{schoolTime} · Kigali</small></div>
+                </div>
+                <NotificationBell />
+                <button type="button" className={styles.dashboardProfileButton} onClick={() => changeSection('Settings')} aria-label={`Open account settings for ${profile?.name || userInfo.name || 'Dean of Discipline'}`}>
+                  {profile?.profilePic || userInfo.profilePic
+                    ? <img src={profile?.profilePic || userInfo.profilePic} alt="" />
+                    : <span className={styles.dashboardProfileInitials}>{(profile?.name || userInfo.name || 'Dean').split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</span>}
+                  <span>{profile?.name || userInfo.name || 'Dean of Discipline'}</span><FaChevronDown />
+                </button>
+              </div>
+            ) : <NotificationBell />}
           </header>
         )}
         {error && <div className={styles.errorBanner} role="alert">{error}</div>}
@@ -969,6 +904,18 @@ const CardHeading = ({ icon, title, action }) => (
 
 const StatCard = ({ color, icon, title, value, note }) => (
   <article className={`${styles.statCard} ${styles[color]}`}><span className={styles.statIcon}>{icon}</span><div className={styles.statInfo}><p>{title}</p><h2>{value}</h2><small>{note}</small></div></article>
+);
+
+const DashboardMetric = ({ icon, title, value, detail, tone }) => (
+  <article className={`${styles.dashboardMetricCard} ${styles[`dashboardTone${tone[0].toUpperCase()}${tone.slice(1)}`]}`}>
+    <div className={styles.dashboardMetricTop}>
+      <span className={styles.dashboardMetricIcon}>{icon}</span>
+      <span className={styles.dashboardLive}><i />Live</span>
+    </div>
+    <p>{title}</p>
+    <strong>{value}</strong>
+    <small>{detail}</small>
+  </article>
 );
 
 const EmptyState = ({ children }) => <div className={styles.emptyState}>{children}</div>;
@@ -1074,6 +1021,13 @@ const DeanDisciplineAttendance = () => {
       : student));
   };
 
+  const setAllAttendanceStatuses = (status) => {
+    setRoster((current) => current.map((student) => ({
+      ...student,
+      attendance: { ...student.attendance, status }
+    })));
+  };
+
   const saveAttendance = async (event) => {
     event.preventDefault();
     if (!className || !date || !roster.length || saving) return;
@@ -1107,6 +1061,10 @@ const DeanDisciplineAttendance = () => {
         </select></label>
         <label>Date<input required type="date" value={date} onChange={(event) => { setDate(event.target.value); setNotice(''); }} /></label>
       </div>
+      {!loadingRoster && roster.length > 0 && <div className={styles.attendanceBulk} role="group" aria-label="Set attendance for the whole class">
+        <span>Set all {roster.length} students to</span>
+        {['Present', 'Absent', 'Late'].map((status) => <button key={status} type="button" className={`${styles.attendanceBulkButton} ${styles[`attendanceBulk${status}`]}`} onClick={() => setAllAttendanceStatuses(status)}>{status}</button>)}
+      </div>}
       {error && <p className={styles.errorBanner} role="alert">{error}</p>}
       {notice && <p className={styles.successBanner} role="status">{notice}</p>}
       {loadingRoster ? <p className={styles.loading}>Loading class attendance…</p> : roster.length ? (
@@ -1146,11 +1104,10 @@ const DeanConductMarks = () => {
   const [term, setTerm] = useState('Term 1');
   const [academicYear, setAcademicYear] = useState(getCurrentAcademicYear);
   const [students, setStudents] = useState([]);
-  const [studentId, setStudentId] = useState('');
-  const [points, setPoints] = useState('');
-  const [reason, setReason] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [deductionDrafts, setDeductionDrafts] = useState({});
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [savingStudentId, setSavingStudentId] = useState('');
   const [reversingId, setReversingId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -1163,6 +1120,7 @@ const DeanConductMarks = () => {
       const options = Array.isArray(data.classes) ? data.classes : [];
       setClasses(options);
       setClassName((current) => current && options.includes(current) ? current : options[0] || '');
+      setStudentSearch('');
     }).catch((requestError) => {
       if (active) setError(requestError.response?.data?.message || 'Unable to load classes.');
     }).finally(() => { if (active) setLoading(false); });
@@ -1170,7 +1128,7 @@ const DeanConductMarks = () => {
   }, []);
 
   useEffect(() => {
-    if (!className) { setStudents([]); return undefined; }
+    if (!className) { setStudents([]); setDeductionDrafts({}); return undefined; }
     let active = true;
     setLoading(true);
     setError('');
@@ -1179,28 +1137,56 @@ const DeanConductMarks = () => {
         if (!active) return;
         const roster = Array.isArray(data.students) ? data.students : [];
         setStudents(roster);
-        setStudentId((currentId) => {
-          if (roster.length === 1) return roster[0]._id;
-          return roster.some((student) => student._id === currentId) ? currentId : '';
-        });
+        setDeductionDrafts((current) => Object.fromEntries(roster.map((student) => [
+          String(student._id), current[String(student._id)] || { points: '', reason: '' }
+        ])));
       })
       .catch((requestError) => { if (active) { setStudents([]); setError(requestError.response?.data?.message || 'Unable to load behaviour marks.'); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [className, term, academicYear, refreshKey]);
 
-  const applyDeduction = async (event) => {
-    event.preventDefault();
-    if (!studentId || !Number(points) || !reason.trim()) return;
-    setSaving(true); setError(''); setNotice('');
+  const updateDeductionDraft = (studentId, field, value) => {
+    setDeductionDrafts((current) => ({
+      ...current,
+      [studentId]: { ...(current[studentId] || { points: '', reason: '' }), [field]: value }
+    }));
+  };
+
+  const applyDeduction = async (student) => {
+    const studentId = String(student._id);
+    const draft = deductionDrafts[studentId] || { points: '', reason: '' };
+    const points = Number(draft.points);
+    const reason = typeof draft.reason === 'string' ? draft.reason.trim() : '';
+    const availableMarks = student.conduct?.marks ?? 40;
+    if (!Number.isFinite(points) || points <= 0 || points > availableMarks || !reason) return;
+    setSavingStudentId(studentId); setError(''); setNotice('');
     try {
-      const { data } = await api.post('/dean-discipline/conduct/deductions', { studentId, className, term, academicYear, points: Number(points), reason: reason.trim() });
+      const { data } = await api.post('/dean-discipline/conduct/deductions', { studentId, className, term, academicYear, points, reason });
       setNotice(data.message);
-      setPoints(''); setReason('');
-      setRefreshKey((value) => value + 1);
+      setDeductionDrafts((current) => ({ ...current, [studentId]: { points: '', reason: '' } }));
+      setStudents((current) => current.map((item) => (
+        String(item._id) === studentId
+          ? {
+              ...item,
+              conduct: {
+                ...item.conduct,
+                marks: data.marks,
+                maximumMarks: data.maximumMarks,
+                deductions: [...(item.conduct?.deductions || []), {
+                  id: data.deductionId,
+                  points,
+                  reason,
+                  deductedAt: new Date().toISOString(),
+                  reversed: false
+                }]
+              }
+            }
+          : item
+      )));
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to save this conduct deduction.');
-    } finally { setSaving(false); }
+    } finally { setSavingStudentId(''); }
   };
 
   const restoreDeduction = async (deduction) => {
@@ -1214,8 +1200,10 @@ const DeanConductMarks = () => {
     } finally { setReversingId(''); }
   };
 
-  const selectedStudent = students.find((student) => student._id === studentId);
-  const availableMarks = selectedStudent?.conduct?.marks ?? 40;
+  const searchText = studentSearch.trim().toLowerCase();
+  const visibleStudents = students.filter((student) => (
+    `${student.name || ''} ${student.studentId || ''}`.toLowerCase().includes(searchText)
+  ));
   const history = students.flatMap((student) => (student.conduct?.deductions || []).map((item) => ({ ...item, studentName: student.name, studentCode: student.studentId })));
   return (
     <div className={styles.conductManagement}>
@@ -1223,42 +1211,59 @@ const DeanConductMarks = () => {
         <CardHeading icon={<FaBalanceScale />} title="Behaviour Marks / Conduite" />
         <p className={styles.sectionDescription}>Manage each learner’s conduct score. Every learner starts at 40/40; record a deduction with its reason and restore it if reversed.</p>
         <div className={styles.conductFilters}>
-          <label>Class<select value={className} onChange={(event) => { setClassName(event.target.value); setStudentId(''); }}><option value="">Select class</option>{classes.map((name) => <option key={name}>{name}</option>)}</select></label>
+          <label>Class<select value={className} onChange={(event) => { setClassName(event.target.value); setStudents([]); setDeductionDrafts({}); setStudentSearch(''); }}><option value="">Select class</option>{classes.map((name) => <option key={name}>{name}</option>)}</select></label>
           <label>Term<select value={term} onChange={(event) => setTerm(event.target.value)}>{['Term 1', 'Term 2', 'Term 3'].map((name) => <option key={name}>{name}</option>)}</select></label>
           <label>Academic year<input value={academicYear} pattern="\\d{4}-\\d{4}" onChange={(event) => setAcademicYear(event.target.value)} /></label>
         </div>
         {error && <p className={styles.errorBanner} role="alert">{error}</p>}
         {notice && <p className={styles.successBanner} role="status">{notice}</p>}
-        <form className={styles.conductDeductionForm} onSubmit={applyDeduction}>
-          <label>Student<select required value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select learner</option>{students.map((student) => <option key={student._id} value={student._id}>{student.name} · {student.studentId || student.class} ({student.conduct.marks}/{student.conduct.maximumMarks})</option>)}</select></label>
-          <label>Marks to deduct<input required type="number" min="0.01" max={availableMarks} step="0.01" value={points} onChange={(event) => setPoints(event.target.value)} placeholder="e.g. 5" /></label>
-          <label className={styles.conductReason}>Reason / description<textarea required maxLength="500" rows="2" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Explain the disciplinary incident" /></label>
-          <button className={styles.primaryButton} type="submit" disabled={saving || loading || !selectedStudent || !points || Number(points) > availableMarks || !reason.trim()}>{saving ? 'Saving…' : 'Apply deduction'}</button>
-        </form>
         <div className={styles.conductSummary}><strong>Maximum marks: 40</strong><span>Remaining marks: shown beside each learner</span></div>
-        {loading ? <p className={styles.loading}>Loading behaviour marks…</p> : students.length ? (
-          <div className={styles.tableWrap}><table className={styles.table}>
-            <thead><tr><th>Class</th><th>Student</th><th>Behaviour / Conduite</th><th>Deduction history</th></tr></thead>
-            <tbody>{students.map((student) => <tr key={student._id}>
-              <td>{student.class}</td><td>{student.name}<small>{student.studentId || 'No student ID'}</small></td>
-              <td><strong>{student.conduct.marks} / {student.conduct.maximumMarks}</strong><small>Remaining marks</small></td>
-              <td>{student.conduct.deductions.length ? student.conduct.deductions.map((deduction) => <div className={styles.conductHistoryItem} key={deduction.id}>
-                <span>−{deduction.points} · {deduction.reason}</span>{deduction.reversed ? <small>Restored · {formatDate(deduction.deductedAt)}</small> : <button type="button" className={styles.secondaryButton} disabled={reversingId === deduction.id} onClick={() => restoreDeduction(deduction)}><FaUndo /> Restore</button>}
-              </div>) : <span className={styles.noDeduction}>No deductions · 40/40</span>}</td>
-            </tr>)}</tbody>
+        <div className={styles.conductRosterToolbar}>
+          <label className={styles.conductRosterSearch}>Search learners in {className || 'selected class'}
+            <input
+              type="search"
+              aria-label={`Search learners in ${className || 'selected class'}`}
+              value={studentSearch}
+              onChange={(event) => setStudentSearch(event.target.value)}
+              placeholder="Name or student ID"
+              disabled={!className || loading || !students.length}
+            />
+          </label>
+          <span>{visibleStudents.length} of {students.length} learner(s)</span>
+        </div>
+        {loading ? <p className={styles.loading}>Loading behaviour marks…</p> : visibleStudents.length ? (
+          <div className={styles.tableWrap}><table className={`${styles.table} ${styles.conductMarksTable}`}>
+            <thead><tr><th>Class</th><th>Student</th><th>Behaviour / Conduite</th><th>Marks to deduct</th><th>Reason / description</th><th>Action</th><th>Deduction history</th></tr></thead>
+            <tbody>{visibleStudents.map((student) => {
+              const studentKey = String(student._id);
+              const draft = deductionDrafts[studentKey] || { points: '', reason: '' };
+              const conduct = student.conduct || { marks: 40, maximumMarks: 40, deductions: [] };
+              const availableMarks = conduct.marks ?? 40;
+              const deductionPoints = Number(draft.points);
+              const canApplyDeduction = Number.isFinite(deductionPoints)
+                && deductionPoints > 0
+                && deductionPoints <= availableMarks
+                && Boolean(draft.reason.trim());
+              return (
+                <tr key={student._id}>
+                  <td data-label="Class">{student.class}</td>
+                  <td data-label="Student"><strong>{student.name}</strong><small>{student.studentId || 'No student ID'}</small></td>
+                  <td data-label="Behaviour / Conduite"><strong>{conduct.marks} / {conduct.maximumMarks}</strong><small>Remaining marks</small></td>
+                  <td data-label="Marks to deduct"><input aria-label={`Marks to deduct for ${student.name}`} type="number" min="0.01" max={availableMarks} step="0.01" value={draft.points} onChange={(event) => updateDeductionDraft(studentKey, 'points', event.target.value)} placeholder="e.g. 5" disabled={savingStudentId === studentKey} /></td>
+                  <td data-label="Reason / description"><textarea aria-label={`Reason for ${student.name}`} maxLength="500" rows="2" value={draft.reason} onChange={(event) => updateDeductionDraft(studentKey, 'reason', event.target.value)} placeholder="Explain the disciplinary incident" disabled={savingStudentId === studentKey} /></td>
+                  <td data-label="Action"><button type="button" className={styles.primaryButton} disabled={!canApplyDeduction || Boolean(savingStudentId)} onClick={() => applyDeduction(student)}>{savingStudentId === studentKey ? 'Saving…' : 'Apply deduction'}</button></td>
+                  <td data-label="Deduction history">{conduct.deductions.length ? conduct.deductions.map((deduction) => <div className={styles.conductHistoryItem} key={deduction.id}>
+                    <span>−{deduction.points} · {deduction.reason}</span>{deduction.reversed ? <small>Restored · {formatDate(deduction.deductedAt)}</small> : <button type="button" className={styles.secondaryButton} disabled={reversingId === deduction.id} onClick={() => restoreDeduction(deduction)}><FaUndo /> Restore</button>}
+                  </div>) : <span className={styles.noDeduction}>No deductions · 40/40</span>}</td>
+                </tr>
+              );
+            })}</tbody>
           </table></div>
-        ) : <EmptyState>{classes.length ? 'No students are enrolled in this class.' : 'No classes are available.'}</EmptyState>}
+        ) : <EmptyState>{!classes.length ? 'No classes are available.' : !className ? 'Select a class to view its learners.' : students.length ? 'No learners match your search.' : 'No students are enrolled in this class.'}</EmptyState>}
         {history.length > 0 && <p className={styles.conductHistoryCount}>Showing {history.length} conduct deduction record(s) for {term}, {academicYear}.</p>}
       </article>
     </div>
   );
 };
-
-const displayRole = (role) => ({
-  teacher: 'Teacher',
-  headmaster: 'Headmaster',
-  dean_of_studies: 'Dean of Studies',
-  dean_of_discipline: 'Dean of Discipline'
-}[role] || role || 'Staff');
 
 export default DeanDisciplineDashboard;

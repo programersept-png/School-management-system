@@ -7,7 +7,9 @@ import AssessmentCompletionMonitor from '../components/AssessmentCompletionMonit
 import DeanAttendanceDeductions from '../components/DeanAttendanceDeductions';
 import ProfilePictureEditor from '../components/ProfilePictureEditor';
 import StudentSupportPlans from '../components/StudentSupportPlans';
+import NotificationBell from '../components/NotificationBell';
 import api from '../services/api';
+import { downloadClassPerformance, printAllClassPerformance, printClassPerformance } from '../utils/classPerformance';
 import PortalMessages from '../components/PortalMessages';
 import styles from './DeanStudiesDashboard.module.css';
 import {
@@ -57,12 +59,6 @@ import {
   YAxis
 } from 'recharts';
 
-const ROLE_LABELS = {
-  teacher: 'Teacher',
-  headmaster: 'Headmaster',
-  dean_of_studies: 'Dean of Studies',
-  dean_of_discipline: 'Dean of Discipline'
-};
 const SECTION_DETAILS = {
   Dashboard: 'A live view of academic performance, attendance coverage, and school activity.',
   'Academic Reports': 'Export a performance summary built from recorded assessment marks.',
@@ -1111,7 +1107,11 @@ const DeanStudiesDashboard = () => {
         <form className={styles.filterToolbar} onSubmit={submitMarkSearch} role="search">
           <div className={styles.searchBox}>
             <FaSearch aria-hidden="true" />
-            <input aria-label="Search marks by student" value={markSearch} onChange={(event) => setMarkSearch(event.target.value)} placeholder="Search student name or ID" />
+            <input aria-label="Search marks by student" value={markSearch} onChange={(event) => {
+              const search = event.target.value;
+              setMarkSearch(search);
+              setMarkFilters((current) => ({ ...current, search: search.trim(), page: 1 }));
+            }} placeholder="Search student name or ID" />
             <button type="submit" className={styles.searchButton}>Search</button>
           </div>
           <div className={styles.filterGroup}>
@@ -1426,10 +1426,29 @@ const DeanStudiesDashboard = () => {
     </>
   );
 
-  const renderClassPerformance = () => (
-    <div className={styles.classPerformanceGrid}>
-      {classes.map((schoolClass) => {
-        const result = classPerformanceData?.byClass?.find((item) => item.className === schoolClass.name);
+  const renderClassPerformance = () => {
+    const classReports = classes.map((schoolClass) => {
+      const result = classPerformanceData?.byClass?.find((item) => item.className === schoolClass.name);
+      const ranking = classPerformanceData?.classRankings?.find((item) => item.className === schoolClass.name);
+      return {
+        className: schoolClass.name,
+        averagePercentage: result?.averagePercentage ?? null,
+        passRate: result?.passRate ?? null,
+        studentsWithMarks: result?.studentsWithMarks || 0,
+        students: ranking?.students || [],
+        topStudent: ranking?.topStudent,
+        lowestStudent: ranking?.lowestStudent
+      };
+    });
+    return <>
+      <div className={styles.classPerformanceToolbar}>
+        <button type="button" className={styles.primaryButton} onClick={() => printAllClassPerformance(classReports)} disabled={!classReports.length}>Print all classes</button>
+      </div>
+      <div className={styles.classPerformanceGrid}>
+      {classReports.map((classReport) => {
+        const schoolClass = classes.find((item) => item.name === classReport.className);
+        const ranking = classReport;
+        const result = classReport;
         return (
           <article className={styles.classCard} key={schoolClass._id || schoolClass.name}>
             <div className={styles.classCardHeader}><span><FaSchool /></span><div><h3>{schoolClass.name}</h3><p>{formatNumber(schoolClass.studentCount)} enrolled students</p></div></div>
@@ -1438,13 +1457,22 @@ const DeanStudiesDashboard = () => {
               <div><span>Pass rate</span><strong>{formatPercent(result?.passRate)}</strong></div>
               <div><span>Students with marks</span><strong>{formatNumber(result?.studentsWithMarks)}</strong></div>
             </div>
+            <div className={styles.classRankingSummary}>
+              <div><span>Highest average</span><strong>{ranking?.topStudent?.name || 'No marks yet'}</strong><small>{ranking?.topStudent ? `${formatPercent(ranking.topStudent.averagePercentage)} · ${ranking.topStudent.studentId}` : 'No assessed students'}</small></div>
+              <div><span>Lowest average</span><strong>{ranking?.lowestStudent?.name || 'No marks yet'}</strong><small>{ranking?.lowestStudent ? `${formatPercent(ranking.lowestStudent.averagePercentage)} · ${ranking.lowestStudent.studentId}` : 'No assessed students'}</small></div>
+            </div>
+            <div className={styles.classPerformanceActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => printClassPerformance(schoolClass.name, ranking?.students || [])} disabled={!ranking?.students?.length}>Print class report</button>
+              <button type="button" className={styles.tableButton} onClick={() => downloadClassPerformance(schoolClass.name, ranking?.students || [])} disabled={!ranking?.students?.length}>Download CSV</button>
+            </div>
             <button type="button" className={styles.secondaryButton} onClick={() => { setDirectoryClassFilter(schoolClass.name); navigateTo('Student Records'); }}><FaUsers /> Manage students <FaArrowRight /></button>
           </article>
         );
       })}
       {!classes.length && <Panel title="No classes found"><div className={styles.emptyState}><FaSchool /><h3>No classes have been created</h3><p>Create a class to begin organizing student records.</p></div></Panel>}
-    </div>
-  );
+      </div>
+    </>;
+  };
 
   const renderAlerts = () => {
     const attention = [
@@ -1588,7 +1616,7 @@ const DeanStudiesDashboard = () => {
           </div>
           <div className={styles.headerActions}>
             <div className={styles.dateBox}><FaCalendarAlt /><div><span>{formatDate(now, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</span><small>{formatDate(now, { hour: '2-digit', minute: '2-digit' })}</small></div></div>
-            <button type="button" className={styles.iconButton} aria-label={`Notifications${overview?.unreadNotifications ? `, ${overview.unreadNotifications} unread` : ''}`} onClick={() => navigateTo('Alerts & Notifications')}><FaBell />{overview?.unreadNotifications > 0 && <span className={styles.badge}>{overview.unreadNotifications > 99 ? '99+' : overview.unreadNotifications}</span>}</button>
+            <NotificationBell />
             <div className={styles.profileMenu} ref={profileMenuRef}>
               <button ref={profileButtonRef} type="button" className={styles.profileButton} aria-expanded={profileOpen} aria-haspopup="menu" onClick={() => setProfileOpen((open) => !open)}>
                 {userInfo.profilePic ? <img src={userInfo.profilePic} alt="" /> : <span className={styles.profileAvatar}>{getInitials(userInfo.name)}</span>}

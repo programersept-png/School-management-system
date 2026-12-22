@@ -169,6 +169,19 @@ const getPerformance = async (filters = {}) => {
           },
           { $sort: { _id: 1 } }
         ],
+        studentAverages: [
+          {
+            $group: {
+              _id: '$student',
+              className: { $first: '$studentDoc.class' },
+              name: { $first: '$studentDoc.name' },
+              studentId: { $first: '$studentDoc.studentId' },
+              averagePercentage: { $avg: '$percentage' },
+              markRecords: { $sum: 1 }
+            }
+          },
+          { $sort: { className: 1, averagePercentage: -1, name: 1 } }
+        ],
         byClass: [
           {
             $group: {
@@ -193,6 +206,18 @@ const getPerformance = async (filters = {}) => {
     passRate: roundValue((item.passedRecords / item.markRecords) * 100),
     studentsWithMarks: item.students?.length || 0
   }));
+  const studentsByClass = new Map();
+  (result?.studentAverages || []).forEach((student) => {
+    const className = student.className || 'Unassigned';
+    const list = studentsByClass.get(className) || [];
+    list.push({
+      name: student.name,
+      studentId: student.studentId,
+      averagePercentage: roundValue(student.averagePercentage),
+      markRecords: student.markRecords
+    });
+    studentsByClass.set(className, list);
+  });
 
   return {
     markRecords: summary.markRecords || 0,
@@ -206,7 +231,12 @@ const getPerformance = async (filters = {}) => {
     atRiskStudents: result?.atRisk?.[0]?.count || 0,
     bySubject: formatBreakdown(result?.bySubject, 'subject'),
     byTerm: formatBreakdown(result?.byTerm, 'term'),
-    byClass: formatBreakdown(result?.byClass, 'className')
+    byClass: formatBreakdown(result?.byClass, 'className'),
+    classRankings: [...studentsByClass.entries()].map(([className, students]) => {
+      students.sort((left, right) => right.averagePercentage - left.averagePercentage || left.name.localeCompare(right.name));
+      const lowestFirst = [...students].sort((left, right) => left.averagePercentage - right.averagePercentage || left.name.localeCompare(right.name));
+      return { className, students, topStudent: students[0], lowestStudent: lowestFirst[0] };
+    })
   };
 };
 
@@ -574,27 +604,39 @@ router.get('/support-plans', async (req, res) => {
 // @route POST /api/dean-studies/support-plans
 router.post('/support-plans', async (req, res) => {
   const { studentId, assignedTo, title, plan, priority = 'Medium', dueDate } = req.body || {};
+  const requestedClassName = typeof req.body?.className === 'string' ? req.body.className.trim() : '';
+  const classWide = Boolean(requestedClassName);
   const normalizedTitle = typeof title === 'string' ? title.trim() : '';
   const normalizedPlan = typeof plan === 'string' ? plan.trim() : '';
-  if (!mongoose.isValidObjectId(studentId)
+  const hasValidTarget = classWide
+    ? !studentId && requestedClassName.length <= 40
+    : mongoose.isValidObjectId(studentId) && !requestedClassName;
+  if (!hasValidTarget
     || !mongoose.isValidObjectId(assignedTo)
     || !normalizedTitle || normalizedTitle.length > 120
     || !normalizedPlan || normalizedPlan.length > 4000
     || !SUPPORT_PRIORITIES.includes(priority)
     || !isDateOnly(dueDate)
     || dueDate < getDateKey()) {
-    return res.status(400).json({ message: 'Choose a student and teacher, describe the plan, and select a valid future due date.' });
+    return res.status(400).json({ message: 'Choose a student or class and teacher, describe the plan, and select a valid future due date.' });
   }
 
   try {
-    const [student, teacher] = await Promise.all([
-      Student.findById(studentId).select('name studentId class'),
+    const [schoolClass, teacher] = await Promise.all([
+      classWide ? SchoolClass.findOne({ nameKey: requestedClassName.toLowerCase() }).select('name').lean() : Promise.resolve(null),
       User.findOne({ _id: assignedTo, role: 'teacher' }).select('name email')
     ]);
-    if (!student) return res.status(404).json({ message: 'Student not found.' });
     if (!teacher) return res.status(404).json({ message: 'Teacher not found.' });
+    if (classWide && !schoolClass) return res.status(404).json({ message: 'Class not found.' });
 
-    const supportPlan = await SupportPlan.create({
+    const students = classWide
+      ? await Student.find({ class: schoolClass.name }).select('name studentId class').sort({ name: 1 }).lean()
+      : [await Student.findById(studentId).select('name studentId class').lean()];
+    if (students.some((student) => !student)) return res.status(404).json({ message: 'Student not found.' });
+    if (!students.length) return res.status(404).json({ message: `There are no students in ${schoolClass.name}.` });
+
+    const className = classWide ? schoolClass.name : students[0].class || '';
+    const supportPlans = await SupportPlan.insertMany(students.map((student) => ({
       student: student._id,
       createdBy: req.user.id,
       assignedTo: teacher._id,
@@ -602,20 +644,37 @@ router.post('/support-plans', async (req, res) => {
       plan: normalizedPlan,
       priority,
       dueDate: new Date(`${dueDate}T00:00:00.000Z`)
-    });
+    })));
+
     await recordActivity(req.user, {
       action: 'Academic support plan created',
-      details: `${student.name} received a ${priority.toLowerCase()} priority plan assigned to ${teacher.name}.`,
-      targetId: supportPlan.id
+      details: classWide
+        ? `${supportPlans.length} students in ${className} received a ${priority.toLowerCase()} priority support plan assigned to ${teacher.name}.`
+        : `${students[0].name} received a ${priority.toLowerCase()} priority plan assigned to ${teacher.name}.`,
+      targetId: supportPlans[0].id
     });
     await Notification.create({
       recipient: teacher._id,
       title: 'New academic support plan',
-      message: `${student.name}: ${normalizedTitle}. Due ${dueDate}.`,
+      message: classWide
+        ? `${supportPlans.length} support plans for ${className}: ${normalizedTitle}. Due ${dueDate}.`
+        : `${students[0].name}: ${normalizedTitle}. Due ${dueDate}.`,
       type: 'academic'
     }).catch((error) => console.error('Unable to notify the assigned teacher:', error));
 
-    res.status(201).json(await loadSupportPlan(supportPlan.id));
+    const messageSubject = `Support plan: ${normalizedTitle}`.slice(0, 120);
+    const messages = students.flatMap((student) => {
+      const studentPlan = `${messageSubject}\n\nAn academic support plan has been created for you by the Dean of Studies.\n\nClass: ${student.class || 'Unassigned'}\nAssigned teacher: ${teacher.name}\nPriority: ${priority}\nReview due: ${dueDate}\n\nAction plan:\n${normalizedPlan}`;
+      const teacherPlan = `${messageSubject}\n\nA support plan has been assigned to you.\n\nStudent: ${student.name} (${student.studentId})\nClass: ${student.class || 'Unassigned'}\nPriority: ${priority}\nReview due: ${dueDate}\n\nAction plan:\n${normalizedPlan}`;
+      return [
+        { sender: req.user.id, senderModel: 'User', receiver: student._id, receiverModel: 'Student', subject: messageSubject, body: studentPlan, category: 'Academic' },
+        { sender: req.user.id, senderModel: 'User', receiver: teacher._id, receiverModel: 'User', subject: messageSubject, body: teacherPlan, category: 'Academic' }
+      ];
+    });
+    await Message.insertMany(messages).catch((error) => console.error('Unable to send support plan messages:', error));
+
+    const plans = await Promise.all(supportPlans.map((supportPlan) => loadSupportPlan(supportPlan._id)));
+    res.status(201).json({ created: plans.length, className, plans });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

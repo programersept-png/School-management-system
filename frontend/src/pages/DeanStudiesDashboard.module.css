@@ -1244,6 +1244,26 @@ textarea.formControl {
   color: #94a3b8;
 }
 
+.searchButton {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid #d5deeb;
+  border-radius: 7px;
+  background: #f8fafc;
+  color: #405572;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.searchButton:hover {
+  border-color: #a8c4ee;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
 .filterGroup {
   display: flex;
   flex-wrap: wrap;
@@ -1720,6 +1740,14 @@ textarea.formControl {
   color: #0f172a;
   font-size: 17px;
 }
+
+.classRankingSummary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.classRankingSummary > div { min-width: 0; padding: 10px; border: 1px solid #e5ecf4; border-radius: 9px; background: #fbfdff; }
+.classRankingSummary span, .classRankingSummary small { display: block; color: #64748b; font-size: 9px; }
+.classRankingSummary strong { display: block; overflow: hidden; margin: 5px 0 3px; color: #1e3553; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.classPerformanceActions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.classPerformanceActions button:disabled { cursor: not-allowed; opacity: .55; }
+.classPerformanceToolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 
 .classCard > .secondaryButton {
   width: 100%;

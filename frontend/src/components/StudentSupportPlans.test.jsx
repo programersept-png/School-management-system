@@ -79,7 +79,7 @@ test('opens a focused create form and saves every field', async () => {
     priority: 'Medium',
     dueDate: '2099-02-01'
   }));
-  expect(await screen.findByText('Support plan created and the assigned teacher was notified.')).toBeInTheDocument();
+  expect(await screen.findByText('Support plan created and sent to the student and assigned teacher.')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Create a student support plan' })).not.toBeInTheDocument();
 });
 

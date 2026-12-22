@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const Mark = require('../models/Mark');
 const Message = require('../models/Message');
+const SchoolClass = require('../models/SchoolClass');
 const Student = require('../models/Student');
 const { getVisibleStudentMarkFilter } = require('../utils/assessmentVisibility');
 const { protect, authorize } = require('../middleware/authMiddleware');
@@ -79,7 +80,27 @@ router.get('/marks-analysis', async (req, res) => {
     });
 
     const analysis = await analyzeMarks(records);
-    res.json({ ...analysis, generatedAt: new Date(), truncated });
+    let classes;
+    if (['headmaster', 'dean_of_studies'].includes(req.user.role)) {
+      const [schoolClasses, studentClasses] = await Promise.all([
+        SchoolClass.find().select('name').lean(),
+        Student.distinct('class')
+      ]);
+      const classesByName = new Map();
+      [...schoolClasses.map((item) => item.name), ...studentClasses]
+        .filter((name) => typeof name === 'string' && name.trim())
+        .forEach((name) => {
+          const normalizedName = name.trim();
+          const key = normalizedName.toLowerCase();
+          if (!classesByName.has(key)) classesByName.set(key, normalizedName);
+        });
+      classes = [...classesByName.values()].sort((left, right) => left.localeCompare(right, undefined, { numeric: true }));
+    } else {
+      classes = [...new Set(records.map((record) => record.class_name).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right, undefined, { numeric: true }));
+    }
+
+    res.json({ ...analysis, classes, generatedAt: new Date(), truncated });
   } catch (error) {
     console.error('Unable to analyze student marks:', error.message);
     res.status(503).json({ message: 'Marks analysis is temporarily unavailable' });

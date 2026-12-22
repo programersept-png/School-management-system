@@ -10,6 +10,7 @@ const StudentSchema = new mongoose.Schema({
   registrationSource: { type: String, enum: ['school', 'teacher_code'], default: 'school' },
   admissionNumber: { type: String, unique: true, sparse: true, default: undefined },
   admissionStatus: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Approved' },
+  isActive: { type: Boolean, default: true },
   registeredAt: { type: Date, default: Date.now },
   stream: { type: String }, // e.g., "Mathematics"
   phone: { type: String },

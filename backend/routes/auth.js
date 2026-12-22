@@ -54,7 +54,18 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
-    res.json(accountResponse(matchingAccounts[0]));
+    const matchingAccount = matchingAccounts[0];
+    if (matchingAccount.role && matchingAccount.approvalStatus === 'Pending') {
+      return res.status(403).json({ message: 'This staff account is awaiting superadmin approval.' });
+    }
+    if (matchingAccount.role && matchingAccount.approvalStatus === 'Rejected') {
+      return res.status(403).json({ message: 'This staff account was not approved. Contact the superadmin.' });
+    }
+    if (matchingAccount.isActive === false) {
+      return res.status(403).json({ message: 'This account is inactive. Contact the school administration.' });
+    }
+
+    res.json(accountResponse(matchingAccount));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

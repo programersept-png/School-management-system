@@ -43,9 +43,12 @@ const AccountEntryLoader = ({ children }) => {
             ) : (
               <div className={styles.fallbackLogo} aria-hidden="true"><FaGraduationCap /></div>
             )}
+            <div className={styles.eyebrow}>SCHOOL MANAGEMENT SYSTEM</div>
             <div className={styles.schoolName}>{branding.schoolName}</div>
             <div className={styles.loadingLabel}>Opening your account</div>
+            <p className={styles.loadingHint}>Preparing your dashboard and school data…</p>
             <div className={styles.progressTrack} aria-hidden="true"><span /></div>
+            <span className={styles.loadingFootnote}><i aria-hidden="true" /> Secure workspace</span>
           </div>
         </div>
       )}

@@ -22,6 +22,7 @@ app.use('/api/dean-discipline', require('./routes/deanDiscipline'));
 app.use('/api/student', require('./routes/student'));
 app.use('/api/online-assessments', require('./routes/onlineAssessments'));
 app.use('/api/messages', require('./routes/messages'));
+app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/reports', require('./routes/reports'));
 app.use('/api/ml', require('./routes/ml'));
 app.use('/api/chatbot', require('./routes/chatbot'));

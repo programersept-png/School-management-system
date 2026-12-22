@@ -205,7 +205,7 @@ const StudentAssessmentAttempt = () => {
 
   const submitted = Boolean(attempt?.submission?.status === 'submitted' || attempt?.receipt);
   const locked = submitted || expired;
-  const questions = attempt?.questions || [];
+  const questions = useMemo(() => attempt?.questions || [], [attempt?.questions]);
   const assessment = attempt?.assessment;
   const currentQuestion = questions[currentIndex];
   const currentAnswer = currentQuestion ? answers[currentQuestion.id] : null;

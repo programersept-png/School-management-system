@@ -33,15 +33,18 @@ const AttendanceQrScanner = ({ onRecorded }) => {
     if (mountedRef.current) setScanning(false);
   };
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-    const scanner = scannerRef.current;
-    scannerRef.current = null;
-    if (scanner?.isScanning) {
-      scanner.stop().catch(() => {}).finally(() => scanner.clear());
-    } else {
-      scanner?.clear();
-    }
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const scanner = scannerRef.current;
+      scannerRef.current = null;
+      if (scanner?.isScanning) {
+        scanner.stop().catch(() => {}).finally(() => scanner.clear());
+      } else {
+        scanner?.clear();
+      }
+    };
   }, []);
 
   const submitCode = async (rawCode, lockHeld = false) => {
@@ -89,6 +92,7 @@ const AttendanceQrScanner = ({ onRecorded }) => {
         { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.777 },
         (decodedText) => {
           if (submitLockRef.current) return;
+          submitLockRef.current = true;
           setManualCode(decodedText);
           stopCamera().then(() => submitCode(decodedText, true));
         },

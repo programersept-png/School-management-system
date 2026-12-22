@@ -15,7 +15,21 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  overflow-y: auto;
+  align-self: flex-start;
+  overflow: visible;
+}
+
+@media (min-width: 801px) and (max-width: 1100px) {
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(238px, 272px) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .mainContent {
+    width: 100%;
+    min-height: 100vh;
+  }
 }
 
 /* --- TOP HEADER --- */
@@ -500,9 +514,26 @@
 .profileGrid dt { margin-bottom: 5px; color: #64748b; font-size: 12px; font-weight: 600; }
 .profileGrid dd { margin: 0; color: #1e293b; font-size: 14px; font-weight: 600; }
 .reportActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.reportCard { min-width: 0; gap: 0; }
+.reportToolbar {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid #e2eaf6;
+  border-radius: 10px;
+  background: #f8fbff;
+}
 .assessmentReportControls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .assessmentReportControls label { color: #334155; font-size: 13px; font-weight: 650; }
-.assessmentReportControls select { min-width: 150px; min-height: 40px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #1e293b; font: inherit; }
+.assessmentReportControls select { min-width: 160px; min-height: 42px; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #1e293b; font: inherit; }
+.reportDescription { margin: 0; padding: 10px 12px; border-radius: 7px; background: #edf5ff; color: #24456f; font-size: 13px; font-weight: 600; line-height: 1.5; }
+.reportTableWrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 9px; }
+.reportTable { min-width: 620px; }
+.reportTable th { padding: 12px; background: #f1f5f9; color: #52657f; font-size: 12px; letter-spacing: .015em; }
+.reportTable td { padding: 12px; }
+.reportTable tbody tr:nth-child(even) { background: #fbfdff; }
+.reportTable th:nth-child(n + 3), .reportTable td:nth-child(n + 3) { white-space: nowrap; }
 .primaryButton, .secondaryButton {
   display: inline-flex;
   align-items: center;
@@ -593,7 +624,6 @@
 .messageItem h3 { margin: 9px 0 5px; color: #1e293b; font-size: 15px; }
 .messageItem p { margin: 0; color: #475569; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
 .unreadBadge { margin-top: 9px; background: #dbeafe; color: #1d4ed8; }
-.reportDescription { color: #475569; font-size: 14px; }
 .helpList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .helpList section { padding: 16px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fbfdff; }
 .helpList h3 { margin: 0 0 7px; color: #0b2265; font-size: 15px; }
@@ -632,6 +662,7 @@
   .middleRow, .bottomRow { grid-template-columns: 1fr; }
   .middleRow > :last-child, .bottomRow > :last-child { grid-column: auto; }
   .profileGrid, .helpList { grid-template-columns: 1fr; }
+  .assessmentReportControls { align-items: stretch; }
 }
 
 @media (max-width: 520px) {
@@ -644,6 +675,10 @@
   .profileInitials { width: 76px; height: 76px; flex-basis: 76px; font-size: 26px; }
   .table { min-width: 600px; }
   .whiteCard { min-width: 0; max-width: 100%; }
+  .reportToolbar { padding: 12px; }
+  .assessmentReportControls { display: grid; grid-template-columns: 1fr; align-items: stretch; gap: 9px; }
+  .assessmentReportControls select, .assessmentReportControls button { width: 100%; }
+  .reportTable { min-width: 0; }
   .statCard { padding: 14px 8px; }
   .statCard h2 { font-size: 21px; }
   .attendanceContent { height: auto; flex-direction: column; }
@@ -740,6 +775,20 @@
 :global(html[data-theme='dark']) .table th {
   background-color: var(--surface-soft);
   color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .reportToolbar {
+  border-color: var(--border-subtle);
+  background-color: var(--surface-soft);
+}
+
+:global(html[data-theme='dark']) .reportDescription {
+  background-color: rgba(37, 99, 235, .14);
+  color: #bfdbfe;
+}
+
+:global(html[data-theme='dark']) .reportTable tbody tr:nth-child(even) {
+  background-color: var(--surface-soft);
 }
 
 :global(html[data-theme='dark']) .secondaryButton,
@@ -1579,4 +1628,32 @@
 
 :global(html[data-theme='dark']) .assignmentsCard :is(button, input, select, textarea):focus-visible {
   outline-color: #93c5fd;
+}
+
+@media (max-width: 640px) {
+  .mainContent { width: 100%; min-width: 0; padding: 14px 12px 24px; gap: 14px; }
+  .pageTitle { min-width: 0; }
+  .pageTitle p { line-height: 1.45; overflow-wrap: anywhere; }
+  .whiteCard { min-width: 0; max-width: 100%; padding: 16px 12px; }
+  .tableWrap { overflow: visible; }
+  .table { display: block; width: 100%; min-width: 0; table-layout: auto; }
+  .table thead { display: none; }
+  .table tbody { display: grid; width: 100%; gap: 10px; }
+  .table tbody tr { display: block; width: 100%; padding: 4px 11px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+  .table td { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: auto; padding: 9px 0; border-bottom: 1px solid #e2e8f0; overflow-wrap: anywhere; }
+  .table td::before { color: #64748b; content: attr(data-label); font-size: 10px; font-weight: 700; letter-spacing: .02em; }
+  .table td:last-child { border-bottom: 0; }
+  .table td[colspan] { display: block; border: 0; }
+  .table td[colspan]::before { display: none; }
+  .reportActions { display: grid; grid-template-columns: 1fr; }
+  .reportActions button { width: 100%; min-height: 44px; }
+}
+
+:global(html[data-theme='dark']) .table tbody tr {
+  border-color: var(--border-subtle);
+  background: var(--surface);
+}
+
+:global(html[data-theme='dark']) .table td {
+  border-color: var(--border-subtle);
 }

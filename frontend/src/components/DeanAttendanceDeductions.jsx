@@ -37,6 +37,7 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
   const [className, setClassName] = useState('');
   const [date, setDate] = useState(getDateKey);
   const [assessmentId, setAssessmentId] = useState('');
+  const [bulkStatus, setBulkStatus] = useState('Present');
   const [lateDeduction, setLateDeduction] = useState('1');
   const [absentDeduction, setAbsentDeduction] = useState('');
   const [roster, setRoster] = useState(null);
@@ -189,8 +190,8 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
     resetFeedback();
   };
 
-  const markAllPresent = () => {
-    setEntries((current) => current.map((entry) => ({ ...entry, status: 'Present' })));
+  const markAllWithStatus = () => {
+    setEntries((current) => current.map((entry) => ({ ...entry, status: bulkStatus })));
     resetFeedback();
   };
 
@@ -328,10 +329,19 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
           <div className={styles.panelHeading}>
             <div><FaUsers /><h4>{className} attendance roster</h4></div>
             <div className={styles.headingActions}>
-              <button type="button" className={styles.secondaryButton} onClick={markAllPresent} disabled={!entries.length || saving}><FaCheckCircle /> Mark all present</button>
+              <label className={styles.bulkStatusControl}>
+                <span>Set all students to</span>
+                <select aria-label="Bulk attendance status" value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value)} disabled={!entries.length || saving}>
+                  {STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                </select>
+              </label>
+              <button type="button" className={styles.secondaryButton} onClick={markAllWithStatus} disabled={!entries.length || saving}>
+                <FaCheckCircle /> Mark all {bulkStatus.toLowerCase()}
+              </button>
               <button type="button" className={styles.secondaryButton} onClick={() => setRequestKey((value) => value + 1)} disabled={saving}><FaSyncAlt className={loading ? styles.spinning : ''} /> Reset changes</button>
             </div>
           </div>
+          <p className={styles.bulkHint}>After applying a status, add any student-specific reason in that student&apos;s Remark field.</p>
 
           {selectedAssessment && (
             <div className={styles.penaltySettings}>
@@ -388,7 +398,7 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
                           {entry.attendance?.source && <small className={styles.source}>Saved by {entry.attendance.markedByRole === 'dean_of_studies' ? 'Dean of Studies' : 'school staff'}</small>}
                           {rowError && <small id={errorId} className={styles.rowError}>{rowError}</small>}
                         </td>
-                        <td><input aria-label={`Remark for ${entry.name}`} value={entry.remarks} maxLength={250} placeholder="Optional note" onChange={(event) => updateEntry(entry._id, 'remarks', event.target.value)} disabled={saving} /></td>
+                        <td><input aria-label={`Remark for ${entry.name}`} value={entry.remarks} maxLength={250} placeholder={entry.status === 'Absent' ? 'Reason for absence' : entry.status === 'Late' ? 'Reason for late arrival' : 'Optional note'} onChange={(event) => updateEntry(entry._id, 'remarks', event.target.value)} disabled={saving} /></td>
                         <td>
                           {entry.mark ? (
                             <><strong>{formatMark(entry.mark.finalMarks)} / {formatMark(entry.mark.totalMarks)}</strong><small>Original {formatMark(entry.mark.originalMarks)} · Deducted {formatMark(entry.mark.deductionTotal)}</small></>

@@ -34,6 +34,8 @@
   font-size: 14px;
 }
 
+.headerActions { display: flex; align-items: center; gap: 12px; }
+
 .profileChip {
   display: inline-flex;
   align-items: center;
@@ -1921,3 +1923,42 @@
 :global(html[data-theme='dark']) .textButton {
   color: #93c5fd;
 }
+.studentDirectoryActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 150px; }
+.studentDirectoryActions button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 7px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.studentDirectoryActions button:disabled { cursor: wait; opacity: .6; }
+.studentDirectoryActions .studentDeleteAction { border-color: #fecaca; color: #b4232f; }
+.studentActionError, .studentActionNotice { margin: 8px 0; padding: 9px 11px; border-radius: 7px; font-size: 12px; }
+.studentActionError { border: 1px solid #fecaca; background: #fff1f2; color: #a62e36; }
+.studentActionNotice { border: 1px solid #a7f3d0; background: #effdf7; color: #087b58; }
+.studentConfirmBackdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 18px; background: rgba(15, 23, 42, .56); }
+.studentConfirmDialog { width: min(100%, 520px); box-sizing: border-box; padding: 30px; border: 1px solid #dbe3ed; border-radius: 18px; background: #fff; box-shadow: 0 24px 70px rgba(15, 23, 42, .3); }
+.studentConfirmIcon { display: grid; width: 48px; height: 48px; place-items: center; margin-bottom: 14px; border-radius: 15px; font-size: 19px; }
+.studentConfirmDeleteIcon { background: #fff1f2; color: #dc2626; }
+.studentConfirmDeactivateIcon { background: #eaf2ff; color: #2563eb; }
+.studentConfirmDialog h2 { margin: 0 0 8px; color: #1e3553; font-size: 21px; }
+.studentConfirmDialog > p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.55; }
+.studentConfirmDialog > p strong { color: #526783; }
+.studentConfirmActions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 26px; }
+.studentConfirmActions button { min-width: 108px; min-height: 46px; padding: 10px 17px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.studentConfirmActions button:disabled { cursor: wait; opacity: .65; }
+.studentConfirmCancel { border: 1px solid #cbd5e1; background: #fff; color: #334155; }
+.studentConfirmDelete { border: 1px solid #dc2626; background: #dc2626; color: #fff; }
+.studentConfirmDeactivate { border: 1px solid #2563eb; background: #2563eb; color: #fff; box-shadow: 0 5px 12px rgba(37, 99, 235, .2); }
+.markEditDialog { width: min(100%, 560px); }
+.markEditSummary { margin: 0 0 20px !important; }
+.markEditForm { display: grid; gap: 16px; margin-top: 18px; }
+.markEditForm label { display: grid; flex: 1; gap: 7px; min-width: 0; color: #334155; font-size: 13px; font-weight: 650; }
+.markEditDialog .markEditInputs { align-items: end; gap: 12px; }
+.markEditDialog .markEditInputs input { width: 100%; min-height: 44px; box-sizing: border-box; padding: 9px 11px; border-radius: 8px; font-size: 14px; }
+.markEditDialog .markEditInputs > span { padding-bottom: 11px; color: #64748b; }
+.markEditReasonLabel .markReasonInput { min-width: 0; min-height: 44px; box-sizing: border-box; margin: 0; padding: 9px 11px; font-size: 14px; }
+.classRankingGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 10px; margin: 14px 0; }
+.classRankingCard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fbff; }
+.classRankingCard h3 { grid-column: 1 / -1; margin: 0; color: #1e3553; font-size: 13px; }
+.classRankingCard > div { min-width: 0; padding: 9px; border-radius: 7px; background: #fff; }
+.classRankingCard span, .classRankingCard small { display: block; color: #64748b; font-size: 9px; }
+.classRankingCard strong { display: block; overflow: hidden; margin: 5px 0 3px; color: #1e3553; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.classRankingActions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px; }
+.classRankingActions button { padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #405572; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.classRankingActions button:disabled { cursor: not-allowed; opacity: .55; }
+.performanceHeaderActions { display: flex; flex-wrap: wrap; gap: 8px; }

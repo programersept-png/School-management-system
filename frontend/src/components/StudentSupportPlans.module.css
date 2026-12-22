@@ -590,6 +590,17 @@ textarea:focus-visible {
   gap: 15px;
 }
 
+.planAudienceNote {
+  margin: -4px 0 0;
+  padding: 11px 13px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .form label {
   display: flex;
   flex-direction: column;

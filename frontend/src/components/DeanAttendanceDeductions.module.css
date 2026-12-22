@@ -127,6 +127,47 @@
   gap: 9px;
 }
 
+.bulkStatusControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--attendance-muted);
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.bulkStatusControl select {
+  min-height: 39px;
+  padding: 8px 10px;
+  border: 1px solid #dbe3ee;
+  border-radius: 9px;
+  background: #fff;
+  color: #475569;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.bulkStatusControl select:focus {
+  border-color: #60a5fa;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+}
+
+.bulkStatusControl select:disabled {
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.bulkHint {
+  margin: -6px 0 14px;
+  color: var(--attendance-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .filters {
   display: grid;
   grid-template-columns: minmax(150px, .7fr) minmax(180px, .8fr) minmax(260px, 1.5fr);
@@ -595,6 +636,16 @@
 
   .headingActions {
     width: 100%;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .bulkStatusControl {
+    justify-content: space-between;
+  }
+
+  .bulkStatusControl select {
+    flex: 1;
   }
 
   .headingActions button,
@@ -630,6 +681,7 @@
 :global([data-theme='dark']) .filters select,
 :global([data-theme='dark']) .filters input,
 :global([data-theme='dark']) .penaltySettings input,
+:global([data-theme='dark']) .bulkStatusControl select,
 :global([data-theme='dark']) .table select,
 :global([data-theme='dark']) .table input,
 :global([data-theme='dark']) .secondaryButton {

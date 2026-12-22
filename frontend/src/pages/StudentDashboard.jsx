@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import AttendanceQrScanner from '../components/AttendanceQrScanner';
@@ -6,6 +6,7 @@ import StudentAssignments from '../components/StudentAssignments';
 import StudentOnlineAssessments from '../components/online-assessments/StudentAssessmentList';
 import api from '../services/api';
 import PortalMessages from '../components/PortalMessages';
+import NotificationBell from '../components/NotificationBell';
 import ProfilePictureEditor from '../components/ProfilePictureEditor';
 import StudentPublishedReport from '../components/StudentPublishedReport';
 import StudentAssessmentReportModal from '../components/StudentAssessmentReportModal';
@@ -197,6 +198,7 @@ const StudentDashboard = () => {
   const [activeTab, setActiveTab] = useState(() => (
     new URLSearchParams(window.location.search).get('tab') === 'online-assessments' ? 'Online Assessments' : 'Dashboard'
   ));
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -214,6 +216,14 @@ const StudentDashboard = () => {
   const [studentAssessmentReport, setStudentAssessmentReport] = useState(null);
   const [assessmentReportLoading, setAssessmentReportLoading] = useState(false);
   const [assessmentReportError, setAssessmentReportError] = useState('');
+  const initialScrollReset = useRef(false);
+
+  useEffect(() => {
+    if (loading || initialScrollReset.current) return;
+    initialScrollReset.current = true;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.querySelector('main')?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [loading]);
 
   useEffect(() => {
     const syncSession = () => {
@@ -302,10 +312,21 @@ const StudentDashboard = () => {
   }, [user, activeTab, refreshKey]);
 
   const profile = data?.profile;
+  const reportCardLearner = data?.reportCard?.learner;
   useEffect(() => {
     setProfileImageFailed(false);
   }, [profile?.profilePic]);
   const marks = useMemo(() => data?.marks || [], [data]);
+  const reportTermMarks = useMemo(() => (
+    assessmentReportTerm === 'Annual' ? marks : marks.filter((mark) => mark.term === assessmentReportTerm)
+  ), [marks, assessmentReportTerm]);
+  const reportTermAverage = reportTermMarks.length
+    ? Math.round((reportTermMarks.reduce((total, mark) => total + mark.percentage, 0) / reportTermMarks.length) * 10) / 10
+    : null;
+  const termPublishedReports = useMemo(
+    () => publishedReports.filter((report) => report.term === assessmentReportTerm),
+    [publishedReports, assessmentReportTerm]
+  );
   const conductRecords = useMemo(() => data?.conductRecords || [], [data]);
   const attendance = data?.attendance || { records: [], counts: {}, total: 0, percentage: null };
   const messages = data?.messages || [];
@@ -407,10 +428,10 @@ const StudentDashboard = () => {
     setData((current) => current ? { ...current, profile: { ...current.profile, profilePic } } : current);
   };
 
-  const downloadReport = () => {
+  const downloadReport = (reportMarks = marks, reportTerm = 'All terms') => {
     const rows = [
       ['Subject', 'Assessment', 'Term', 'Score', 'Percentage', 'Date'],
-      ...marks.map((mark) => [
+      ...reportMarks.map((mark) => [
         mark.subject,
         mark.testName || 'Assessment',
         mark.term,
@@ -423,7 +444,8 @@ const StudentDashboard = () => {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${profile?.studentId || 'student'}-academic-report.csv`;
+    const safeTerm = reportTerm.toLowerCase().replace(/\s+/g, '-');
+    link.download = `${profile?.studentId || 'student'}-${safeTerm}-academic-report.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -528,10 +550,10 @@ const StudentDashboard = () => {
             </div>
           </div>
         </article>
-        <article className={`${styles.statCard} ${styles.bgBlue}`}><FaBook className={styles.statIcon} /><p>My Average</p><h2>{data?.average === null ? '—' : `${data?.average}%`}</h2></article>
-        <article className={`${styles.statCard} ${styles.bgGreen}`}><FaCalendarCheck className={styles.statIcon} /><p>Attendance</p><h2>{attendance.percentage === null ? '—' : `${attendance.percentage}%`}</h2></article>
-        <article className={`${styles.statCard} ${styles.bgPurple}`}><FaTrophy className={styles.statIcon} /><p>Position</p><h2>{ordinal(profile?.position)}</h2></article>
-        <article className={`${styles.statCard} ${styles.bgOrange}`}><FaStar className={styles.statIcon} /><p>Behaviour</p><h2>{profile?.behaviorStatus || '—'}</h2></article>
+        <article className={`${styles.statCard} ${styles.bgBlue}`}><FaBook className={styles.statIcon} /><p>My Average</p><h2>{reportCardLearner?.percentage ?? (data?.average === null ? '—' : data?.average)}{reportCardLearner?.percentage != null || data?.average !== null ? '%' : ''}</h2></article>
+        <article className={`${styles.statCard} ${styles.bgGreen}`}><FaCalendarCheck className={styles.statIcon} /><p>Attendance</p><h2>{reportCardLearner?.attendance?.percentage ?? (attendance.percentage === null ? '—' : attendance.percentage)}{reportCardLearner?.attendance?.percentage != null || attendance.percentage !== null ? '%' : ''}</h2></article>
+        <article className={`${styles.statCard} ${styles.bgPurple}`}><FaTrophy className={styles.statIcon} /><p>Position</p><h2>{ordinal(reportCardLearner?.position ?? profile?.position)}</h2></article>
+        <article className={`${styles.statCard} ${styles.bgOrange}`}><FaStar className={styles.statIcon} /><p>Behaviour</p><h2>{reportCardLearner?.behaviorStatus || profile?.behaviorStatus || '—'}</h2></article>
       </section>
 
       <section className={styles.middleRow}>
@@ -592,7 +614,7 @@ const StudentDashboard = () => {
           {subjects.length ? (
             <div className={styles.tableWrap}><table className={styles.table}>
               <thead><tr><th>Subject</th><th>Teacher</th><th>Average</th></tr></thead>
-              <tbody>{subjects.slice(0, 5).map((subject) => <tr key={subject.subject}><td>{subject.subject}</td><td>{subject.teachers || '—'}</td><td>{subject.average}%</td></tr>)}</tbody>
+              <tbody>{subjects.slice(0, 5).map((subject) => <tr key={subject.subject}><td data-label="Subject">{subject.subject}</td><td data-label="Teacher">{subject.teachers || '—'}</td><td data-label="Average">{subject.average}%</td></tr>)}</tbody>
             </table></div>
           ) : <EmptyState>No subjects are available from your marks yet.</EmptyState>}
         </article>
@@ -600,14 +622,14 @@ const StudentDashboard = () => {
           <div className={styles.cardHeader}><h2 className={styles.cardTitle}><FaStar /> Recent Marks</h2><button type="button" className={styles.viewAllLink} onClick={() => setActiveTab('My Marks')}>View all →</button></div>
           <div className={styles.tableWrap}><table className={styles.table}>
             <thead><tr><th>Subject</th><th>Assessment</th><th>Score</th></tr></thead>
-            <tbody>{marks.length ? marks.slice(0, 5).map((mark) => <tr key={mark._id}><td>{mark.subject}</td><td>{mark.testName || 'Assessment'}</td><td>{mark.marks}/{mark.totalMarks} ({mark.percentage}%)</td></tr>) : <tr><td colSpan="3" className={styles.emptyState}>No marks recorded.</td></tr>}</tbody>
+            <tbody>{marks.length ? marks.slice(0, 5).map((mark) => <tr key={mark._id}><td data-label="Subject">{mark.subject}</td><td data-label="Assessment">{mark.testName || 'Assessment'}</td><td data-label="Score">{mark.marks}/{mark.totalMarks} ({mark.percentage}%)</td></tr>) : <tr><td colSpan="3" className={styles.emptyState}>No marks recorded.</td></tr>}</tbody>
           </table></div>
         </article>
         <article className={styles.whiteCard}>
           <div className={styles.cardHeader}><h2 className={styles.cardTitle}><FaBolt /> Quick Actions</h2></div>
           <div className={styles.quickActionsGrid}>
             <button type="button" className={`${styles.qaBtn} ${styles.qaBlue}`} onClick={() => setActiveTab('My Marks')}><FaChartBar /> View My Marks</button>
-            <button type="button" className={`${styles.qaBtn} ${styles.qaGreen}`} onClick={downloadReport}><FaFileAlt /> Download Report</button>
+            <button type="button" className={`${styles.qaBtn} ${styles.qaGreen}`} onClick={() => downloadReport()}><FaFileAlt /> Download Report</button>
             <button type="button" className={`${styles.qaBtn} ${styles.qaPurple}`} onClick={() => setActiveTab('Messages')}><FaEnvelope /> Send Message</button>
             <button type="button" className={`${styles.qaBtn} ${styles.qaBlue}`} onClick={() => setActiveTab('QR Check-in')}><FaQrcode /> QR Check-in</button>
             <button type="button" className={`${styles.qaBtn} ${styles.qaOrange}`} onClick={() => setActiveTab('Settings')}><FaCog /> Settings</button>
@@ -654,10 +676,10 @@ const StudentDashboard = () => {
               <SummaryCard title="Subjects" value={subjects.length} />
             </div>
             <article className={styles.whiteCard}>
-              <SectionHeading title="All marks" description="Assessment scores entered by your teachers." actions={<button type="button" className={styles.secondaryButton} onClick={downloadReport} disabled={!marks.length}><FaDownload /> Export report</button>} />
+              <SectionHeading title="All marks" description="Assessment scores entered by your teachers." actions={<button type="button" className={styles.secondaryButton} onClick={() => downloadReport()} disabled={!marks.length}><FaDownload /> Export report</button>} />
               <div className={styles.tableWrap}><table className={styles.table}>
                 <thead><tr><th>Subject</th><th>Assessment</th><th>Term</th><th>Teacher</th><th>Score</th><th>Date</th></tr></thead>
-                <tbody>{marks.length ? marks.map((mark) => <tr key={mark._id}><td>{mark.subject}</td><td>{mark.testName || 'Assessment'}</td><td>{mark.term}</td><td>{mark.enteredBy?.name || '—'}</td><td>{mark.marks}/{mark.totalMarks} ({mark.percentage}%)</td><td>{formatMarkDate(mark)}</td></tr>) : <tr><td colSpan="6" className={styles.emptyState}>No marks recorded yet.</td></tr>}</tbody>
+                <tbody>{marks.length ? marks.map((mark) => <tr key={mark._id}><td data-label="Subject">{mark.subject}</td><td data-label="Assessment">{mark.testName || 'Assessment'}</td><td data-label="Term">{mark.term}</td><td data-label="Teacher">{mark.enteredBy?.name || '—'}</td><td data-label="Score">{mark.marks}/{mark.totalMarks} ({mark.percentage}%)</td><td data-label="Date">{formatMarkDate(mark)}</td></tr>) : <tr><td colSpan="6" className={styles.emptyState}>No marks recorded yet.</td></tr>}</tbody>
               </table></div>
             </article>
             <article className={styles.whiteCard}>
@@ -675,15 +697,15 @@ const StudentDashboard = () => {
               <tbody>{conductRecords.length ? conductRecords.map((record) => {
                 const disciplineDeductions = (record.adjustments || []).filter((adjustment) => adjustment.sourceMarkDeductionId);
                 return <tr key={record._id}>
-                  <td>{record.academicYear}</td>
-                  <td>{record.term}</td>
-                  <td>{record.originalMarks} / {record.maximumMarks}</td>
-                  <td>{disciplineDeductions.length ? disciplineDeductions.map((adjustment, index) => (
+                  <td data-label="Academic year">{record.academicYear}</td>
+                  <td data-label="Term">{record.term}</td>
+                  <td data-label="Original score">{record.originalMarks} / {record.maximumMarks}</td>
+                  <td data-label="Discipline deductions">{disciplineDeductions.length ? disciplineDeductions.map((adjustment, index) => (
                     <span key={`${adjustment.sourceMarkDeductionId}-${index}`} className={styles.conductDeduction}>
                       −{Math.abs(Number(adjustment.delta))}{adjustment.sourceAssessmentName ? ` from ${adjustment.sourceAssessmentName}` : ''} · {adjustment.reason}{adjustment.adjustedAt ? ` · ${formatDate(adjustment.adjustedAt)}` : ''}
                     </span>
                   )) : 'None'}</td>
-                  <td><strong>{record.marks} / {record.maximumMarks}</strong></td>
+                  <td data-label="Final score"><strong>{record.marks} / {record.maximumMarks}</strong></td>
                 </tr>;
               }) : <tr><td colSpan="5" className={styles.emptyState}>No conduct marks have been recorded yet.</td></tr>}</tbody>
             </table></div>
@@ -709,7 +731,7 @@ const StudentDashboard = () => {
               <SectionHeading title="Attendance history" description="Attendance entries recorded by school staff." />
               <div className={styles.tableWrap}><table className={styles.table}>
                 <thead><tr><th>Date</th><th>Status</th><th>Remarks</th></tr></thead>
-                <tbody>{attendance.records.length ? attendance.records.map((record) => <tr key={record._id}><td>{formatDate(record.date)}</td><td><span className={record.status === 'Present' ? styles.presentBadge : record.status === 'Absent' ? styles.absentBadge : styles.lateBadge}>{record.status}</span></td><td>{record.remarks || '—'}</td></tr>) : <tr><td colSpan="3" className={styles.emptyState}>No attendance entries have been recorded.</td></tr>}</tbody>
+                <tbody>{attendance.records.length ? attendance.records.map((record) => <tr key={record._id}><td data-label="Date">{formatDate(record.date)}</td><td data-label="Status"><span className={record.status === 'Present' ? styles.presentBadge : record.status === 'Absent' ? styles.absentBadge : styles.lateBadge}>{record.status}</span></td><td data-label="Remarks">{record.remarks || '—'}</td></tr>) : <tr><td colSpan="3" className={styles.emptyState}>No attendance entries have been recorded.</td></tr>}</tbody>
               </table></div>
             </article>
           </>
@@ -720,7 +742,7 @@ const StudentDashboard = () => {
             <SectionHeading title="My Classes & Subjects" description={`Class ${profile.class || 'not set'}${profile.stream ? ` · ${profile.stream} stream` : ''}. Subject information is based on your recorded assessments.`} />
             {subjects.length ? <div className={styles.tableWrap}><table className={styles.table}>
               <thead><tr><th>Subject</th><th>Teacher(s)</th><th>Assessment count</th><th>Term(s)</th><th>Average</th></tr></thead>
-              <tbody>{subjects.map((subject) => <tr key={subject.subject}><td>{subject.subject}</td><td>{subject.teachers || 'Not listed'}</td><td>{subject.assessments}</td><td>{subject.terms || '—'}</td><td>{subject.average}%</td></tr>)}</tbody>
+              <tbody>{subjects.map((subject) => <tr key={subject.subject}><td data-label="Subject">{subject.subject}</td><td data-label="Teacher(s)">{subject.teachers || 'Not listed'}</td><td data-label="Assessment count">{subject.assessments}</td><td data-label="Term(s)">{subject.terms || '—'}</td><td data-label="Average">{subject.average}%</td></tr>)}</tbody>
             </table></div> : <EmptyState>No class subjects are available yet. Subjects will appear here after assessments are recorded.</EmptyState>}
           </article>
         );
@@ -735,45 +757,55 @@ const StudentDashboard = () => {
       case 'Reports':
         return (
           <>
-            <div className={styles.summaryRow}><SummaryCard title="Average score" value={data.average === null ? '—' : `${data.average}%`} /><SummaryCard title="Assessments" value={marks.length} /><SummaryCard title="Attendance" value={attendance.percentage === null ? '—' : `${attendance.percentage}%`} /><SummaryCard title="Behaviour" value={profile.behaviorStatus || '—'} /></div>
-            <article className={styles.whiteCard}>
-              <SectionHeading title="Academic report" description="Download a CSV copy of your assessment results." actions={<button type="button" className={styles.primaryButton} onClick={downloadReport} disabled={!marks.length}><FaDownload /> Download CSV</button>} />
-              {marks.length ? <p className={styles.reportDescription}>The report includes each assessment, subject, term, score, percentage, and date. {marks.length} assessment(s) are included.</p> : <EmptyState>No assessment results are available for a report.</EmptyState>}
-            </article>
-            <article className={styles.whiteCard}>
-              <SectionHeading title="Learner's assessment report" description="View the report card generated for you by the Headmaster or Dean of Studies. Choose a term to open your report." />
-              <div className={styles.assessmentReportControls}>
-                <label htmlFor="student-assessment-report-term">Report term</label>
-                <select
-                  id="student-assessment-report-term"
-                  value={assessmentReportTerm}
-                  onChange={(event) => {
-                    setAssessmentReportTerm(event.target.value);
-                    setStudentAssessmentReport(null);
-                    setAssessmentReportError('');
-                  }}
-                >
-                  <option>Term 1</option>
-                  <option>Term 2</option>
-                  <option>Term 3</option>
-                  <option>Annual</option>
-                </select>
-                <button type="button" className={styles.primaryButton} onClick={loadStudentAssessmentReport} disabled={assessmentReportLoading}>
-                  <FaFileAlt /> {assessmentReportLoading ? 'Loading report…' : 'View report card'}
-                </button>
+            <div className={styles.summaryRow}><SummaryCard title={`${assessmentReportTerm} average`} value={reportTermAverage === null ? '—' : `${reportTermAverage}%`} /><SummaryCard title="Assessments" value={reportTermMarks.length} /><SummaryCard title="Attendance" value={attendance.percentage === null ? '—' : `${attendance.percentage}%`} /><SummaryCard title="Behaviour" value={profile.behaviorStatus || '—'} /></div>
+            <article className={`${styles.whiteCard} ${styles.reportCard}`}>
+              <SectionHeading title="Academic report" description="Choose a term to review your results and open your generated report card." />
+              <div className={styles.reportToolbar}>
+                <div className={styles.assessmentReportControls}>
+                  <label htmlFor="student-assessment-report-term">Report term</label>
+                  <select
+                    id="student-assessment-report-term"
+                    value={assessmentReportTerm}
+                    onChange={(event) => {
+                      setAssessmentReportTerm(event.target.value);
+                      setStudentAssessmentReport(null);
+                      setAssessmentReportError('');
+                    }}
+                  >
+                    <option>Term 1</option>
+                    <option>Term 2</option>
+                    <option>Term 3</option>
+                    <option>Annual</option>
+                  </select>
+                  <button type="button" className={styles.secondaryButton} onClick={() => downloadReport(reportTermMarks, assessmentReportTerm)} disabled={!reportTermMarks.length}>
+                    <FaDownload /> Download CSV
+                  </button>
+                  <button type="button" className={styles.primaryButton} onClick={loadStudentAssessmentReport} disabled={assessmentReportLoading}>
+                    <FaFileAlt /> {assessmentReportLoading ? 'Loading report…' : 'View report card'}
+                  </button>
+                </div>
+                <p className={styles.reportDescription} aria-live="polite">{reportTermMarks.length
+                  ? `${reportTermMarks.length} assessment(s) for ${assessmentReportTerm}${reportTermAverage === null ? '.' : ` · Average score ${reportTermAverage}%.`}`
+                  : `No assessment results are available for ${assessmentReportTerm}.`}</p>
               </div>
               {assessmentReportError && <p className={styles.errorBanner} role="alert">{assessmentReportError}</p>}
+              <div className={`${styles.tableWrap} ${styles.reportTableWrap}`}><table className={`${styles.table} ${styles.reportTable}`}>
+                <thead><tr><th>Subject</th><th>Assessment</th><th>Score</th><th>Percentage</th><th>Date</th></tr></thead>
+                <tbody>{reportTermMarks.length ? reportTermMarks.map((mark) => <tr key={mark._id}>
+                  <td data-label="Subject">{mark.subject}</td><td data-label="Assessment">{mark.testName || 'Assessment'}</td><td data-label="Score">{mark.marks}/{mark.totalMarks}</td><td data-label="Percentage">{mark.percentage}%</td><td data-label="Date">{formatMarkDate(mark)}</td>
+                </tr>) : <tr><td colSpan="5" className={styles.emptyState}>No results for this term.</td></tr>}</tbody>
+              </table></div>
             </article>
-            <article className={styles.whiteCard}>
-              <SectionHeading title="Published school reports" description="View reports published by the Headmaster or Dean of Studies online, or download a copy." />
+            <article className={`${styles.whiteCard} ${styles.reportCard}`}>
+              <SectionHeading title={`${assessmentReportTerm} published reports`} description={`View reports published by the Headmaster or Dean of Studies for ${assessmentReportTerm}, or download a copy.`} />
               {publishedReportsLoading ? <EmptyState>Loading published reports…</EmptyState>
-                : publishedReportsError ? <p role="alert" className={styles.reportDescription}>{publishedReportsError}</p>
-                  : publishedReports.length ? <div className={styles.tableWrap}><table className={styles.table}>
+                  : publishedReportsError ? <p role="alert" className={styles.errorBanner}>{publishedReportsError}</p>
+                  : termPublishedReports.length ? <div className={`${styles.tableWrap} ${styles.reportTableWrap}`}><table className={`${styles.table} ${styles.reportTable}`}>
                     <thead><tr><th>Report</th><th>Format</th><th>Year</th><th>Term</th><th>Generated by</th><th>Published</th><th>Actions</th></tr></thead>
-                    <tbody>{publishedReports.map((report) => <tr key={report._id}>
-                      <td>{report.reportTypeLabel}</td><td>{report.format || 'CSV'}</td><td>{report.academicYear}</td><td>{report.term}</td>
-                      <td>{report.generatedBy || 'School staff'}</td><td>{formatDate(report.publishedAt)}</td>
-                      <td>
+                    <tbody>{termPublishedReports.map((report) => <tr key={report._id}>
+                      <td data-label="Report">{report.reportTypeLabel}</td><td data-label="Format">{report.format || 'CSV'}</td><td data-label="Year">{report.academicYear}</td><td data-label="Term">{report.term}</td>
+                      <td data-label="Generated by">{report.generatedBy || 'School staff'}</td><td data-label="Published">{formatDate(report.publishedAt)}</td>
+                      <td data-label="Actions">
                         <div className={styles.reportActions}>
                           <button type="button" className={styles.secondaryButton} onClick={() => setViewingPublishedReport(report)}><FaFileAlt /> View</button>
                           <button type="button" className={styles.secondaryButton} onClick={() => downloadPublishedReport(report)}><FaDownload /> Download</button>
@@ -781,7 +813,7 @@ const StudentDashboard = () => {
                       </td>
                     </tr>)}</tbody>
                   </table></div>
-                    : <EmptyState>No published reports are available for you yet.</EmptyState>}
+                    : <EmptyState>No published reports are available for {assessmentReportTerm}.</EmptyState>}
             </article>
             {viewingPublishedReport && (
               <StudentPublishedReport
@@ -806,7 +838,7 @@ const StudentDashboard = () => {
               <SectionHeading title="Behaviour history" description="Discipline incidents recorded for your student account." />
               <div className={styles.tableWrap}><table className={styles.table}>
                 <thead><tr><th>Date</th><th>Issue</th><th>Severity</th><th>Action taken</th></tr></thead>
-                <tbody>{incidents.length ? incidents.map((incident) => <tr key={incident._id}><td>{formatDate(incident.date)}</td><td>{incident.issue}</td><td><span className={incident.severity === 'Serious' ? styles.absentBadge : styles.lateBadge}>{incident.severity}</span></td><td>{incident.actionTaken || 'Pending'}</td></tr>) : <tr><td colSpan="4" className={styles.emptyState}>No behaviour incidents have been recorded.</td></tr>}</tbody>
+                <tbody>{incidents.length ? incidents.map((incident) => <tr key={incident._id}><td data-label="Date">{formatDate(incident.date)}</td><td data-label="Issue">{incident.issue}</td><td data-label="Severity"><span className={incident.severity === 'Serious' ? styles.absentBadge : styles.lateBadge}>{incident.severity}</span></td><td data-label="Action taken">{incident.actionTaken || 'Pending'}</td></tr>) : <tr><td colSpan="4" className={styles.emptyState}>No behaviour incidents have been recorded.</td></tr>}</tbody>
               </table></div>
             </article>
           </>
@@ -860,6 +892,13 @@ const StudentDashboard = () => {
     }
   };
 
+  const renderUnavailableState = () => (
+    <article className={styles.whiteCard}>
+      <SectionHeading title="Student information unavailable" description="The page could not display your student records. Retry to load the latest information." />
+      <button type="button" className={styles.secondaryButton} onClick={() => setRefreshKey((current) => current + 1)}>Retry</button>
+    </article>
+  );
+
   if (!user?.token || user.role !== 'student') return null;
 
   return (
@@ -881,12 +920,12 @@ const StudentDashboard = () => {
           <div className={styles.pageTitle}><h1>{activeTab === 'Dashboard' ? 'Student Portal' : activeTab}</h1><p>Mubuga Technical Secondary School · Learn · Achieve · Excel</p></div>
           <div className={styles.headerRight}>
             <div className={styles.dateBox}><FaCalendarAlt /><span>{new Date().toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}</span></div>
-            <button type="button" className={styles.iconBtn} aria-label={`${unreadCount} unread messages`} onClick={() => setActiveTab('Messages')}><FaBell />{unreadCount > 0 && <span className={styles.badge}>{unreadCount}</span>}</button>
+            <NotificationBell />
           </div>
         </header>
         {error && <div className={styles.errorBanner} role="alert">{error}</div>}
         {notice && <div className={styles.successBanner} role="status">{notice}</div>}
-        {loading ? <article className={styles.whiteCard}><p className={styles.emptyState}>Loading your student information…</p></article> : data && renderTab()}
+        {loading ? <article className={styles.whiteCard}><p className={styles.emptyState}>Loading your student information…</p></article> : data ? (renderTab() || renderUnavailableState()) : renderUnavailableState()}
         {activeTab === 'Dashboard' && !loading && <footer className={styles.bottomBanner}><span><strong>Keep learning.</strong> Your progress is updated from school records.</span><strong>Mubuga Technical Secondary School</strong></footer>}
       </main>
       {logoutOpen && (
@@ -911,12 +950,5 @@ const SectionHeading = ({ title, description, actions }) => (
 const SummaryCard = ({ title, value }) => (
   <article className={styles.summaryCard}><span>{title}</span><strong>{value}</strong></article>
 );
-
-const displayRole = (role) => ({
-  teacher: 'Teacher',
-  headmaster: 'Headmaster',
-  dean_of_studies: 'Dean of Studies',
-  dean_of_discipline: 'Dean of Discipline'
-}[role] || role || 'Staff');
 
 export default StudentDashboard;

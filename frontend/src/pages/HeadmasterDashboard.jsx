@@ -5,13 +5,16 @@ import LearnerAssessmentReport from '../components/LearnerAssessmentReport';
 import LearnerReportApprovalRequests from '../components/LearnerReportApprovalRequests';
 import ReportsModule from '../components/ReportsModule';
 import ProfilePictureEditor from '../components/ProfilePictureEditor';
+import StudentPublishedReport from '../components/StudentPublishedReport';
 import api from '../services/api';
+import { downloadClassPerformance, printAllClassPerformance, printClassPerformance } from '../utils/classPerformance';
 import PortalMessages from '../components/PortalMessages';
+import NotificationBell from '../components/NotificationBell';
 import styles from './HeadmasterDashboard.module.css';
 import {
   FaBell, FaChartBar, FaClipboardList, FaCog, FaEnvelope, FaExclamationTriangle,
   FaFileAlt, FaInfoCircle, FaPlus, FaShieldAlt, FaUsers, FaCalendarCheck,
-  FaUserTie, FaUserCheck, FaTrophy, FaStar
+  FaUserTie, FaUserCheck, FaTrophy, FaStar, FaPowerOff, FaTrash, FaEdit
 } from 'react-icons/fa';
 
 const tabs = [
@@ -341,14 +344,43 @@ const ReportsContent = ({ data, onGenerate }) => (
   </>
 );
 
-const StudentDirectoryContent = ({ students }) => {
+const StudentDirectoryContent = ({ students, onRefresh }) => {
   const [search, setSearch] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [actionNotice, setActionNotice] = useState('');
+  const [actionId, setActionId] = useState('');
+  const [pendingStudentAction, setPendingStudentAction] = useState(null);
   const directory = Array.isArray(students) ? students : [];
   const filtered = directory.filter((student) => (
     `${student.name || ''} ${student.studentId || ''} ${student.parentGuardianName || ''} ${student.parentGuardianPhone || ''} ${student.class || ''}`
       .toLowerCase()
       .includes(search.trim().toLowerCase())
   ));
+
+  const performStudentAction = async (student, action) => {
+    setActionId(student._id);
+    setActionError('');
+    setActionNotice('');
+    try {
+      const { data } = action === 'delete'
+        ? await api.delete(`/student-directory/records/${student._id}`)
+        : await api.patch(`/student-directory/records/${student._id}/status`, { isActive: action === 'activate' });
+      setActionNotice(data.message);
+      setPendingStudentAction(null);
+      onRefresh();
+    } catch (requestError) {
+      setActionError(requestError.response?.data?.message || (action === 'delete' ? 'Unable to delete this student account.' : 'Unable to update this student account.'));
+    } finally {
+      setActionId('');
+    }
+  };
+
+  const toggleStudentStatus = (student) => {
+    if (student.isActive === false) performStudentAction(student, 'activate');
+    else setPendingStudentAction({ student, action: 'deactivate' });
+  };
+
+  const deleteStudent = (student) => setPendingStudentAction({ student, action: 'delete' });
 
   return (
     <div className={styles.card}>
@@ -362,25 +394,40 @@ const StudentDirectoryContent = ({ students }) => {
           placeholder="Search name, student ID, class, or parent"
         />
       </div>
+      {actionError && !pendingStudentAction && <p className={styles.studentActionError} role="alert">{actionError}</p>}
+      {actionNotice && <p className={styles.studentActionNotice} role="status">{actionNotice}</p>}
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Parent / guardian</th><th>Phone</th><th>Email</th><th>Admission</th></tr></thead>
+          <thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Parent / guardian</th><th>Phone</th><th>Email</th><th>Admission</th><th>Actions</th></tr></thead>
           <tbody>
             {filtered.map((student) => (
               <tr key={student._id}>
                 <td>{student.studentId || '—'}</td>
-                <td><strong>{student.name}</strong></td>
+                <td><strong>{student.name}</strong>{student.source === 'Student account' && <small>{student.isActive === false ? 'Inactive' : 'Active'}</small>}</td>
                 <td>{student.class || 'Unassigned'}</td>
                 <td>{student.parentGuardianName || '—'}</td>
                 <td>{student.parentGuardianPhone || '—'}</td>
                 <td>{student.parentGuardianEmail || '—'}</td>
                 <td>{student.admissionNumber || '—'}{student.admissionStatus ? <small>{student.admissionStatus}</small> : null}</td>
+                <td>{student.source === 'Student account' && <div className={styles.studentDirectoryActions}><button type="button" onClick={() => toggleStudentStatus(student)} disabled={actionId === student._id}><FaPowerOff /> {student.isActive === false ? 'Activate' : 'Deactivate'}</button><button type="button" className={styles.studentDeleteAction} onClick={() => deleteStudent(student)} disabled={actionId === student._id}><FaTrash /> Delete</button></div>}</td>
               </tr>
             ))}
           </tbody>
         </table>
         {!filtered.length && <EmptyState>{directory.length ? 'No students match this search.' : 'No registered students are available.'}</EmptyState>}
       </div>
+      {pendingStudentAction && <div className={styles.studentConfirmBackdrop} onMouseDown={(event) => event.target === event.currentTarget && !actionId && setPendingStudentAction(null)}>
+        <section className={styles.studentConfirmDialog} role="dialog" aria-modal="true" aria-labelledby="student-action-title" aria-describedby="student-action-description" onKeyDown={(event) => event.key === 'Escape' && !actionId && setPendingStudentAction(null)}>
+          <span className={`${styles.studentConfirmIcon} ${pendingStudentAction.action === 'delete' ? styles.studentConfirmDeleteIcon : styles.studentConfirmDeactivateIcon}`}>{pendingStudentAction.action === 'delete' ? <FaTrash /> : <FaPowerOff />}</span>
+          <h2 id="student-action-title">{pendingStudentAction.action === 'delete' ? 'Delete student account?' : 'Deactivate student account?'}</h2>
+          <p id="student-action-description"><strong>{pendingStudentAction.student.name}</strong>{pendingStudentAction.action === 'delete' ? "'s account and linked school records will be permanently deleted, and they will no longer be able to sign in." : "'s account will be deactivated, and they will no longer be able to sign in."}</p>
+          {actionError && <p className={styles.studentActionError} role="alert">{actionError}</p>}
+          <div className={styles.studentConfirmActions}>
+            <button type="button" className={styles.studentConfirmCancel} autoFocus onClick={() => { setPendingStudentAction(null); setActionError(''); }} disabled={Boolean(actionId)}>Cancel</button>
+            <button type="button" className={pendingStudentAction.action === 'delete' ? styles.studentConfirmDelete : styles.studentConfirmDeactivate} onClick={() => performStudentAction(pendingStudentAction.student, pendingStudentAction.action)} disabled={Boolean(actionId)}>{actionId ? 'Working…' : pendingStudentAction.action === 'delete' ? 'Delete student' : 'Deactivate'}</button>
+          </div>
+        </section>
+      </div>}
     </div>
   );
 };
@@ -390,7 +437,9 @@ const PerformanceContent = ({ students }) => {
   const [classFilter, setClassFilter] = useState('');
   const [standingFilter, setStandingFilter] = useState('all');
   const [sortBy, setSortBy] = useState('average-desc');
-  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [viewingReport, setViewingReport] = useState(null);
+  const [viewLoadingId, setViewLoadingId] = useState('');
+  const [viewError, setViewError] = useState('');
   const studentList = Array.isArray(students) ? students : [];
   const classes = [...new Set(studentList.map((student) => student.class).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right));
@@ -400,6 +449,28 @@ const PerformanceContent = ({ students }) => {
     : null;
   const atRiskCount = assessedStudents.filter((student) => student.average < 50).length;
   const selfRegisteredCount = studentList.filter((student) => student.registrationSource === 'teacher_code').length;
+  const rankedStudentsByClass = new Map();
+  assessedStudents.forEach((student) => {
+    const className = student.class || 'Unassigned';
+    const ranked = rankedStudentsByClass.get(className) || [];
+    ranked.push(student);
+    rankedStudentsByClass.set(className, ranked);
+  });
+  const classRankings = classes.map((className) => {
+    const ranked = [...(rankedStudentsByClass.get(className) || [])]
+      .sort((left, right) => right.average - left.average || left.name.localeCompare(right.name));
+    const marks = ranked.flatMap((student) => student.results || []).filter((result) => Number.isFinite(result.percentage));
+    const passedMarks = marks.filter((result) => result.percentage >= 50).length;
+    return {
+      className,
+      students: ranked,
+      topStudent: ranked[0],
+      lowestStudent: ranked[ranked.length - 1],
+      averagePercentage: marks.length ? Math.round((marks.reduce((sum, result) => sum + result.percentage, 0) / marks.length) * 10) / 10 : null,
+      passRate: marks.length ? Math.round((passedMarks / marks.length) * 1000) / 10 : null,
+      studentsWithMarks: ranked.length
+    };
+  });
   const search = query.trim().toLowerCase();
   const filtered = studentList
     .filter((student) => (
@@ -420,9 +491,81 @@ const PerformanceContent = ({ students }) => {
       if (sortBy === 'name-desc') return right.name.localeCompare(left.name);
       return (right.average ?? -Infinity) - (left.average ?? -Infinity) || left.name.localeCompare(right.name);
     });
-  const selectedStudent = filtered.find((student) => student.studentId === selectedStudentId)
-    || filtered[0]
-    || null;
+  const viewStudentReport = async (student) => {
+    setViewLoadingId(student.studentId);
+    setViewError('');
+    try {
+      const { data } = await api.get(`/headmaster/performance/${student.studentId}/report-card`);
+      setViewingReport(data.report);
+    } catch (requestError) {
+      setViewError(requestError.response?.data?.message || `Unable to load ${student.name}'s report card.`);
+    } finally {
+      setViewLoadingId('');
+    }
+  };
+
+  const downloadStudentReport = (report) => {
+    const payload = report.payload || {};
+    const card = payload.kind === 'class-report-cards'
+      ? payload.cards?.[0]
+      : payload.learner ? { learner: payload.learner } : null;
+    const learner = card?.learner;
+    const columns = card?.columns || payload.columns || [];
+    const reportRows = card?.rows || payload.rows || [];
+    const csvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['Report', report.reportTypeLabel || payload.title || 'Student report card'],
+      ['Student', card?.student?.name || payload.student?.name || learner?.name || ''],
+      ['Student ID', card?.student?.studentId || payload.student?.studentId || learner?.registrationNumber || ''],
+      ['Class', report.className || payload.className || learner?.class || ''],
+      ['Academic year', report.academicYear || payload.academicYear || ''],
+      ['Term', report.term || payload.term || ''],
+      ['Published', report.publishedAt ? formatDate(report.publishedAt) : ''],
+      []
+    ];
+
+    if (learner) {
+      rows.push(
+        ['Total marks', learner.totalObtainedMarks, 'of', learner.totalMaximumMarks],
+        ['Average', learner.percentage, '%'],
+        ['Grade', learner.grade],
+        ['Position', learner.position, 'of', learner.classSize],
+        ['Overall remark', learner.remark],
+        ['Behaviour', learner.behaviorStatus],
+        [],
+        ['Subject / module', 'CAT', 'COCA', 'Other / legacy', 'Formative', 'Integrated', 'Comprehensive', 'Re-assessment', 'Marks', 'Average', 'Grade', 'Remark'],
+        ...(learner.subjects || []).map((subject) => [
+          subject.name,
+          `${subject.catObtainedMarks ?? 0}/${subject.catMaximumMarks ?? 0}`,
+          `${subject.cocaObtainedMarks ?? 0}/${subject.cocaMaximumMarks ?? 0}`,
+          `${subject.otherObtainedMarks ?? 0}/${subject.otherMaximumMarks ?? 0}`,
+          `${subject.formativeObtainedMarks ?? 0}/${subject.formativeMaximumMarks ?? 0}`,
+          `${subject.integratedObtainedMarks ?? 0}/${subject.integratedMaximumMarks ?? 0}`,
+          `${subject.comprehensiveObtainedMarks ?? 0}/${subject.comprehensiveMaximumMarks ?? 0}`,
+          `${subject.reassessmentObtainedMarks ?? 0}/${subject.reassessmentMaximumMarks ?? 0}`,
+          `${subject.obtainedMarks ?? 0}/${subject.maximumMarks ?? 0}`,
+          subject.percentage,
+          subject.grade,
+          subject.remark
+        ])
+      );
+    } else if (columns.length && reportRows.length) {
+      rows.push(columns.map((column) => column.label));
+      reportRows.forEach((row) => rows.push(columns.map((column) => row[column.key || column.field] ?? '')));
+    }
+
+    const csv = `\ufeff${rows.map((row) => row.map(csvValue).join(',')).join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    const studentId = card?.student?.studentId || payload.student?.studentId || 'student';
+    const term = (report.term || 'report').toLowerCase().replace(/\s+/g, '-');
+    link.href = url;
+    link.download = `${studentId}-${term}-report-card.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
 
   const downloadCsv = () => {
     const rows = [
@@ -452,7 +595,7 @@ const PerformanceContent = ({ students }) => {
       <SectionHeading
         title="Student Performance"
         description="Review each student's assessment averages and results. Scores are normalized to percentages."
-        actions={<button type="button" className={styles.secondaryButton} onClick={downloadCsv} disabled={!filtered.length}>Export CSV</button>}
+        actions={<div className={styles.performanceHeaderActions}><button type="button" className={styles.secondaryButton} onClick={downloadCsv} disabled={!filtered.length}>Export CSV</button><button type="button" className={styles.secondaryButton} onClick={() => printAllClassPerformance(classRankings)} disabled={!classRankings.length}>Print all classes</button></div>}
       />
       <div className={styles.statsGrid}>
         <article className={styles.statCard}><span>Students</span><strong>{studentList.length}</strong><small>All student records</small></article>
@@ -499,6 +642,19 @@ const PerformanceContent = ({ students }) => {
             </select>
           </label>
         </div>
+        <div className={styles.classRankingGrid} aria-label="Highest and lowest student averages by class">
+          {classRankings.map((ranking) => (
+            <article className={styles.classRankingCard} key={ranking.className}>
+              <h3>{ranking.className}</h3>
+              <div><span>Highest average</span><strong>{ranking.topStudent?.name || 'No marks yet'}</strong><small>{ranking.topStudent ? `${ranking.topStudent.average}% · ${ranking.topStudent.assessments} assessments` : 'No assessed students'}</small></div>
+              <div><span>Lowest average</span><strong>{ranking.lowestStudent?.name || 'No marks yet'}</strong><small>{ranking.lowestStudent ? `${ranking.lowestStudent.average}% · ${ranking.lowestStudent.assessments} assessments` : 'No assessed students'}</small></div>
+              <div className={styles.classRankingActions}>
+                <button type="button" onClick={() => printClassPerformance(ranking.className, ranking.students)} disabled={!ranking.students.length}>Print</button>
+                <button type="button" onClick={() => downloadClassPerformance(ranking.className, ranking.students)} disabled={!ranking.students.length}>Download CSV</button>
+              </div>
+            </article>
+          ))}
+        </div>
         {filtered.length ? (
           <div className={styles.tableWrap}>
             <table>
@@ -524,10 +680,10 @@ const PerformanceContent = ({ students }) => {
                     <button
                       type="button"
                       className={styles.performanceDetailsButton}
-                      aria-pressed={selectedStudent?.studentId === student.studentId}
-                      onClick={() => setSelectedStudentId(student.studentId)}
+                      onClick={() => viewStudentReport(student)}
+                      disabled={Boolean(viewLoadingId)}
                     >
-                      View
+                      {viewLoadingId === student.studentId ? 'Loading…' : 'View'}
                     </button>
                   </td>
                 </tr>
@@ -535,30 +691,14 @@ const PerformanceContent = ({ students }) => {
             </table>
           </div>
         ) : <EmptyState>{studentList.length ? 'No students match these filters.' : 'No students have been registered yet.'}</EmptyState>}
+        {viewError && <p className={styles.error} role="alert">{viewError}</p>}
       </div>
-      {selectedStudent && (
-        <div className={`${styles.card} ${styles.studentResultsCard}`}>
-          <SectionHeading
-            title={`${selectedStudent.name} · Assessment results`}
-            description={`${selectedStudent.schoolStudentId || 'No student ID'} · ${selectedStudent.class || 'Class not set'} · ${selectedStudent.assessments} assessment(s)`}
-          />
-          {selectedStudent.results?.length ? (
-            <div className={styles.tableWrap}>
-              <table>
-                <thead><tr><th>Assessment</th><th>Subject</th><th>Term</th><th>Score</th><th>Date recorded</th></tr></thead>
-                <tbody>{selectedStudent.results.map((result, index) => (
-                  <tr key={`${result.subject}-${result.term}-${index}`}>
-                    <td>{result.testName || 'Assessment'}</td>
-                    <td>{result.subject}</td>
-                    <td>{result.term}</td>
-                    <td>{result.marks} / {result.totalMarks} ({result.percentage}%)</td>
-                    <td>{formatDate(result.date)}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          ) : <EmptyState>No assessment results have been recorded for this student.</EmptyState>}
-        </div>
+      {viewingReport && (
+        <StudentPublishedReport
+          report={viewingReport}
+          onClose={() => setViewingReport(null)}
+          onDownload={() => downloadStudentReport(viewingReport)}
+        />
       )}
     </>
   );
@@ -575,6 +715,7 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
   const [savingMarkId, setSavingMarkId] = useState('');
   const [markError, setMarkError] = useState('');
   const [markSuccess, setMarkSuccess] = useState('');
+  const [pendingMarkDeletion, setPendingMarkDeletion] = useState(null);
   const studentList = Array.isArray(students) ? students : [];
   const classes = [...new Set(studentList.map((student) => student.class).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right));
@@ -591,6 +732,7 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
       ))
       .map((result) => ({ ...result, studentName: student.name, studentId: student.schoolStudentId, className: student.class }))
   ));
+  const editingMark = filteredMarks.find((mark) => mark._id === editingMarkId);
 
   const startEditing = (mark) => {
     const adjustmentTotal = (mark.markAdjustments || []).reduce((total, adjustment) => total + Number(adjustment.delta || 0), 0);
@@ -639,8 +781,11 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
     }
   };
 
-  const deleteMark = async (mark) => {
-    if (!window.confirm(`Delete the ${mark.subject} mark for ${mark.studentName}?`)) return;
+  const deleteMark = (mark) => setPendingMarkDeletion(mark);
+
+  const confirmDeleteMark = async () => {
+    const mark = pendingMarkDeletion;
+    if (!mark) return;
     setSavingMarkId(mark._id);
     setMarkError('');
     setMarkSuccess('');
@@ -649,11 +794,18 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
       onMarkDeleted(mark._id);
       if (editingMarkId === mark._id) cancelEditing();
       setMarkSuccess(`Mark for ${mark.studentName} deleted.`);
+      setPendingMarkDeletion(null);
     } catch (requestError) {
       setMarkError(requestError.response?.data?.message || 'Unable to delete the mark.');
     } finally {
       setSavingMarkId('');
     }
+  };
+
+  const closeMarkDeletion = () => {
+    if (savingMarkId) return;
+    setPendingMarkDeletion(null);
+    setMarkError('');
   };
 
   const generateReport = () => {
@@ -720,7 +872,7 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
             </select>
           </label>
         </div>
-        {markError && <p className={`${styles.error} ${styles.markFeedback}`} role="alert">{markError}</p>}
+        {markError && !pendingMarkDeletion && <p className={`${styles.error} ${styles.markFeedback}`} role="alert">{markError}</p>}
         {markSuccess && <p className={`${styles.success} ${styles.markFeedback}`} role="status">{markSuccess}</p>}
         {filteredMarks.length ? (
           <div className={styles.tableWrap}>
@@ -798,6 +950,38 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
           </div>
         ) : <EmptyState>{studentList.length ? 'No marks match these filters.' : 'No student marks are available yet.'}</EmptyState>}
       </div>
+      {editingMark && <div className={styles.studentConfirmBackdrop} onMouseDown={(event) => event.target === event.currentTarget && cancelEditing()}>
+        <section className={`${styles.studentConfirmDialog} ${styles.markEditDialog}`} role="dialog" aria-modal="true" aria-labelledby="mark-edit-title" onKeyDown={(event) => event.key === 'Escape' && cancelEditing()}>
+          <span className={`${styles.studentConfirmIcon} ${styles.studentConfirmDeactivateIcon}`}><FaEdit /></span>
+          <h2 id="mark-edit-title">Edit assessment mark</h2>
+          <p className={styles.markEditSummary}><strong>{editingMark.studentName}</strong> · {editingMark.subject} · {editingMark.term}</p>
+          {markError && <p className={styles.studentActionError} role="alert">{markError}</p>}
+          <form className={styles.markEditForm} onSubmit={(event) => { event.preventDefault(); saveMark(editingMark); }}>
+            <div className={styles.markEditInputs}>
+              <label>Obtained marks<input type="number" aria-label={`Obtained score for ${editingMark.studentName}`} min="0" max={editTotalMarks || undefined} step="0.01" value={editMarks} onChange={(event) => setEditMarks(event.target.value)} required /></label>
+              <span>/</span>
+              <label>Maximum marks<input type="number" aria-label={`Maximum marks for ${editingMark.studentName}`} min="0.01" step="0.01" value={editTotalMarks} onChange={(event) => setEditTotalMarks(event.target.value)} required /></label>
+            </div>
+            <label className={styles.markEditReasonLabel}>Reason for adjustment<input className={styles.markReasonInput} type="text" aria-label={`Adjustment reason for ${editingMark.studentName}`} maxLength="500" value={editReason} onChange={(event) => setEditReason(event.target.value)} placeholder="Reason required when the obtained mark changes" /></label>
+            <div className={styles.studentConfirmActions}>
+              <button type="button" className={styles.studentConfirmCancel} autoFocus onClick={cancelEditing} disabled={Boolean(savingMarkId)}>Cancel</button>
+              <button type="submit" className={styles.studentConfirmDeactivate} disabled={Boolean(savingMarkId)}>{savingMarkId === editingMark._id ? 'Saving…' : 'Save changes'}</button>
+            </div>
+          </form>
+        </section>
+      </div>}
+      {pendingMarkDeletion && <div className={styles.studentConfirmBackdrop} onMouseDown={(event) => event.target === event.currentTarget && closeMarkDeletion()}>
+        <section className={styles.studentConfirmDialog} role="dialog" aria-modal="true" aria-labelledby="mark-delete-title" aria-describedby="mark-delete-description" onKeyDown={(event) => event.key === 'Escape' && closeMarkDeletion()}>
+          <span className={`${styles.studentConfirmIcon} ${styles.studentConfirmDeleteIcon}`}><FaTrash /></span>
+          <h2 id="mark-delete-title">Delete assessment mark?</h2>
+          <p id="mark-delete-description">The <strong>{pendingMarkDeletion.subject}</strong> mark for <strong>{pendingMarkDeletion.studentName}</strong> will be permanently deleted.</p>
+          {markError && <p className={styles.studentActionError} role="alert">{markError}</p>}
+          <div className={styles.studentConfirmActions}>
+            <button type="button" className={styles.studentConfirmCancel} autoFocus onClick={closeMarkDeletion} disabled={Boolean(savingMarkId)}>Cancel</button>
+            <button type="button" className={styles.studentConfirmDelete} onClick={confirmDeleteMark} disabled={Boolean(savingMarkId)}>{savingMarkId ? 'Deleting…' : 'Delete mark'}</button>
+          </div>
+        </section>
+      </div>}
     </>
   );
 };
@@ -858,7 +1042,8 @@ const AccountForm = ({ onCreated, onClose }) => {
         student: 'Student'
       }[data.role];
       const generatedIdMessage = data.role === 'student' ? ` Student ID: ${data.studentId}.` : '';
-      setSuccess(`${roleLabel} account created for ${data.name}.${generatedIdMessage} Share the initial password securely.`);
+      const approvalMessage = data.role === 'student' ? '' : ' It is pending superadmin approval.';
+      setSuccess(`${roleLabel} account created for ${data.name}.${generatedIdMessage}${approvalMessage} Share the initial password securely.`);
       setForm({ name: '', email: '', password: '', role: 'teacher', class: '' });
       if (data.role !== 'student') onCreated(data);
     } catch (requestError) {
@@ -883,7 +1068,7 @@ const AccountForm = ({ onCreated, onClose }) => {
       >
         <div className={styles.accountDialogHeader}>
           <h2 id="account-dialog-title">Add Staff</h2>
-          <p id="account-dialog-description">Add a teacher, Dean of Discipline, Dean of Studies, Admission Officer, or student.</p>
+          <p id="account-dialog-description">Staff accounts require Super Admin approval. Student accounts can use their login after registration.</p>
         </div>
         <form className={styles.formGrid} onSubmit={submit}>
           <label>Account type
@@ -954,7 +1139,9 @@ const MarksInsightsContent = ({ data }) => {
   const [classFilter, setClassFilter] = useState('');
   const [riskFilter, setRiskFilter] = useState('');
   const search = query.trim().toLowerCase();
-  const classes = [...new Set(students.map((student) => student.class_name).filter(Boolean))].sort();
+  const classes = Array.isArray(data?.classes)
+    ? data.classes
+    : [...new Set(students.map((student) => student.class_name).filter(Boolean))].sort();
   const filteredStudents = students.filter((student) => {
     const matchesSearch = `${student.student_name} ${student.student_id} ${student.class_name}`
       .toLowerCase()
@@ -1070,7 +1257,7 @@ const StaffContent = ({ staff, onAccountCreated }) => {
     <>
       <SectionHeading
         title="Staff Management"
-        description="Create accounts for staff and students."
+        description="Create staff accounts for superadmin approval, or register students."
         actions={(
           <button
             type="button"
@@ -1099,12 +1286,14 @@ const StaffContent = ({ staff, onAccountCreated }) => {
         </label>
         {filteredStaff.length ? (
           <div className={styles.tableWrap}>
-            <table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Registered</th></tr></thead><tbody>
+            <table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Approval</th><th>Account status</th><th>Registered</th></tr></thead><tbody>
               {filteredStaff.map((member) => (
                 <tr key={member._id}>
                   <td><div className={styles.staffIdentity}><span className={styles.staffAvatar}>{member.profilePic ? <img src={member.profilePic} alt="" /> : member.name.split(/\s+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span><strong>{member.name}</strong></div></td>
                   <td>{member.email}</td>
                   <td>{displayRole(member.role)}</td>
+                  <td>{member.approvalStatus || 'Approved'}</td>
+                  <td>{member.isActive === false ? 'Inactive' : 'Active'}</td>
                   <td>{formatDate(member.createdAt)}</td>
                 </tr>
               ))}
@@ -1619,7 +1808,7 @@ const HeadmasterDashboard = () => {
       case 'Learner Reports': return <><LearnerReportApprovalRequests /><LearnerAssessmentReport endpoint="/headmaster/learner-reports" refreshKey={refreshKey} /></>;
       case 'Student Performance': return <PerformanceContent students={data} />;
       case 'Student Marks Report': return <StudentMarksReportContent students={data} onMarkUpdated={updateStudentMark} onMarkDeleted={deleteStudentMark} />;
-      case 'Student Directory': return <StudentDirectoryContent students={data} />;
+      case 'Student Directory': return <StudentDirectoryContent students={data} onRefresh={refresh} />;
       case 'Staff Management': return <StaffContent staff={data} onAccountCreated={addStaffMember} />;
       case 'Classes': return <ClassesContent classes={data} onClassCreated={(schoolClass) => setData((current) => [...current, { ...schoolClass, students: [] }].sort((left, right) => left.name.localeCompare(right.name)))} />;
       case 'Academic Overview': return <AcademicContent subjects={data} />;
@@ -1661,10 +1850,13 @@ const HeadmasterDashboard = () => {
             <h1>{activeTab}</h1>
             <p>Mubuga Technical Secondary School · Headmaster Portal</p>
           </div>
-          <span className={styles.profileChip}>
-            {userInfo.profilePic && <img src={userInfo.profilePic} alt="" />}
-            {userInfo.name || 'Headmaster'}
-          </span>
+          <div className={styles.headerActions}>
+            <NotificationBell />
+            <span className={styles.profileChip}>
+              {userInfo.profilePic && <img src={userInfo.profilePic} alt="" />}
+              {userInfo.name || 'Headmaster'}
+            </span>
+          </div>
         </header>
         {error && <div className={styles.errorBanner} role="alert">{error}</div>}
         {loading

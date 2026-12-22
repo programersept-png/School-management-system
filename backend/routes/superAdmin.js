@@ -1,5 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const router = express.Router();
 const Assessment = require('../models/Assessment');
 const CompetencyCategory = require('../models/CompetencyCategory');
@@ -15,8 +17,68 @@ const User = require('../models/User');
 const ModuleAssignment = require('../models/ModuleAssignment');
 const { ensureDefaultCompetencyCategories } = require('../utils/competencyCategories');
 const { protect, authorize } = require('../middleware/authMiddleware');
+const recordActivity = require('../utils/recordActivity');
 
 router.use(protect, authorize('super_admin'));
+
+const STAFF_ROLES = ['teacher', 'dean_of_studies', 'headmaster', 'dean_of_discipline', 'admission_officer'];
+
+router.patch('/profile', async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const { currentPassword, newPassword } = req.body || {};
+  if (!name || name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return res.status(400).json({ message: 'Enter a valid display name and email address.' });
+  }
+  if (newPassword !== undefined && newPassword !== ''
+    && (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 72)) {
+    return res.status(400).json({ message: 'Use a password between 8 and 72 characters.' });
+  }
+
+  try {
+    const account = await User.findOne({ _id: req.user.id, role: 'super_admin' });
+    if (!account) return res.status(404).json({ message: 'Super Admin account not found.' });
+
+    const changingEmail = email !== account.email;
+    const changingPassword = Boolean(newPassword);
+    if (changingEmail || changingPassword) {
+      if (typeof currentPassword !== 'string' || !currentPassword
+        || !(await bcrypt.compare(currentPassword, account.password))) {
+        return res.status(400).json({ message: 'Enter your current password to change your email or password.' });
+      }
+    }
+
+    if (changingEmail) {
+      const [existingUser, existingStudent] = await Promise.all([
+        User.exists({ _id: { $ne: account._id }, email }),
+        Student.exists({ email })
+      ]);
+      if (existingUser || existingStudent) return res.status(409).json({ message: 'An account with this email already exists.' });
+    }
+
+    account.name = name;
+    account.email = email;
+    if (changingPassword) account.password = await bcrypt.hash(newPassword, 12);
+    await account.save();
+    await recordActivity({ ...req.user, name: account.name }, {
+      action: 'Super Admin profile updated',
+      details: 'The Super Admin updated their account profile or security settings.',
+      targetId: account.id
+    });
+    const token = jwt.sign(
+      { id: account.id, role: account.role, name: account.name },
+      process.env.JWT_SECRET,
+      { expiresIn: '30d' }
+    );
+    res.json({
+      user: { name: account.name, email: account.email, profilePic: account.profilePic || '', themePreference: account.themePreference },
+      token
+    });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'An account with this email already exists.' });
+    res.status(500).json({ message: error.message });
+  }
+});
 
 router.get('/overview', async (req, res) => {
   try {
@@ -120,7 +182,7 @@ router.get('/users', async (req, res) => {
 
   try {
     const [staff, students] = await Promise.all([
-      User.find(userQuery).select('name email role createdAt').sort({ createdAt: -1 }).limit(300).lean(),
+      User.find(userQuery).select('name email role approvalStatus isActive createdAt').sort({ createdAt: -1 }).limit(300).lean(),
       role && role !== 'student' ? [] : Student.find(studentQuery)
         .select('name email studentId class createdAt registeredAt')
         .sort({ createdAt: -1 })
@@ -130,7 +192,8 @@ router.get('/users', async (req, res) => {
     const accounts = [
       ...staff.map((user) => ({
         _id: String(user._id), name: user.name, email: user.email,
-        role: user.role, createdAt: user.createdAt, accountType: 'Staff'
+        role: user.role, approvalStatus: user.approvalStatus || 'Approved',
+        isActive: user.isActive !== false, createdAt: user.createdAt, accountType: 'Staff'
       })),
       ...students.map((student) => ({
         _id: String(student._id), name: student.name, email: student.email,
@@ -139,6 +202,142 @@ router.get('/users', async (req, res) => {
       }))
     ].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
     res.set('Cache-Control', 'no-store').json({ accounts });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/staff', async (req, res) => {
+  try {
+    const staff = await User.find({ role: { $in: STAFF_ROLES } })
+      .select('name email role approvalStatus isActive createdAt')
+      .sort({ approvalStatus: 1, createdAt: -1 })
+      .limit(500)
+      .lean();
+    res.set('Cache-Control', 'no-store').json({ staff: staff.map((user) => ({
+      ...user,
+      _id: String(user._id),
+      approvalStatus: user.approvalStatus || 'Approved',
+      isActive: user.isActive !== false
+    })) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/staff', async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const { password, role } = req.body || {};
+  if (!name || name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254
+    || typeof password !== 'string' || password.length < 8 || password.length > 72 || !STAFF_ROLES.includes(role)) {
+    return res.status(400).json({ message: 'Enter a valid name, email, password, and staff role.' });
+  }
+
+  try {
+    const [existingUser, existingStudent] = await Promise.all([
+      User.exists({ email }),
+      Student.exists({ email })
+    ]);
+    if (existingUser || existingStudent) return res.status(409).json({ message: 'An account with this email already exists.' });
+
+    const user = await User.create({
+      name,
+      email,
+      password: await bcrypt.hash(password, 12),
+      role,
+      approvalStatus: 'Approved',
+      isActive: true
+    });
+    await recordActivity(req.user, {
+      action: 'Staff account created',
+      details: `A ${role.replaceAll('_', ' ')} account was created for ${user.name}.`,
+      targetId: user.id
+    });
+    res.status(201).json({ staff: {
+      _id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      approvalStatus: user.approvalStatus,
+      isActive: user.isActive,
+      createdAt: user.createdAt
+    } });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'An account with this email already exists.' });
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/staff/:staffId/approval', async (req, res) => {
+  const { staffId } = req.params;
+  const { approvalStatus } = req.body || {};
+  if (!mongoose.isValidObjectId(staffId)) return res.status(400).json({ message: 'Invalid staff account ID.' });
+  if (!['Approved', 'Rejected'].includes(approvalStatus)) {
+    return res.status(400).json({ message: 'Choose Approved or Rejected.' });
+  }
+  try {
+    const staff = await User.findOneAndUpdate(
+      { _id: staffId, role: { $in: STAFF_ROLES } },
+      { $set: { approvalStatus, isActive: approvalStatus === 'Approved' } },
+      { new: true, runValidators: true }
+    ).select('name email role approvalStatus isActive createdAt');
+    if (!staff) return res.status(404).json({ message: 'Staff account not found.' });
+    await recordActivity(req.user, {
+      action: `Staff account ${approvalStatus.toLowerCase()}`,
+      details: `${staff.name}'s ${staff.role.replaceAll('_', ' ')} account was ${approvalStatus.toLowerCase()}.`,
+      targetId: staff.id
+    });
+    res.json({ staff });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.patch('/staff/:staffId/status', async (req, res) => {
+  const { staffId } = req.params;
+  const { isActive } = req.body || {};
+  if (!mongoose.isValidObjectId(staffId)) return res.status(400).json({ message: 'Invalid staff account ID.' });
+  if (typeof isActive !== 'boolean') return res.status(400).json({ message: 'Choose whether the account is active.' });
+  try {
+    const staff = await User.findOne({ _id: staffId, role: { $in: STAFF_ROLES } });
+    if (!staff) return res.status(404).json({ message: 'Staff account not found.' });
+    if (isActive && staff.approvalStatus !== 'Approved') {
+      return res.status(409).json({ message: 'Approve this staff account before activating it.' });
+    }
+    staff.isActive = isActive;
+    await staff.save();
+    await recordActivity(req.user, {
+      action: `Staff account ${isActive ? 'activated' : 'deactivated'}`,
+      details: `${staff.name}'s ${staff.role.replaceAll('_', ' ')} account was ${isActive ? 'activated' : 'deactivated'}.`,
+      targetId: staff.id
+    });
+    res.json({ staff: {
+      _id: staff.id,
+      name: staff.name,
+      email: staff.email,
+      role: staff.role,
+      approvalStatus: staff.approvalStatus,
+      isActive: staff.isActive,
+      createdAt: staff.createdAt
+    } });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.delete('/staff/:staffId', async (req, res) => {
+  const { staffId } = req.params;
+  if (!mongoose.isValidObjectId(staffId)) return res.status(400).json({ message: 'Invalid staff account ID.' });
+  try {
+    const staff = await User.findOneAndDelete({ _id: staffId, role: { $in: STAFF_ROLES } }).select('name role');
+    if (!staff) return res.status(404).json({ message: 'Staff account not found.' });
+    await recordActivity(req.user, {
+      action: 'Staff account deleted',
+      details: `${staff.name}'s ${staff.role.replaceAll('_', ' ')} account was deleted.`,
+      targetId: staffId
+    });
+    res.json({ message: 'Staff account deleted.' });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

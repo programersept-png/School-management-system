@@ -10,8 +10,8 @@
 
 .dialog {
   display: flex;
-  width: min(1120px, 100%);
-  max-height: min(92vh, 960px);
+  width: min(1320px, 100%);
+  max-height: min(96vh, 960px);
   flex-direction: column;
   overflow: hidden;
   border: 1px solid #dbe5f1;

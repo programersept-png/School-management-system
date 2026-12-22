@@ -154,9 +154,12 @@ const getAssistantResponse = (input, user) => {
 
   if (includesAny(text, ['staff', 'teacher account', 'new teacher', 'user account'])) {
     if (role === 'headmaster') {
-      return 'Open Staff Management to review staff accounts and register a new teacher. Use Settings for your own profile and password.';
+      return 'Open Staff Management to register staff. New staff accounts remain pending until the Super Admin approves them. Use Settings for your own profile and password.';
     }
-    return 'Staff accounts are managed by the headmaster. Contact school administration if a staff account needs to be created or updated.';
+    if (role === 'super_admin') {
+      return 'Open Staff Management to approve pending staff, activate or deactivate accounts, delete accounts, or create staff including a headmaster.';
+    }
+    return 'The headmaster registers staff accounts, and the Super Admin approves and manages staff access.';
   }
 
   if (includesAny(text, ['help', 'what can you', 'how do i', 'where can i', 'guide'])) {

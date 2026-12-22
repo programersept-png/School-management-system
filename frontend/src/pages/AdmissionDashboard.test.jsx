@@ -43,7 +43,7 @@ describe('AdmissionDashboard', () => {
       gender: 'Male',
       address: 'Mubuga',
       parentGuardianName: 'Sam Mugenzi',
-      parentGuardianPhone: '555-0102',
+      parentGuardianPhone: '0781234567',
       parentGuardianEmail: '',
       academicYear: '2026',
       admissionStatus: 'Pending',
@@ -57,13 +57,13 @@ describe('AdmissionDashboard', () => {
     fireEvent.change(screen.getByLabelText('Date of birth'), { target: { value: '2010-05-04' } });
     fireEvent.change(screen.getByLabelText('Gender'), { target: { value: 'Male' } });
     fireEvent.change(screen.getByLabelText('Parent / guardian name'), { target: { value: 'Sam Mugenzi' } });
-    fireEvent.change(screen.getByLabelText('Parent / guardian phone'), { target: { value: '555-0102' } });
+    fireEvent.change(screen.getByLabelText('Parent / guardian phone'), { target: { value: '0781234567' } });
     fireEvent.change(screen.getByLabelText('Home address'), { target: { value: 'Mubuga' } });
     fireEvent.click(screen.getByRole('button', { name: 'Register student' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admission/records', expect.objectContaining({
       name: 'Alex Mugenzi',
-      parentGuardianPhone: '555-0102',
+      parentGuardianPhone: '0781234567',
       gender: 'Male'
     })));
     expect(await screen.findByText('ADM2026001')).toBeInTheDocument();

@@ -65,16 +65,24 @@ const getSummaryKey = (status) => (
 );
 
 const getErrorMessage = (error, fallback) => error.response?.data?.message || fallback;
+const matchesStudentFilters = (student, className, search) => {
+  const query = search.trim().toLowerCase();
+  return (!className || student.class === className)
+    && (!query || [student.name, student.studentId, student.class].some((value) => String(value || '').toLowerCase().includes(query)));
+};
 
 const StudentSupportPlans = ({ refreshKey = 0, initialStudentId = '', requestId = 0 }) => {
   const [data, setData] = useState(EMPTY_DATA);
   const [students, setStudents] = useState([]);
   const [teachers, setTeachers] = useState([]);
+  const [studentFilterClass, setStudentFilterClass] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
   const [filters, setFilters] = useState({ status: '', className: '', search: '' });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [formOpen, setFormOpen] = useState(false);
+  const [planScope, setPlanScope] = useState('student');
   const [form, setForm] = useState({
     studentId: '',
     assignedTo: '',
@@ -93,6 +101,9 @@ const StudentSupportPlans = ({ refreshKey = 0, initialStudentId = '', requestId 
     [...new Set(students.map((student) => student.class).filter(Boolean))]
       .sort((left, right) => left.localeCompare(right))
   ), [students]);
+  const filteredStudents = useMemo(() => {
+    return students.filter((student) => matchesStudentFilters(student, studentFilterClass, studentSearch));
+  }, [students, studentFilterClass, studentSearch]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,7 +143,10 @@ const StudentSupportPlans = ({ refreshKey = 0, initialStudentId = '', requestId 
 
   useEffect(() => {
     if (!initialStudentId || !requestId) return;
+    setPlanScope('student');
     setForm((current) => ({ ...current, studentId: initialStudentId, dueDate: getDefaultDueDate() }));
+    setStudentFilterClass('');
+    setStudentSearch('');
     setFormOpen(true);
     setFormError('');
     setNotice('');
@@ -140,6 +154,9 @@ const StudentSupportPlans = ({ refreshKey = 0, initialStudentId = '', requestId 
 
   const openCreateForm = () => {
     setForm({ studentId: '', assignedTo: '', title: '', plan: '', priority: 'Medium', dueDate: getDefaultDueDate() });
+    setPlanScope('student');
+    setStudentFilterClass('');
+    setStudentSearch('');
     setFormOpen(true);
     setFormError('');
     setNotice('');
@@ -156,10 +173,23 @@ const StudentSupportPlans = ({ refreshKey = 0, initialStudentId = '', requestId 
     setFormError('');
     setNotice('');
     try {
-      await api.post(ENDPOINT, form);
+      const requestBody = planScope === 'class'
+        ? {
+          className: studentFilterClass,
+          assignedTo: form.assignedTo,
+          title: form.title,
+          plan: form.plan,
+          priority: form.priority,
+          dueDate: form.dueDate
+        }
+        : form;
+      const { data: result } = await api.post(ENDPOINT, requestBody);
       setFormOpen(false);
       setForm({ studentId: '', assignedTo: '', title: '', plan: '', priority: 'Medium', dueDate: getDefaultDueDate() });
-      setNotice('Support plan created and the assigned teacher was notified.');
+      setPlanScope('student');
+      setNotice(planScope === 'class'
+        ? `Support plans created for ${result?.created || filteredStudents.length} students in ${studentFilterClass}. The students and assigned teacher were sent the plans.`
+        : 'Support plan created and sent to the student and assigned teacher.');
       setReloadKey((value) => value + 1);
     } catch (requestError) {
       setFormError(getErrorMessage(requestError, 'Unable to create this support plan.'));
@@ -217,12 +247,52 @@ const StudentSupportPlans = ({ refreshKey = 0, initialStudentId = '', requestId 
         </div>
         <form className={styles.form} onSubmit={createPlan}>
           <div className={styles.formGrid}>
-            <label>Student
-              <select autoFocus value={form.studentId} onChange={(event) => setForm({ ...form, studentId: event.target.value })} required disabled={saving || !students.length}>
-                <option value="">Select a student</option>
-                {students.map((student) => <option key={student._id} value={student._id}>{student.name} · {student.studentId || student.class || 'No ID'}</option>)}
+            <label>Plan for
+              <select value={planScope} onChange={(event) => {
+                setPlanScope(event.target.value);
+                setStudentFilterClass('');
+                setStudentSearch('');
+                setForm((current) => ({ ...current, studentId: '' }));
+              }} disabled={saving}>
+                <option value="student">One student</option>
+                <option value="class">Entire class</option>
               </select>
             </label>
+            <label>{planScope === 'class' ? 'Class' : 'Filter by class'}
+              <select value={studentFilterClass} onChange={(event) => {
+                const nextClass = event.target.value;
+                setStudentFilterClass(nextClass);
+                setForm((current) => {
+                  const selectedStudent = students.find((student) => student._id === current.studentId);
+                  return selectedStudent && !matchesStudentFilters(selectedStudent, nextClass, studentSearch)
+                    ? { ...current, studentId: '' }
+                    : current;
+                });
+              }} required={planScope === 'class'} disabled={saving || !classOptions.length}>
+                <option value="">{planScope === 'class' ? 'Select a class' : 'All classes'}</option>
+                {classOptions.map((className) => <option key={className} value={className}>{className}</option>)}
+              </select>
+            </label>
+            {planScope === 'student' && <>
+              <label>Search student
+                <input type="search" value={studentSearch} onChange={(event) => {
+                  const nextSearch = event.target.value;
+                  setStudentSearch(nextSearch);
+                  setForm((current) => {
+                    const selectedStudent = students.find((student) => student._id === current.studentId);
+                    return selectedStudent && !matchesStudentFilters(selectedStudent, studentFilterClass, nextSearch)
+                      ? { ...current, studentId: '' }
+                      : current;
+                  });
+                }} placeholder="Search name or student ID" disabled={saving || !students.length} />
+              </label>
+              <label>Student
+                <select autoFocus value={form.studentId} onChange={(event) => setForm({ ...form, studentId: event.target.value })} required disabled={saving || !filteredStudents.length}>
+                  <option value="">{filteredStudents.length ? 'Select a student' : 'No students match these filters'}</option>
+                  {filteredStudents.map((student) => <option key={student._id} value={student._id}>{student.name} · {student.studentId || student.class || 'No ID'}</option>)}
+                </select>
+              </label>
+            </>}
             <label>Assigned teacher
               <select value={form.assignedTo} onChange={(event) => setForm({ ...form, assignedTo: event.target.value })} required disabled={saving || !teachers.length}>
                 <option value="">Select a teacher</option>
@@ -238,6 +308,9 @@ const StudentSupportPlans = ({ refreshKey = 0, initialStudentId = '', requestId 
               <input type="date" min={getDateKey()} value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} required disabled={saving} />
             </label>
           </div>
+          {planScope === 'class' && <p className={styles.planAudienceNote}>{studentFilterClass
+            ? `A separate support plan will be created for every student in ${studentFilterClass}. Each student and the assigned teacher will receive it.`
+            : 'Choose a class to create an individual support plan for every student in that class.'}</p>}
           <label>Plan title
             <input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="e.g. Mathematics assessment recovery" maxLength="120" required disabled={saving} />
           </label>
@@ -246,7 +319,7 @@ const StudentSupportPlans = ({ refreshKey = 0, initialStudentId = '', requestId 
           </label>
           {formError && <p className={styles.formError} role="alert"><FaExclamationTriangle /> {formError}</p>}
           <div className={styles.formActions}>
-            <button type="submit" className={styles.primaryButton} disabled={saving || !students.length || !teachers.length}>
+            <button type="submit" className={styles.primaryButton} disabled={saving || !students.length || !teachers.length || (planScope === 'class' && !studentFilterClass)}>
               {saving ? <FaSyncAlt className={styles.spinning} /> : <FaPlus />}
               {saving ? 'Creating plan…' : 'Create support plan'}
             </button>

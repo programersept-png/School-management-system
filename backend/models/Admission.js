@@ -7,7 +7,7 @@ const AdmissionSchema = new mongoose.Schema({
   gender: { type: String, enum: ['Female', 'Male', 'Other'], required: true },
   address: { type: String, required: true, trim: true, maxlength: 500 },
   parentGuardianName: { type: String, required: true, trim: true, maxlength: 120 },
-  parentGuardianPhone: { type: String, required: true, trim: true, maxlength: 40 },
+  parentGuardianPhone: { type: String, required: true, trim: true, minlength: 10, maxlength: 10, match: [/^\d{10}$/, 'Enter a phone number with exactly 10 digits.'] },
   parentGuardianEmail: { type: String, trim: true, lowercase: true, maxlength: 254, default: '' },
   class: { type: String, trim: true, default: '' },
   academicYear: { type: String, required: true, trim: true, maxlength: 20 },

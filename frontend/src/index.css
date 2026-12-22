@@ -74,6 +74,43 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 
+[role="dialog"][aria-modal="true"] {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+[role="dialog"][aria-modal="true"] :is(form, label) {
+  min-width: 0;
+}
+
+[role="dialog"][aria-modal="true"] :is(input, select, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 520px) {
+  [role="dialog"][aria-modal="true"] {
+    max-width: calc(100vw - 24px);
+  }
+
+  [role="dialog"][aria-modal="true"] :is(input, select, textarea) {
+    font-size: 16px;
+  }
+
+  [role="dialog"][aria-modal="true"] button {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: 44px;
+  }
+}
+
 ::selection {
   background: rgba(37, 99, 235, .28);
   color: var(--text-strong);

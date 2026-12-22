@@ -18,6 +18,28 @@ const documentNames = ['Birth certificate', 'Previous school report', 'Transfer 
 router.use(protect, authorize('admission_officer'));
 
 const normalize = (value) => typeof value === 'string' ? value.trim() : '';
+const isValidPersonName = (value) => (
+  typeof value === 'string'
+  && value.trim().length >= 2
+  && value.trim().length <= 120
+  && /^\p{L}[\p{L}\p{M} .'-]*$/u.test(value.trim())
+  && (value.trim().match(/\p{L}/gu) || []).length >= 2
+);
+const isValidPhone = (value) => {
+  return typeof value === 'string' && /^\d{10}$/.test(value);
+};
+const isValidAcademicYear = (value) => {
+  const match = /^(\d{4})(?:-(\d{4}))?$/.exec(normalize(value));
+  if (!match) return false;
+  const startYear = Number(match[1]);
+  const endYear = match[2] ? Number(match[2]) : null;
+  return startYear >= 1900 && startYear <= 2100 && (endYear === null || endYear === startYear + 1);
+};
+const isValidPastDate = (value) => {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date < new Date();
+};
 
 const normalizeDocuments = (documents) => {
   if (!Array.isArray(documents)) return null;
@@ -132,17 +154,23 @@ router.post('/records', async (req, res) => {
   const academicYear = normalize(body.academicYear);
   const dateOfBirth = new Date(body.dateOfBirth);
   const documents = normalizeDocuments(body.documents);
-
-  if (!name || !address || !parentGuardianName || !parentGuardianPhone || !academicYear
-    || !body.dateOfBirth || Number.isNaN(dateOfBirth.getTime()) || dateOfBirth >= new Date()) {
-    return res.status(400).json({ message: 'Enter the student, guardian, address, date of birth, and academic year details.' });
+  const fields = {};
+  if (!isValidPersonName(name)) fields.name = 'Enter a valid student name.';
+  if (!isValidPastDate(body.dateOfBirth)) fields.dateOfBirth = 'Enter a valid date of birth that is not in the future.';
+  if (!['Female', 'Male', 'Other'].includes(body.gender)) fields.gender = 'Select a valid gender.';
+  if (!isValidAcademicYear(academicYear)) fields.academicYear = 'Use YYYY or a consecutive range such as 2026-2027.';
+  if (!isValidPersonName(parentGuardianName)) fields.parentGuardianName = 'Enter a valid parent or guardian name.';
+  if (!isValidPhone(parentGuardianPhone)) fields.parentGuardianPhone = 'Enter a phone number with exactly 10 digits.';
+  if (address.length < 3 || address.length > 500) fields.address = 'Enter a home address between 3 and 500 characters.';
+  if (typeof body.academicRecords !== 'undefined' && (typeof body.academicRecords !== 'string' || body.academicRecords.length > 4000)) {
+    fields.academicRecords = 'Use at most 4,000 characters for academic records or notes.';
   }
-  if (!['Female', 'Male', 'Other'].includes(body.gender)) {
-    return res.status(400).json({ message: 'Select a valid gender.' });
+  if (Object.keys(fields).length) {
+    return res.status(400).json({ message: 'Correct the highlighted student admission details.', fields });
   }
   if (!documents) return res.status(400).json({ message: 'Student document verification details are invalid.' });
   if (parentGuardianEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentGuardianEmail)) {
-    return res.status(400).json({ message: 'Enter a valid parent or guardian email address.' });
+    return res.status(400).json({ message: 'Enter a valid parent or guardian email address.', fields: { parentGuardianEmail: 'Enter a valid email address or leave this field blank.' } });
   }
 
   try {
@@ -190,11 +218,10 @@ router.patch('/records/:id', async (req, res) => {
     if (body[field] !== undefined) updates[field] = normalize(body[field]);
   }
   if (body.dateOfBirth !== undefined) {
-    const dateOfBirth = new Date(body.dateOfBirth);
-    if (Number.isNaN(dateOfBirth.getTime()) || dateOfBirth >= new Date()) {
-      return res.status(400).json({ message: 'Enter a valid date of birth in the past.' });
+    if (!isValidPastDate(body.dateOfBirth)) {
+      return res.status(400).json({ message: 'Enter a valid date of birth that is not in the future.', fields: { dateOfBirth: 'Enter a valid date of birth that is not in the future.' } });
     }
-    updates.dateOfBirth = dateOfBirth;
+    updates.dateOfBirth = new Date(body.dateOfBirth);
   }
   if (body.gender !== undefined) {
     if (!['Female', 'Male', 'Other'].includes(body.gender)) return res.status(400).json({ message: 'Select a valid gender.' });
@@ -204,9 +231,20 @@ router.patch('/records/:id', async (req, res) => {
     updates.documents = normalizeDocuments(body.documents);
     if (!updates.documents) return res.status(400).json({ message: 'Student document verification details are invalid.' });
   }
-  if (body.class !== undefined) updates.class = normalize(body.class);
+  if (body.class !== undefined) {
+    if (typeof body.class !== 'string') return res.status(400).json({ message: 'Select a valid class.', fields: { class: 'Select a class from the school class list.' } });
+    updates.class = normalize(body.class);
+  }
+  const fields = {};
+  if (updates.name !== undefined && !isValidPersonName(updates.name)) fields.name = 'Enter a valid student name.';
+  if (updates.address !== undefined && (updates.address.length < 3 || updates.address.length > 500)) fields.address = 'Enter a home address between 3 and 500 characters.';
+  if (updates.parentGuardianName !== undefined && !isValidPersonName(updates.parentGuardianName)) fields.parentGuardianName = 'Enter a valid parent or guardian name.';
+  if (updates.parentGuardianPhone !== undefined && !isValidPhone(updates.parentGuardianPhone)) fields.parentGuardianPhone = 'Enter a phone number with exactly 10 digits.';
+  if (updates.academicYear !== undefined && !isValidAcademicYear(updates.academicYear)) fields.academicYear = 'Use YYYY or a consecutive range such as 2026-2027.';
+  if (updates.academicRecords !== undefined && updates.academicRecords.length > 4000) fields.academicRecords = 'Use at most 4,000 characters for academic records or notes.';
+  if (Object.keys(fields).length) return res.status(400).json({ message: 'Correct the highlighted student admission details.', fields });
   if (updates.parentGuardianEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updates.parentGuardianEmail)) {
-    return res.status(400).json({ message: 'Enter a valid parent or guardian email address.' });
+    return res.status(400).json({ message: 'Enter a valid parent or guardian email address.', fields: { parentGuardianEmail: 'Enter a valid email address or leave this field blank.' } });
   }
   if (body.admissionStatus !== undefined) {
     if (!statuses.includes(body.admissionStatus)) return res.status(400).json({ message: 'Select a valid admission status.' });

@@ -224,8 +224,10 @@ const guidanceReply = (intent, role) => {
     ? 'Open My Classes to review your assigned classes and modules.'
     : 'Open Classes or Student Records to review class information.';
   if (intent === 'staff') return role === 'headmaster'
-    ? 'Open Staff Management to review staff accounts or register a new staff member.'
-    : 'Staff accounts are managed by the headmaster.';
+    ? 'Open Staff Management to register staff. New accounts remain pending until the Super Admin approves them.'
+    : role === 'super_admin'
+      ? 'Open Staff Management to approve pending staff, manage account access, or create staff including a headmaster.'
+      : 'The headmaster registers staff accounts, and the Super Admin approves and manages staff access.';
   if (intent === 'marks') return role === 'student'
     ? 'Open My Marks to review your assessment results and subject averages.'
     : role === 'teacher'

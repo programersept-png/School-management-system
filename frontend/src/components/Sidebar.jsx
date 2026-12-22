@@ -34,7 +34,7 @@ const Sidebar = ({ userName, userTitle, profilePic = '', menuItems, onNavigate, 
       <button type="button" className={styles.menuToggle} aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={mobileOpen} aria-controls="school-sidebar" onClick={() => setMobileOpen((open) => !open)}>
         {mobileOpen ? <FaTimes /> : <FaBars />}
       </button>
-      <span className={styles.mobileBrand}>{branding.schoolName}</span>
+      <span className={styles.mobileBrand} title={branding.schoolName}>{branding.schoolName}</span>
     </div>
     {mobileOpen && <button type="button" className={styles.mobileBackdrop} aria-label="Close navigation menu" onClick={() => setMobileOpen(false)} />}
     <aside id="school-sidebar" className={`${styles.sidebar} ${mobileOpen ? styles.sidebarOpen : ''}`}>
@@ -74,7 +74,12 @@ const Sidebar = ({ userName, userTitle, profilePic = '', menuItems, onNavigate, 
             type="button"
             key={item.name}
             className={`${styles.navItem} ${item.active ? styles.active : ''}`}
-            onClick={() => { onNavigate && onNavigate(item.name); setMobileOpen(false); }}
+            onClick={() => {
+              window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+              document.querySelector('main')?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+              onNavigate && onNavigate(item.name);
+              setMobileOpen(false);
+            }}
             aria-current={item.active ? 'page' : undefined}
           >
             <span className={styles.navIcon}>{item.icon}</span>

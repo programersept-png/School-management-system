@@ -1,7 +1,17 @@
 import axios from 'axios';
 
+const getDefaultApiUrl = () => {
+  const hostname = typeof window !== 'undefined' && window.location.hostname
+    ? window.location.hostname
+    : 'localhost';
+  const protocol = typeof window !== 'undefined' && window.location.protocol === 'https:'
+    ? 'https:'
+    : 'http:';
+  return `${protocol}//${hostname}:5001/api`;
+};
+
 const api = axios.create({
-  baseURL: process.env.REACT_APP_API_URL || 'http://localhost:5001/api'
+  baseURL: process.env.REACT_APP_API_URL || getDefaultApiUrl()
 });
 
 api.interceptors.request.use((config) => {

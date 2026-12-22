@@ -301,6 +301,30 @@ router.get('/dashboard', async (req, res) => {
 
     if (!student) return res.status(404).json({ message: 'Student account not found.' });
 
+    const publishedReports = await GeneratedReport.find({
+      publishedAt: { $ne: null },
+      status: 'Successful',
+      publishable: 'Yes',
+      reportType: { $in: ['student-periodic-report', 'student-termly-report', 'reb-annual-report-card', 'rtb-report-card'] },
+      $or: [
+        { targetType: 'Student', student: student._id },
+        { targetType: 'Class', className: student.class }
+      ]
+    }).sort({ publishedAt: -1 }).limit(25).select('targetType payload academicYear term publishedAt').lean();
+    const publishedReportCard = publishedReports.reduce((matchedCard, report) => {
+      if (matchedCard) return matchedCard;
+      if (report.targetType === 'Student' && report.payload?.learner) {
+        return { learner: report.payload.learner, academicYear: report.academicYear, term: report.term };
+      }
+      const card = report.payload?.cards?.find((candidate) => (
+        String(candidate.student?._id || '') === String(student._id)
+        || (student.studentId && candidate.student?.studentId === student.studentId)
+      ));
+      return card?.learner
+        ? { learner: card.learner, academicYear: report.academicYear, term: report.term }
+        : null;
+    }, null);
+
     const userIds = [...new Set(messages.flatMap((message) => [
       message.senderModel === 'User' ? String(message.sender) : null,
       message.receiverModel === 'User' ? String(message.receiver) : null
@@ -339,6 +363,7 @@ router.get('/dashboard', async (req, res) => {
 
     res.json({
       profile: student,
+      reportCard: publishedReportCard,
       marks: validMarks,
       conductRecords,
       average,

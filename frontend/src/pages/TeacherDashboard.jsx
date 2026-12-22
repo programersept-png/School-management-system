@@ -8,13 +8,14 @@ import TeacherOnlineAssessments from '../components/online-assessments/TeacherOn
 import TeacherRegistrationCodes from '../components/TeacherRegistrationCodes';
 import ReportCommentGenerator from '../components/ReportCommentGenerator';
 import PortalMessages from '../components/PortalMessages';
+import NotificationBell from '../components/NotificationBell';
 import api from '../services/api';
 import { useSchoolBranding } from '../services/schoolBranding';
 import styles from './TeacherDashboard.module.css';
 import {
   FaArrowRight, FaBell, FaBookOpen, FaBolt, FaCalendarAlt, FaCalendarCheck,
   FaChartLine, FaCheck, FaCheckCircle, FaChevronRight, FaChalkboardTeacher, FaClipboardList,
-  FaClock, FaCog, FaCopy, FaDownload, FaEnvelope, FaFilter, FaKey, FaMagic, FaPlus, FaPrint, FaQrcode, FaRedo, FaSave, FaTimesCircle,
+  FaClock, FaCog, FaCopy, FaDownload, FaEnvelope, FaFilter, FaKey, FaMagic, FaPlus, FaPrint, FaQrcode, FaRedo, FaSave, FaTimes, FaTimesCircle,
   FaUser, FaUserGraduate, FaUserCheck, FaUsers
 } from 'react-icons/fa';
 import {
@@ -22,9 +23,14 @@ import {
   Tooltip, XAxis, YAxis
 } from 'recharts';
 const today = () => {
-  const date = new Date();
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return localDate.toISOString().slice(0, 10);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Kigali',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+  const value = (type) => parts.find((part) => part.type === type)?.value;
+  return `${value('year')}-${value('month')}-${value('day')}`;
 };
 
 const getErrorMessage = (error, fallback) => (
@@ -216,12 +222,15 @@ const TeacherDashboard = () => {
   const [assessmentHistoryError, setAssessmentHistoryError] = useState('');
   const [assessmentSaveState, setAssessmentSaveState] = useState('idle');
   const [isAssessmentModalOpen, setIsAssessmentModalOpen] = useState(false);
+  const [isAssessmentEntryOpen, setIsAssessmentEntryOpen] = useState(false);
   const [assessmentPendingDeletion, setAssessmentPendingDeletion] = useState(null);
-  const assessmentMarksRef = useRef(null);
+  const [markPendingDeletion, setMarkPendingDeletion] = useState(null);
   const latestAssessmentScoresRef = useRef({});
   const savedAssessmentScoresRef = useRef({});
   const assessmentModalRef = useRef(null);
   const assessmentModalTriggerRef = useRef(null);
+  const assessmentEntryRef = useRef(null);
+  const assessmentEntryTriggerRef = useRef(null);
   const [attendanceQr, setAttendanceQr] = useState(null);
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
@@ -259,10 +268,7 @@ const TeacherDashboard = () => {
   const [scoreSaveStates, setScoreSaveStates] = useState({});
   const [activeAssessmentId, setActiveAssessmentId] = useState('');
   const [activeAssessmentStudents, setActiveAssessmentStudents] = useState([]);
-  const [markAdjustmentDrafts, setMarkAdjustmentDrafts] = useState({});
-  const [markAdjustmentErrors, setMarkAdjustmentErrors] = useState({});
   const [markAdjustmentSavingId, setMarkAdjustmentSavingId] = useState('');
-  const [editingMarkStudentId, setEditingMarkStudentId] = useState('');
   const [conductClassName, setConductClassName] = useState('');
   const [conductTerm, setConductTerm] = useState('Term 1');
   const [conductAcademicYear, setConductAcademicYear] = useState(getCurrentAcademicYear);
@@ -636,12 +642,26 @@ const TeacherDashboard = () => {
   }, [navigate]);
 
   useEffect(() => {
-    if (!activeAssessment) return undefined;
-    const frame = requestAnimationFrame(() => {
-      assessmentMarksRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [activeAssessment]);
+    if (!isAssessmentEntryOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const trigger = assessmentEntryTriggerRef.current;
+    document.body.style.overflow = 'hidden';
+    const frame = requestAnimationFrame(() => assessmentEntryRef.current?.focus());
+    return () => {
+      cancelAnimationFrame(frame);
+      document.body.style.overflow = previousOverflow;
+      trigger?.focus();
+    };
+  }, [isAssessmentEntryOpen]);
+
+  useEffect(() => {
+    if (!isAssessmentEntryOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setIsAssessmentEntryOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isAssessmentEntryOpen]);
 
   useEffect(() => {
     if (!isAssessmentModalOpen) return undefined;
@@ -822,6 +842,11 @@ const TeacherDashboard = () => {
     setAttendanceRecordsError('');
   };
 
+  const setAllAttendanceStatuses = (status) => {
+    setAttendance((current) => current.map((record) => ({ ...record, status })));
+    setAttendanceRecordsError('');
+  };
+
   const openAttendanceQrModal = async () => {
     if (isGeneratingQr) return;
     setError('');
@@ -994,6 +1019,7 @@ const TeacherDashboard = () => {
         savedCount: 0
       };
       setActiveAssessment(createdAssessment);
+      setIsAssessmentEntryOpen(true);
       setIsEditingAssessment(false);
       setActiveAssessmentId(createdAssessment._id);
       setActiveAssessmentStudents(data.students);
@@ -1010,9 +1036,6 @@ const TeacherDashboard = () => {
       setTouchedAssessmentScores({});
       setAssessmentFieldErrors({});
       setScoreSaveStates({});
-      setMarkAdjustmentDrafts({});
-      setMarkAdjustmentErrors({});
-      setEditingMarkStudentId('');
       latestAssessmentScoresRef.current = {};
       savedAssessmentScoresRef.current = {};
       setAssessmentSaveState('idle');
@@ -1059,6 +1082,7 @@ const TeacherDashboard = () => {
     setError('');
     setNotice(`Editing ${assessment.assessmentType} ${assessment.assessmentNumber}. Changes save automatically.`);
     setActiveAssessment(assessment);
+    setIsAssessmentEntryOpen(true);
     setIsEditingAssessment(true);
     setActiveAssessmentId(assessment._id);
     setActiveAssessmentStudents(studentsForAssessment);
@@ -1073,9 +1097,6 @@ const TeacherDashboard = () => {
     setSavedAssessmentScores({ ...nextScores });
     setScoreSaveStates(nextSaveStates);
     setTouchedAssessmentScores({});
-    setMarkAdjustmentDrafts({});
-    setMarkAdjustmentErrors({});
-    setEditingMarkStudentId('');
     latestAssessmentScoresRef.current = { ...nextScores };
     savedAssessmentScoresRef.current = { ...nextScores };
     setAssessmentSaveState(Object.keys(nextScores).length ? 'saved' : 'idle');
@@ -1111,97 +1132,16 @@ const TeacherDashboard = () => {
     }
   };
 
-  const updateAssessmentMark = useCallback((updatedMark) => {
-    const studentId = String(updatedMark.student?._id || updatedMark.student);
-    const student = students.find((item) => String(item._id) === studentId)
-      || assessmentStudents.find((item) => String(item._id) === studentId);
-    const nextMark = { ...updatedMark, student };
-    const currentObtained = Math.round((Number(nextMark.originalMarks ?? nextMark.marks) + Number(nextMark.adjustmentTotal || 0)) * 100) / 100;
-    setAssessmentScores((current) => ({ ...current, [studentId]: currentObtained }));
-    setSavedAssessmentScores((current) => ({ ...current, [studentId]: currentObtained }));
-    latestAssessmentScoresRef.current = { ...latestAssessmentScoresRef.current, [studentId]: currentObtained };
-    savedAssessmentScoresRef.current = { ...savedAssessmentScoresRef.current, [studentId]: currentObtained };
-    setMarks((current) => [
-      nextMark,
-      ...current.filter((mark) => !(
-        String(mark.assessment) === String(activeAssessmentId)
-        && String(mark.student?._id || mark.student) === studentId
-      ))
-    ]);
-    const applyUpdatedMark = (assessment) => {
-      if (String(assessment._id) !== String(activeAssessmentId)) return assessment;
-      const marksByStudent = new Map((assessment.marks || []).map((mark) => [
-        String(mark.student?._id || mark.student),
-        mark
-      ]));
-      marksByStudent.set(studentId, nextMark);
-      const nextMarks = [...marksByStudent.values()];
-      return { ...assessment, marks: nextMarks, savedCount: nextMarks.length };
-    };
-    setAssessments((current) => current.map(applyUpdatedMark));
-    setActiveAssessment((current) => current && String(current._id) === String(activeAssessmentId)
-      ? applyUpdatedMark(current)
-      : current);
-  }, [activeAssessmentId, assessmentStudents, students]);
-
-  const handleApplyMarkAdjustment = async (student) => {
-    const studentId = String(student._id);
-    const mark = assessmentMarkByStudent.get(studentId);
-    const draft = markAdjustmentDrafts[studentId] || { newMarks: '', reason: '' };
-    const newMarks = Number(draft.newMarks);
-    const reason = typeof draft.reason === 'string' ? draft.reason.trim() : '';
-    const previousObtained = mark
-      ? Math.round((Number(mark.originalMarks ?? mark.marks) + Number(mark.adjustmentTotal || 0)) * 100) / 100
-      : null;
-    const delta = mark && Number.isFinite(newMarks) ? Math.round((newMarks - previousObtained) * 100) / 100 : 0;
-    const errors = {};
-    if (!mark) errors.delta = 'Save the original mark before editing it.';
-    else if (!isNumericInput(draft.newMarks) || !hasAtMostTwoDecimalPlaces(draft.newMarks)) {
-      errors.delta = 'Enter a valid corrected mark.';
-    } else if (newMarks === previousObtained) {
-      errors.delta = 'Enter a mark that is different from the current mark.';
-    } else if (newMarks < 0 || newMarks > Number(activeAssessment.maximumMarks)) {
-      errors.delta = `Mark must be between 0 and ${activeAssessment.maximumMarks}.`;
-    }
-    if (!reason) errors.reason = 'Enter a reason for this correction.';
-    else if (reason.length > 500) errors.reason = 'Use at most 500 characters.';
-    setMarkAdjustmentErrors((current) => ({ ...current, [studentId]: errors }));
-    if (Object.keys(errors).length) {
-      document.getElementById(errors.delta ? `assessment-score-${studentId}` : `mark-reason-${studentId}`)?.focus();
-      return;
-    }
-
-    setMarkAdjustmentSavingId(studentId);
-    setError('');
-    try {
-      const { data } = await api.post('/teacher/marks/adjustments', {
-        assessmentId: activeAssessmentId,
-        studentId,
-        delta,
-        reason
-      });
-      updateAssessmentMark(data.mark);
-      setMarkAdjustmentDrafts((current) => ({
-        ...current,
-        [studentId]: { newMarks: '', reason: '' }
-      }));
-      setMarkAdjustmentErrors((current) => ({ ...current, [studentId]: {} }));
-      setEditingMarkStudentId('');
-      setNotice(`${student.name}'s mark was updated to ${data.mark.finalMarks} / ${activeAssessment.maximumMarks}.`);
-    } catch (adjustmentError) {
-      const serverFields = adjustmentError.response?.data?.fields;
-      setMarkAdjustmentErrors((current) => ({
-        ...current,
-        [studentId]: serverFields && typeof serverFields === 'object' ? serverFields : { delta: getErrorMessage(adjustmentError, 'Unable to save this adjustment.') }
-      }));
-    } finally {
-      setMarkAdjustmentSavingId('');
-    }
-  };
-
   const handleDeleteAssessmentMark = async (student) => {
     const mark = assessmentMarkByStudent.get(String(student._id));
-    if (!mark?._id || !window.confirm(`Delete ${student.name}'s saved mark for this assessment?`)) return;
+    if (!mark?._id) return;
+    setMarkPendingDeletion({ student, mark });
+  };
+
+  const confirmDeleteAssessmentMark = async () => {
+    const { student, mark } = markPendingDeletion || {};
+    if (!student || !mark?._id) return;
+    setMarkPendingDeletion(null);
     setMarkAdjustmentSavingId(String(student._id));
     setError('');
     try {
@@ -1294,7 +1234,6 @@ const TeacherDashboard = () => {
       records.forEach((record) => {
         savedAssessmentScoresRef.current[record.studentId] = record.marks;
       });
-      setEditingMarkStudentId('');
       setSavedAssessmentScores({ ...savedAssessmentScoresRef.current });
 
       const latestScores = latestAssessmentScoresRef.current;
@@ -1654,14 +1593,17 @@ const TeacherDashboard = () => {
             <h1>{activeSection === 'Dashboard' ? `Welcome back, ${displayName}` : activeSection}</h1>
             <p>{sectionDescriptions[activeSection]}</p>
           </div>
-          <div className={styles.dateBox}>
-            <span className={styles.dateIcon}><FaCalendarAlt /></span>
-            <span>
-              <small>Today</small>
-              <strong>{new Date().toLocaleDateString(undefined, {
-                weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'
-              })}</strong>
-            </span>
+          <div className={styles.headerActions}>
+            <div className={styles.dateBox}>
+              <span className={styles.dateIcon}><FaCalendarAlt /></span>
+              <span>
+                <small>Today</small>
+                <strong>{new Date().toLocaleDateString(undefined, {
+                  weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'
+                })}</strong>
+              </span>
+            </div>
+            <NotificationBell />
           </div>
         </header>
 
@@ -1799,6 +1741,10 @@ const TeacherDashboard = () => {
                 </button>
               </div>
             </div>
+            {!attendanceLoading && attendance.length > 0 && <div className={styles.attendanceBulk} role="group" aria-label="Set attendance for all listed students">
+              <span>Set all {attendance.length} listed students to</span>
+              {['Present', 'Absent', 'Late'].map((status) => <button key={status} type="button" className={`${styles.attendanceBulkButton} ${styles[`attendanceBulk${status}`]}`} onClick={() => setAllAttendanceStatuses(status)}>{status}</button>)}
+            </div>}
             {(attendanceDateError || attendanceRecordsError) && (
               <div className={styles.formError} role="alert">
                 {attendanceDateError && <span id="attendance-date-error">{attendanceDateError}</span>}
@@ -2832,9 +2778,10 @@ const TeacherDashboard = () => {
                       <FaPlus /> New assessment
                     </button>
                     <button
+                      ref={assessmentEntryTriggerRef}
                       type="button"
                       className={styles.btnPrimary}
-                      onClick={() => assessmentMarksRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      onClick={() => setIsAssessmentEntryOpen(true)}
                     >
                       <FaSave /> {assessmentSaveState === 'saved' ? 'View and edit marks' : 'Enter student marks'}
                     </button>
@@ -2854,6 +2801,20 @@ const TeacherDashboard = () => {
                     <button type="button" className={styles.assessmentDeleteConfirm} onClick={confirmDeleteAssessment} disabled={markAdjustmentSavingId === `assessment-${assessmentPendingDeletion._id}`}>
                       {markAdjustmentSavingId === `assessment-${assessmentPendingDeletion._id}` ? 'Deleting…' : 'Delete assessment'}
                     </button>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {markPendingDeletion && (
+              <div className={`${styles.assessmentModalBackdrop} ${styles.assessmentMarkDeleteBackdrop}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !markAdjustmentSavingId) setMarkPendingDeletion(null); }}>
+                <section className={styles.assessmentDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="mark-delete-title">
+                  <span className={styles.assessmentDeleteIcon}><FaTimesCircle /></span>
+                  <h2 id="mark-delete-title">Delete this mark?</h2>
+                  <p>Delete <strong>{markPendingDeletion.student.name}'s</strong> saved mark for this assessment?</p>
+                  <div className={styles.assessmentModalActions}>
+                    <button type="button" className={styles.assessmentModalCancel} onClick={() => setMarkPendingDeletion(null)} disabled={Boolean(markAdjustmentSavingId)}>Cancel</button>
+                    <button type="button" className={styles.assessmentDeleteConfirm} onClick={confirmDeleteAssessmentMark} disabled={Boolean(markAdjustmentSavingId)}>{markAdjustmentSavingId ? 'Deleting…' : 'Delete mark'}</button>
                   </div>
                 </section>
               </div>
@@ -3052,14 +3013,16 @@ const TeacherDashboard = () => {
               </div>
             )}
 
-            <section className={`${styles.assessmentStep} ${styles.markEntryStep}`} ref={assessmentMarksRef}>
+            {isAssessmentEntryOpen && <div className={styles.assessmentEntryBackdrop} onMouseDown={(event) => event.target === event.currentTarget && setIsAssessmentEntryOpen(false)}>
+            <section className={`${styles.assessmentStep} ${styles.markEntryStep} ${styles.assessmentEntryDialog}`} ref={assessmentEntryRef} role="dialog" aria-modal="true" aria-labelledby="assessment-entry-title" tabIndex="-1">
               <div className={styles.assessmentStepHeading}>
                 <span className={styles.assessmentStepNumber}>2</span>
                 <div>
-                  <h3>Assessment marks</h3>
+                  <h3 id="assessment-entry-title">Assessment marks</h3>
                   <p>Enter or change an original score; valid scores save automatically.</p>
                 </div>
                 <span className={styles.studentCount}>{assessmentStudents.length} students</span>
+                <button type="button" className={styles.assessmentEntryClose} aria-label="Close assessment marks" onClick={() => setIsAssessmentEntryOpen(false)}><FaTimes /></button>
               </div>
               {activeAssessment && (
                 <div className={styles.activeAssessmentSummary}>
@@ -3143,13 +3106,9 @@ const TeacherDashboard = () => {
                           const studentId = String(student._id);
                           const mark = assessmentMarkByStudent.get(studentId);
                           const scoreSaveState = scoreSaveStates[student._id] || 'idle';
-                          const adjustmentDraft = markAdjustmentDrafts[studentId] || { newMarks: '', reason: '' };
-                          const adjustmentErrors = markAdjustmentErrors[studentId] || {};
-                          const isAdjusting = markAdjustmentSavingId === studentId;
-                          const isEditingMark = editingMarkStudentId === studentId;
-                          const scoreValue = isEditingMark ? adjustmentDraft.newMarks : assessmentScores[student._id];
+                          const scoreValue = assessmentScores[student._id];
                           const scoreError = getAssessmentScoreError(scoreValue, assessmentForm.totalMarks);
-                          const showScoreError = !isEditingMark && Boolean(scoreError && (touchedAssessmentScores[student._id] || scoreSaveState === 'invalid'));
+                          const showScoreError = Boolean(scoreError && (touchedAssessmentScores[student._id] || scoreSaveState === 'invalid'));
                           const scoreStatusLabel = scoreSaveState === 'saved'
                             ? 'Saved'
                             : scoreSaveState === 'saving'
@@ -3169,8 +3128,8 @@ const TeacherDashboard = () => {
                               <td>{student.studentId}</td>
                               <td>
                                 <div className={styles.scoreField}>
-                                  <div className={`${styles.scoreInputShell} ${scoreSaveState === 'invalid' || (isEditingMark && adjustmentErrors.delta) ? styles.scoreInputShellInvalid : ''}`}>
-                                    <label className={styles.visuallyHidden} htmlFor={`assessment-score-${student._id}`}>{isEditingMark ? `Edit obtained marks for ${student.name}` : `Obtained marks for ${student.name}`}</label>
+                                  <div className={`${styles.scoreInputShell} ${scoreSaveState === 'invalid' ? styles.scoreInputShellInvalid : ''}`}>
+                                    <label className={styles.visuallyHidden} htmlFor={`assessment-score-${student._id}`}>Obtained marks for {student.name}</label>
                                     <input
                                       id={`assessment-score-${student._id}`}
                                       className={styles.scoreInput}
@@ -3178,8 +3137,7 @@ const TeacherDashboard = () => {
                                       min="0"
                                       max={assessmentForm.totalMarks || undefined}
                                       step="0.01"
-                                      readOnly={Boolean(mark) && !isEditingMark}
-                                      value={isEditingMark ? adjustmentDraft.newMarks : assessmentScores[student._id] ?? ''}
+                                      value={assessmentScores[student._id] ?? ''}
                                       onChange={(event) => {
                                         const nextScore = event.target.value;
                                         setTouchedAssessmentScores((current) => ({ ...current, [student._id]: true }));
@@ -3206,8 +3164,8 @@ const TeacherDashboard = () => {
                                       }}
                                       placeholder={`0–${assessmentForm.totalMarks}`}
                                       onBlur={() => setTouchedAssessmentScores((current) => ({ ...current, [student._id]: true }))}
-                                      aria-invalid={showScoreError || (isEditingMark && Boolean(adjustmentErrors.delta))}
-                                      aria-describedby={showScoreError ? `assessment-score-${student._id}-error` : isEditingMark && adjustmentErrors.delta ? `mark-adjustment-${student._id}-error` : undefined}
+                                      aria-invalid={showScoreError}
+                                      aria-describedby={showScoreError ? `assessment-score-${student._id}-error` : undefined}
                                       required
                                     />
                                     <span className={styles.scoreTotal} aria-hidden="true">/{assessmentForm.totalMarks}</span>
@@ -3243,7 +3201,6 @@ const TeacherDashboard = () => {
                                   id={`assessment-score-${student._id}-error`}
                                   message={showScoreError ? scoreError : ''}
                                 />
-                                <FieldError id={`mark-adjustment-${student._id}-error`} message={isEditingMark ? adjustmentErrors.delta : ''} />
                               </td>
                               <td>
                                 <span className={styles.finalMarkBadge}>
@@ -3255,63 +3212,12 @@ const TeacherDashboard = () => {
                               </td>
                               <td>
                                 {mark ? (
-                                  isEditingMark ? (
-                                    <div className={styles.markAdjustmentFields}>
-                                      <label htmlFor={`mark-adjustment-${studentId}-new`}>
-                                        <span>Adjustment for {student.name}</span>
-                                        <input
-                                          id={`mark-adjustment-${studentId}-new`}
-                                          type="number"
-                                          min="0"
-                                          max={assessmentForm.totalMarks}
-                                          step="0.01"
-                                          value={adjustmentDraft.newMarks}
-                                          onChange={(event) => setMarkAdjustmentDrafts((current) => ({
-                                            ...current,
-                                            [studentId]: { ...adjustmentDraft, newMarks: event.target.value }
-                                          }))}
-                                        />
-                                      </label>
-                                      <label htmlFor={`mark-reason-${studentId}`}>
-                                        <span>Adjustment reason for {student.name}</span>
-                                        <input
-                                          id={`mark-reason-${studentId}`}
-                                          type="text"
-                                          maxLength="500"
-                                          value={adjustmentDraft.reason}
-                                          onChange={(event) => setMarkAdjustmentDrafts((current) => ({
-                                            ...current,
-                                            [studentId]: { ...adjustmentDraft, reason: event.target.value }
-                                          }))}
-                                        />
-                                      </label>
-                                      <button type="button" className={styles.btnPrimary} onClick={() => handleApplyMarkAdjustment(student)} disabled={isAdjusting}>
-                                        {isAdjusting ? 'Saving…' : 'Apply adjustment'}
-                                      </button>
-                                      <button type="button" className={styles.btnSecondary} onClick={() => {
-                                        setEditingMarkStudentId('');
-                                        setMarkAdjustmentErrors((current) => ({ ...current, [studentId]: {} }));
-                                      }} disabled={isAdjusting}>
-                                        Cancel
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <div className={styles.markAdjustmentFields}>
-                                      <span className={styles.markHistoryEmpty}><strong>Locked</strong> · Use adjustment for corrections.</span>
-                                      <button type="button" className={styles.btnSecondary} onClick={() => {
-                                        setEditingMarkStudentId(studentId);
-                                        setMarkAdjustmentDrafts((current) => ({
-                                          ...current,
-                                          [studentId]: { newMarks: String(adjustedObtained ?? ''), reason: '' }
-                                        }));
-                                      }}>
-                                        Edit mark
-                                      </button>
-                                      <button type="button" className={styles.btnSecondary} onClick={() => handleDeleteAssessmentMark(student)} disabled={Boolean(markAdjustmentSavingId) || isSavingMark}>
-                                        {markAdjustmentSavingId === studentId ? 'Deleting…' : 'Delete mark'}
-                                      </button>
-                                    </div>
-                                  )
+                                  <div className={styles.assessmentOriginalActions}>
+                                    <span className={styles.markHistoryEmpty}>Edit the score in the Obtained marks field.</span>
+                                    <button type="button" className={styles.btnSecondary} onClick={() => handleDeleteAssessmentMark(student)} disabled={Boolean(markAdjustmentSavingId) || isSavingMark}>
+                                      {markAdjustmentSavingId === studentId ? 'Deleting…' : 'Delete mark'}
+                                    </button>
+                                  </div>
                                 ) : <span className={styles.markHistoryEmpty}>Enter an original score above.</span>}
                               </td>
                               <td>
@@ -3364,6 +3270,7 @@ const TeacherDashboard = () => {
                 </div>
               )}
             </section>
+            </div>}
           </article>}
 
           {activeSection === 'My Classes' && <article className={`${styles.whiteCard} ${styles.classesCard}`} id="classes">

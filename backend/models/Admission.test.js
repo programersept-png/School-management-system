@@ -25,7 +25,7 @@ test('generates the next admission number and defaults to pending document revie
     gender: 'Female',
     address: 'School Road',
     parentGuardianName: 'Test Guardian',
-    parentGuardianPhone: '555-0100',
+    parentGuardianPhone: '0781234567',
     academicYear: '2026'
   });
 
@@ -73,7 +73,7 @@ test('rejects invalid admission status and gender values', async () => {
     gender: 'Unknown',
     address: 'School Road',
     parentGuardianName: 'Test Guardian',
-    parentGuardianPhone: '555-0100',
+    parentGuardianPhone: '0781234567',
     academicYear: '2026',
     admissionStatus: 'Enrolled'
   });
