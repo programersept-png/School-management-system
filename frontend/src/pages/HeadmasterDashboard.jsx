@@ -136,126 +136,134 @@ const EmptyState = ({ children = 'No records found.' }) => (
 );
 
 // --- UPDATED DASHBOARD CONTENT TO MATCH IMAGE ---
-const DashboardContent = ({ data, onNavigate }) => (
-  <>
-    {/* 1. TOP ROW: Summary Cards */}
-    <div className={styles.topStatsGrid}>
-      <div className={`${styles.coloredStatCard} ${styles.bgBlue}`}>
-        <FaUsers className={styles.statIcon} />
-        <div className={styles.statInfo}>
-          <p>Total Students</p>
-          <h2>{data.totalStudents ?? '—'}</h2>
-          <small>↑ +2% vs last term</small>
-        </div>
-      </div>
-      
-      <div className={`${styles.coloredStatCard} ${styles.bgTeal}`}>
-        <FaUserCheck className={styles.statIcon} />
-        <div className={styles.statInfo}>
-          <p>Registered Students</p>
-          <h2>{data.registeredStudents ?? '—'}</h2>
-          <small>{data.totalStudents ? Math.round(((data.registeredStudents || 0) / data.totalStudents) * 100) : 0}% registered via teacher code</small>
-        </div>
-      </div>
-
-      <div className={`${styles.coloredStatCard} ${styles.bgGreen}`}>
-        <FaUserTie className={styles.statIcon} />
-        <div className={styles.statInfo}>
-          <p>Total Staff</p>
-          <h2>{data.totalStaff ?? '—'}</h2>
-          <small>↑ +1% vs last term</small>
-        </div>
-      </div>
-
-      <div className={`${styles.coloredStatCard} ${styles.bgPurple}`}>
-        <FaTrophy className={styles.statIcon} />
-        <div className={styles.statInfo}>
-          <p>Overall Average</p>
-          <h2>{data.overallAverage ?? 0}%</h2>
-          <small>↑ +1.2%</small>
-        </div>
-      </div>
-
-      <div className={`${styles.coloredStatCard} ${styles.bgOrange}`}>
-        <FaStar className={styles.statIcon} />
-        <div className={styles.statInfo}>
-          <p>Pass Rate</p>
-          <h2>{data.passRate ?? 0}%</h2>
-          <small>↑ +0.5%</small>
-        </div>
-      </div>
+const DashboardStat = ({ label, value, detail, icon, tone }) => (
+  <article className={`${styles.dashboardStatCard} ${styles[`dashboardTone${tone}`]}`}>
+    <div className={styles.dashboardStatTop}>
+      <span className={styles.dashboardStatIcon} aria-hidden="true">{icon}</span>
+      <span className={styles.dashboardLive}><span /> Live</span>
     </div>
-
-    {/* 2. MIDDLE ROW: Recent Activity & Students at Risk */}
-    <div className={styles.middleGrid}>
-      <div className={styles.card}>
-        <SectionHeading title="Recent school activity" description="Actions recorded across the school." />
-        {data.recentActivity?.length ? (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead><tr><th>Activity</th><th>Details</th><th>By</th><th>Date</th></tr></thead>
-              <tbody>{data.recentActivity.map((item) => (
-                <tr key={item._id}>
-                  <td>{item.action}</td><td>{item.details || '—'}</td>
-                  <td>{item.actorName} · {displayRole(item.actorRole)}</td><td>{formatDate(item.createdAt)}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-        ) : <EmptyState>No school activity has been recorded yet.</EmptyState>}
-      </div>
-
-      <div className={styles.card}>
-        <SectionHeading 
-          title="Students at Risk" 
-          actions={<button type="button" className={styles.secondaryButton} onClick={() => onNavigate('Student Performance')}>View All →</button>}
-        />
-        {data.atRiskStudents?.length ? (
-          <div className={styles.tableWrap}>
-            <table>
-              <thead><tr><th>Student Name</th><th>Class</th><th>Reason</th><th>Action</th></tr></thead>
-              <tbody>
-                {data.atRiskStudents.slice(0, 5).map((student) => (
-                  <tr key={student.studentId}>
-                    <td>{student.name}</td>
-                    <td>{student.class || '—'}</td>
-                    <td><span className={styles.warningBadge}>Low Average ({student.average}%)</span></td>
-                    <td><button className={styles.textButton}>View</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <EmptyState>No at-risk students found.</EmptyState>}
-      </div>
-    </div>
-
-    {/* 3. BOTTOM ROW: Quick Actions */}
-    <div className={styles.card}>
-      <SectionHeading title="Quick Actions" />
-      <div className={styles.quickActionsGrid}>
-        <button className={`${styles.qaBtn} ${styles.qaBlue}`} onClick={() => onNavigate('All Reports')}>
-          <FaChartBar /> View All Reports
-        </button>
-        <button className={`${styles.qaBtn} ${styles.qaGreen}`} onClick={() => onNavigate('Staff Management')}>
-          <FaUsers /> Manage Staff
-        </button>
-        <button className={`${styles.qaBtn} ${styles.qaPurple}`} onClick={() => onNavigate('Settings')}>
-          <FaCog /> School Settings
-        </button>
-        <button className={`${styles.qaBtn} ${styles.qaBlue}`} onClick={() => onNavigate('Messages')}>
-          <FaEnvelope /> Send Message
-        </button>
-        <button className={`${styles.qaBtn} ${styles.qaOrange}`} onClick={() => onNavigate('Student Performance')}>
-          <FaUserTie /> View Students
-        </button>
-        <button className={`${styles.qaBtn} ${styles.qaTeal}`} onClick={() => onNavigate('Help & Support')}>
-          <FaInfoCircle /> Help Center
-        </button>
-      </div>
-    </div>
-  </>
+    <p>{label}</p>
+    <strong>{value}</strong>
+    <small>{detail}</small>
+  </article>
 );
+
+const DashboardContent = ({ data, onNavigate, userName }) => {
+  const attendance = data.attendanceToday || {};
+  const attendancePercentage = Number(attendance.percentage) || 0;
+  const attendanceTotal = Number(attendance.total) || 0;
+  const attendancePresent = Number(attendance.present) || 0;
+  const registrationPercentage = data.totalStudents
+    ? Math.round(((data.registeredStudents || 0) / data.totalStudents) * 100)
+    : 0;
+
+  return (
+    <div className={styles.dashboardContent}>
+      <section className={styles.dashboardWelcome} aria-label="Welcome">
+        <div>
+          <span className={styles.dashboardEyebrow}>Headmaster command centre</span>
+          <h2>Welcome back, {userName}.</h2>
+          <p>A live view of school performance, attendance, and activity.</p>
+        </div>
+        <div className={styles.dashboardFreshness}>
+          <span className={styles.dashboardPulseDot} />
+          <div><strong>School records connected</strong><small>Current overview data loaded</small></div>
+        </div>
+      </section>
+
+      <section className={styles.dashboardStatsGrid} aria-label="School summary">
+        <DashboardStat label="Total students" value={data.totalStudents ?? '-'} detail={`${data.registeredStudents ?? 0} registered via teacher code`} icon={<FaUsers />} tone="Blue" />
+        <DashboardStat label="Overall average" value={data.overallAverage === undefined ? '-' : `${data.overallAverage}%`} detail="Across recorded assessment marks" icon={<FaChartBar />} tone="Green" />
+        <DashboardStat label="Pass rate" value={data.passRate === undefined ? '-' : `${data.passRate}%`} detail="Assessments at or above 50%" icon={<FaTrophy />} tone="Purple" />
+        <DashboardStat label="Total staff" value={data.totalStaff ?? '-'} detail={`${data.totalTeachers ?? 0} teachers in the school`} icon={<FaUserTie />} tone="Orange" />
+      </section>
+
+      <div className={styles.dashboardPanels}>
+        <section className={`${styles.dashboardPanel} ${styles.activityPanel}`}>
+          <div className={styles.dashboardPanelHeader}>
+            <div className={styles.dashboardPanelTitle}>
+              <span className={styles.dashboardPanelIcon}><FaChartBar /></span>
+              <h2>Recent school activity</h2>
+            </div>
+            <button type="button" className={styles.dashboardTextButton} onClick={() => onNavigate('System Logs')}>View all <span aria-hidden="true">-&gt;</span></button>
+          </div>
+          <p className={styles.dashboardPanelDescription}>Latest actions recorded across the school.</p>
+          {data.recentActivity?.length ? (
+            <div className={styles.dashboardActivityList}>
+              {data.recentActivity.map((item) => (
+                <article className={styles.dashboardActivityItem} key={item._id}>
+                  <span className={styles.dashboardActivityMark} aria-hidden="true" />
+                  <div className={styles.dashboardActivityBody}>
+                    <strong>{item.action}</strong>
+                    <p>{item.details || `${item.actorName || 'A staff member'} recorded an update.`}</p>
+                    <small>{item.actorName || 'School staff'} | {displayRole(item.actorRole)}</small>
+                  </div>
+                  <time>{formatDate(item.createdAt)}</time>
+                </article>
+              ))}
+            </div>
+          ) : <EmptyState>No school activity has been recorded yet.</EmptyState>}
+        </section>
+
+        <section className={`${styles.dashboardPanel} ${styles.pulsePanel}`}>
+          <div className={styles.dashboardPanelHeader}>
+            <div className={styles.dashboardPanelTitle}>
+              <span className={`${styles.dashboardPanelIcon} ${styles.pulseIcon}`}><FaCalendarCheck /></span>
+              <h2>Today's school pulse</h2>
+            </div>
+          </div>
+          <div className={styles.dashboardAttendance}>
+            <div className={styles.dashboardAttendanceValue}>
+              <strong>{attendancePercentage}%</strong>
+              <span>attendance recorded</span>
+            </div>
+            <div className={styles.dashboardProgress} role="progressbar" aria-label="Attendance recorded today" aria-valuenow={attendancePercentage} aria-valuemin="0" aria-valuemax="100">
+              <span style={{ width: `${Math.min(100, Math.max(0, attendancePercentage))}%` }} />
+            </div>
+            <div className={styles.dashboardPulseMetrics}>
+              <div><span>Present today</span><strong>{attendancePresent} / {attendanceTotal}</strong></div>
+              <div><span>Teacher accounts</span><strong>{data.totalTeachers ?? 0}</strong></div>
+              <div><span>Recorded incidents</span><strong>{data.incidents ?? 0}</strong></div>
+            </div>
+          </div>
+          <div className={styles.dashboardRegistration}>
+            <div>
+              <strong>Student registration</strong>
+              <span>{data.registeredStudents ?? 0} of {data.totalStudents ?? 0} registered by teacher code</span>
+            </div>
+            <strong>{registrationPercentage}%</strong>
+          </div>
+          {data.recentRegistrations?.length > 0 && (
+            <div className={styles.dashboardRecentRegistrations}>
+              <span>Latest registrations</span>
+              {data.recentRegistrations.slice(0, 2).map((student) => (
+                <div key={student._id || student.studentId}>
+                  <strong>{student.name}</strong>
+                  <small>{student.class || 'Class not assigned'}</small>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <section className={styles.dashboardQuickActions}>
+        <div className={styles.dashboardPanelHeader}>
+          <div className={styles.dashboardPanelTitle}>
+            <span className={`${styles.dashboardPanelIcon} ${styles.actionIcon}`}><FaStar /></span>
+            <h2>Quick actions</h2>
+          </div>
+        </div>
+        <div className={styles.dashboardActionGrid}>
+          <button type="button" onClick={() => onNavigate('All Reports')}><FaFileAlt /><span>View reports</span><b aria-hidden="true">-&gt;</b></button>
+          <button type="button" onClick={() => onNavigate('Staff Management')}><FaUsers /><span>Manage staff</span><b aria-hidden="true">-&gt;</b></button>
+          <button type="button" onClick={() => onNavigate('Student Directory')}><FaUserCheck /><span>Student directory</span><b aria-hidden="true">-&gt;</b></button>
+          <button type="button" onClick={() => onNavigate('Messages')}><FaEnvelope /><span>Send a message</span><b aria-hidden="true">-&gt;</b></button>
+        </div>
+      </section>
+    </div>
+  );
+};
 
 // --- REMAINING SECTIONS (UNCHANGED LOGIC) ---
 
@@ -1802,7 +1810,7 @@ const HeadmasterDashboard = () => {
   const renderSection = () => {
     if (!data || dataTab !== activeTab) return null;
     switch (activeTab) {
-      case 'Dashboard': return <DashboardContent data={data} onNavigate={setActiveTab} />;
+      case 'Dashboard': return <DashboardContent data={data} onNavigate={setActiveTab} userName={userInfo.name || 'Headmaster'} />;
       case 'All Reports': return <ReportsContent data={data} onGenerate={refresh} />;
       case 'Reports Module': return <ReportsModule endpoint="/reports" />;
       case 'Learner Reports': return <><LearnerReportApprovalRequests /><LearnerAssessmentReport endpoint="/headmaster/learner-reports" refreshKey={refreshKey} /></>;
@@ -1845,12 +1853,19 @@ const HeadmasterDashboard = () => {
         onLogout={logout}
       />
       <main className={`${styles.mainContent} ${styles[tabStyleNames[activeTab]]}`}>
-        <header className={styles.topHeader}>
+        <header className={`${styles.topHeader} ${activeTab === 'Dashboard' ? styles.dashboardHeader : ''}`}>
           <div>
-            <h1>{activeTab}</h1>
-            <p>Mubuga Technical Secondary School · Headmaster Portal</p>
+            {activeTab === 'Dashboard' && <span className={styles.dashboardHeaderEyebrow}>Mubuga Technical Secondary School</span>}
+            <h1>{activeTab === 'Dashboard' ? 'Headmaster Portal' : activeTab}</h1>
+            <p>{activeTab === 'Dashboard' ? 'A live view of school performance, attendance, and activity.' : 'Mubuga Technical Secondary School · Headmaster Portal'}</p>
           </div>
           <div className={styles.headerActions}>
+            {activeTab === 'Dashboard' && (
+              <div className={styles.dashboardDate}>
+                <FaCalendarCheck aria-hidden="true" />
+                <div><strong>{new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date())}</strong><small>School overview</small></div>
+              </div>
+            )}
             <NotificationBell />
             <span className={styles.profileChip}>
               {userInfo.profilePic && <img src={userInfo.profilePic} alt="" />}

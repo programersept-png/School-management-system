@@ -3,7 +3,7 @@
   width: 100%;
   min-width: 0;
   min-height: 100vh;
-  background-color: #f0f4f8;
+  background: radial-gradient(circle at 88% 0, rgba(37, 99, 235, .055), transparent 28%), #f2f5fa;
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
@@ -11,7 +11,7 @@
   flex: 1;
   min-width: 0;
   box-sizing: border-box;
-  padding: 24px 32px;
+  padding: 28px clamp(20px, 2.5vw, 40px) 40px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -37,7 +37,16 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 20px;
+  min-height: 86px;
+  padding: 16px 20px;
+  border: 1px solid #e2eaf4;
+  border-radius: 17px;
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 8px 24px rgba(15, 35, 75, .045);
 }
+
+.eyebrow { display: block; margin-bottom: 5px; color: #647a9b; font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
 
 .pageTitle h1 {
   font-size: 26px;
@@ -55,16 +64,19 @@
 .headerRight {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 10px;
 }
 
 .dateBox {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: white;
-  padding: 8px 16px;
-  border-radius: 8px;
+  min-height: 42px;
+  box-sizing: border-box;
+  background: #f8fafc;
+  padding: 8px 13px;
+  border: 1px solid #e5ebf4;
+  border-radius: 11px;
   font-size: 13px;
   font-weight: 600;
   color: #1e293b;
@@ -143,18 +155,22 @@
 /* --- ROW 1: PROFILE CARD & STAT CARDS --- */
 .topRow {
   display: grid;
-  grid-template-columns: 1.6fr repeat(4, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(300px, 1.65fr) repeat(4, minmax(135px, 1fr));
+  gap: 14px;
 }
 
 /* Profile Card */
 .profileCard {
+  min-width: 0;
+  min-height: 198px;
+  box-sizing: border-box;
   background: white;
-  border-radius: 12px;
-  padding: 20px;
+  border: 1px solid #e3eaf3;
+  border-radius: 17px;
+  padding: 22px;
   display: flex;
-  gap: 20px;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.03);
+  gap: 18px;
+  box-shadow: 0 8px 22px rgba(15, 35, 75, .045);
   align-items: center;
 }
 
@@ -192,7 +208,7 @@
 }
 
 .profileDetails h2 {
-  font-size: 20px;
+  font-size: clamp(17px, 1.35vw, 21px);
   font-weight: 800;
   color: #1e293b;
   margin: 0 0 4px 0;
@@ -208,14 +224,15 @@
 .profileInfoList {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .infoItem {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 13px;
+  gap: 9px;
+  min-width: 0;
+  font-size: 12px;
   color: #334155;
   font-weight: 500;
 }
@@ -228,38 +245,50 @@
 
 /* Stat Cards */
 .statCard {
-  border-radius: 12px;
-  padding: 20px;
-  color: white;
+  position: relative;
+  min-width: 0;
+  min-height: 198px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid #e3eaf3;
+  border-top: 3px solid var(--stat-accent);
+  border-radius: 17px;
+  padding: 20px 16px;
+  background: #fff;
+  color: #15233a;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+  box-shadow: 0 8px 22px rgba(15, 35, 75, .045);
+  transition: transform .18s ease, box-shadow .18s ease;
 }
+.statCard:hover { transform: translateY(-2px); box-shadow: 0 13px 28px rgba(15, 35, 75, .09); }
 
-.statIcon { font-size: 36px; opacity: 0.9; margin-bottom: 12px; }
-.statCard p { font-size: 13px; margin: 0 0 8px 0; font-weight: 500; opacity: 0.9; }
-.statCard h2 { font-size: 28px; margin: 0; font-weight: 800; }
+.statIcon { display: grid; place-items: center; width: 42px; height: 42px; padding: 10px; box-sizing: border-box; border-radius: 13px; margin-bottom: 14px; background: var(--stat-tint); color: var(--stat-accent); font-size: 21px; }
+.statCard p { font-size: 12px; margin: 0 0 7px; color: #718096; font-weight: 700; }
+.statCard h2 { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(23px, 2vw, 29px); margin: 0; color: #13233c; font-weight: 800; letter-spacing: -.035em; }
 
-.bgBlue { background: linear-gradient(135deg, #007bff, #0056b3); }
-.bgGreen { background: linear-gradient(135deg, #10b981, #059669); }
-.bgPurple { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
-.bgOrange { background: linear-gradient(135deg, #f59e0b, #d97706); }
+.bgBlue { --stat-accent: #2563eb; --stat-tint: #eff6ff; }
+.bgGreen { --stat-accent: #059669; --stat-tint: #ecfdf5; }
+.bgPurple { --stat-accent: #7c3aed; --stat-tint: #f5f3ff; }
+.bgOrange { --stat-accent: #d97706; --stat-tint: #fff7ed; }
 
 /* --- ROW 2: CHARTS & ANNOUNCEMENTS --- */
 .middleRow {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1.2fr;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(260px, .95fr) minmax(280px, 1.2fr);
+  gap: 16px;
 }
 
 .whiteCard {
-  background: white;
-  border-radius: 12px;
-  padding: 20px;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.03);
+  min-width: 0;
+  border: 1px solid #e3eaf3;
+  background: rgba(255, 255, 255, .96);
+  border-radius: 17px;
+  padding: 21px;
+  box-shadow: 0 8px 22px rgba(15, 35, 75, .045);
   display: flex;
   flex-direction: column;
 }
@@ -275,7 +304,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   color: #1e293b;
 }
@@ -289,7 +318,7 @@
 }
 
 .chartContainer {
-  height: 200px;
+  height: 220px;
   width: 100%;
 }
 
@@ -298,8 +327,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 200px;
-  gap: 20px;
+  min-height: 220px;
+  gap: 14px;
 }
 
 .donutWrapper {
@@ -346,7 +375,7 @@
 .announcementList {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 2px;
 }
 
 .announcementItem {
@@ -404,8 +433,8 @@
 /* --- ROW 3: TABLES & QUICK ACTIONS --- */
 .bottomRow {
   display: grid;
-  grid-template-columns: 1.2fr 1.2fr 1.2fr;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(250px, .95fr);
+  gap: 16px;
 }
 
 /* Tables */
@@ -433,16 +462,19 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 16px 10px;
-  border: none;
-  border-radius: 10px;
+  min-height: 92px;
+  padding: 15px 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   color: white;
-  font-weight: 600;
+  font-weight: 700;
   font-size: 13px;
   cursor: pointer;
-  gap: 8px;
+  gap: 7px;
   text-align: center;
+  transition: transform .16s ease, filter .16s ease;
 }
+.qaBtn:hover { transform: translateY(-2px); filter: brightness(.96); }
 .qaBtn svg { font-size: 24px; margin-bottom: 4px;}
 
 .qaBlue { background: #007bff; }
@@ -654,9 +686,9 @@
 
 @media (max-width: 800px) {
   .layout { display: block; }
-  .mainContent { padding: 18px; }
+  .mainContent { padding: 18px 16px 32px; }
   .topHeader, .headerRight { align-items: flex-start; }
-  .topHeader { gap: 12px; }
+  .topHeader { min-height: 0; gap: 14px; padding: 16px; }
   .topRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .profileCard { grid-column: 1 / -1; }
   .middleRow, .bottomRow { grid-template-columns: 1fr; }
@@ -668,10 +700,11 @@
 @media (max-width: 520px) {
   .layout { display: block; max-width: 100%; overflow-x: clip; }
   .mainContent { padding: 14px 10px; }
-  .topHeader { flex-direction: column; }
+  .topHeader { align-items: stretch; flex-direction: column; gap: 12px; padding: 15px; border-radius: 14px; }
+  .pageTitle h1 { font-size: 23px; }
   .headerRight { width: 100%; justify-content: space-between; }
   .topRow { grid-template-columns: 1fr 1fr; gap: 10px; }
-  .profileCard { align-items: flex-start; flex-direction: column; }
+  .profileCard { min-height: 0; align-items: flex-start; flex-direction: column; gap: 13px; padding: 15px; }
   .profileInitials { width: 76px; height: 76px; flex-basis: 76px; font-size: 26px; }
   .table { min-width: 600px; }
   .whiteCard { min-width: 0; max-width: 100%; }
@@ -679,9 +712,11 @@
   .assessmentReportControls { display: grid; grid-template-columns: 1fr; align-items: stretch; gap: 9px; }
   .assessmentReportControls select, .assessmentReportControls button { width: 100%; }
   .reportTable { min-width: 0; }
-  .statCard { padding: 14px 8px; }
+  .statCard { min-height: 152px; padding: 14px 8px; }
+  .statIcon { width: 36px; height: 36px; padding: 9px; margin-bottom: 10px; font-size: 18px; }
+  .statCard p { font-size: 11px; }
   .statCard h2 { font-size: 21px; }
-  .attendanceContent { height: auto; flex-direction: column; }
+  .attendanceContent { min-height: 0; flex-direction: column; }
   .sectionHeading { flex-direction: column; }
   .bottomBanner { align-items: flex-start; flex-direction: column; gap: 8px; }
   .qrCheckInCard { padding: 16px; }
@@ -697,6 +732,7 @@
 }
 
 :global(html[data-theme='dark']) .dateBox,
+:global(html[data-theme='dark']) .topHeader,
 :global(html[data-theme='dark']) .iconBtn,
 :global(html[data-theme='dark']) .profileDropdown,
 :global(html[data-theme='dark']) .profileCard,
@@ -712,6 +748,7 @@
 
 :global(html[data-theme='dark']) .pageTitle h1,
 :global(html[data-theme='dark']) .profileDetails h2,
+:global(html[data-theme='dark']) .statCard h2,
 :global(html[data-theme='dark']) .cardTitle,
 :global(html[data-theme='dark']) .sectionHeading h2,
 :global(html[data-theme='dark']) .donutCenterText h2,
@@ -723,6 +760,7 @@
 }
 
 :global(html[data-theme='dark']) .pageTitle p,
+:global(html[data-theme='dark']) .eyebrow,
 :global(html[data-theme='dark']) .dateBox small,
 :global(html[data-theme='dark']) .profileDetails > p,
 :global(html[data-theme='dark']) .donutCenterText p,
@@ -738,6 +776,8 @@
 }
 
 :global(html[data-theme='dark']) .dateBox,
+:global(html[data-theme='dark']) .statCard p,
+:global(html[data-theme='dark']) .topHeader,
 :global(html[data-theme='dark']) .profileDropdown div,
 :global(html[data-theme='dark']) .iconBtn,
 :global(html[data-theme='dark']) .infoItem,
@@ -750,6 +790,17 @@
 :global(html[data-theme='dark']) .reportDescription {
   color: var(--text-primary);
 }
+
+:global(html[data-theme='dark']) .statCard {
+  border-color: var(--border-subtle);
+  border-top-color: var(--stat-accent);
+  background-color: var(--surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .18);
+}
+
+:global(html[data-theme='dark']) .statIcon { background: var(--surface-soft); }
+:global(html[data-theme='dark']) .statCard p { color: var(--text-muted); }
+:global(html[data-theme='dark']) .topHeader { background: var(--surface); }
 
 :global(html[data-theme='dark']) .layout :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
   border-color: var(--border-subtle);

@@ -917,7 +917,7 @@ const StudentDashboard = () => {
       />
       <main className={styles.mainContent}>
         <header className={styles.topHeader}>
-          <div className={styles.pageTitle}><h1>{activeTab === 'Dashboard' ? 'Student Portal' : activeTab}</h1><p>Mubuga Technical Secondary School · Learn · Achieve · Excel</p></div>
+          <div className={styles.pageTitle}><span className={styles.eyebrow}>Mubuga Technical Secondary School</span><h1>{activeTab === 'Dashboard' ? 'Student Portal' : activeTab}</h1><p>Learn · Achieve · Excel</p></div>
           <div className={styles.headerRight}>
             <div className={styles.dateBox}><FaCalendarAlt /><span>{new Date().toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}</span></div>
             <NotificationBell />
