@@ -82,7 +82,7 @@ const getStaffBreakdown = () => User.aggregate([
 // @route GET /api/headmaster/overview
 router.get('/overview', async (req, res) => {
   try {
-    const [totalStudents, registeredStudents, totalStaff, totalTeachers, incidents, marks, attendanceToday, recentActivity, unreadNotifications, recentRegistrations] = await Promise.all([
+    const [totalStudents, registeredStudents, totalStaff, totalTeachers, incidents, marks, attendanceToday, recentActivity, unreadNotifications, recentRegistrations, atRiskSummary] = await Promise.all([
       Student.countDocuments(),
       Student.countDocuments({ registrationSource: 'teacher_code' }),
       User.countDocuments(),
@@ -96,9 +96,19 @@ router.get('/overview', async (req, res) => {
         .select('studentId name class registeredAt')
         .sort({ registeredAt: -1 })
         .limit(5)
-        .lean()
+        .lean(),
+      Mark.aggregate([
+        { $project: { student: 1, percentage: percentageExpression } },
+        { $match: { percentage: { $ne: null } } },
+        { $group: { _id: '$student', average: { $avg: '$percentage' } } },
+        { $match: { average: { $lt: 50 } } },
+        { $lookup: { from: 'students', localField: '_id', foreignField: '_id', as: 'studentRecord' } },
+        { $match: { 'studentRecord.0': { $exists: true } } },
+        { $count: 'count' }
+      ])
     ]);
     const summary = marks[0] || { overallAverage: 0, totalAssessments: 0, passedAssessments: 0 };
+    const atRiskStudents = atRiskSummary[0]?.count || 0;
 
     res.json({
       totalStudents,
@@ -106,6 +116,7 @@ router.get('/overview', async (req, res) => {
       totalStaff,
       totalTeachers,
       incidents,
+      atRiskStudents,
       overallAverage: Math.round(summary.overallAverage || 0),
       passRate: summary.totalAssessments
         ? Math.round((summary.passedAssessments / summary.totalAssessments) * 100)

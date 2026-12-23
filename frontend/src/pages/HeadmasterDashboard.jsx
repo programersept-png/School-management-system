@@ -135,7 +135,7 @@ const EmptyState = ({ children = 'No records found.' }) => (
   <div className={styles.emptyState}>{children}</div>
 );
 
-// --- UPDATED DASHBOARD CONTENT TO MATCH IMAGE ---
+// School summary, daily attendance, and recent activity for the headmaster overview.
 const DashboardStat = ({ label, value, detail, icon, tone }) => (
   <article className={`${styles.dashboardStatCard} ${styles[`dashboardTone${tone}`]}`}>
     <div className={styles.dashboardStatTop}>
@@ -175,7 +175,7 @@ const DashboardContent = ({ data, onNavigate, userName }) => {
         <DashboardStat label="Total students" value={data.totalStudents ?? '-'} detail={`${data.registeredStudents ?? 0} registered via teacher code`} icon={<FaUsers />} tone="Blue" />
         <DashboardStat label="Overall average" value={data.overallAverage === undefined ? '-' : `${data.overallAverage}%`} detail="Across recorded assessment marks" icon={<FaChartBar />} tone="Green" />
         <DashboardStat label="Pass rate" value={data.passRate === undefined ? '-' : `${data.passRate}%`} detail="Assessments at or above 50%" icon={<FaTrophy />} tone="Purple" />
-        <DashboardStat label="Total staff" value={data.totalStaff ?? '-'} detail={`${data.totalTeachers ?? 0} teachers in the school`} icon={<FaUserTie />} tone="Orange" />
+        <DashboardStat label="Students at risk" value={data.atRiskStudents ?? 0} detail="Average below 50% across recorded marks" icon={<FaExclamationTriangle />} tone="Orange" />
       </section>
 
       <div className={styles.dashboardPanels}>
@@ -222,7 +222,7 @@ const DashboardContent = ({ data, onNavigate, userName }) => {
             </div>
             <div className={styles.dashboardPulseMetrics}>
               <div><span>Present today</span><strong>{attendancePresent} / {attendanceTotal}</strong></div>
-              <div><span>Teacher accounts</span><strong>{data.totalTeachers ?? 0}</strong></div>
+              <div><span>Staff members</span><strong>{data.totalStaff ?? 0}</strong></div>
               <div><span>Recorded incidents</span><strong>{data.incidents ?? 0}</strong></div>
             </div>
           </div>
@@ -257,8 +257,10 @@ const DashboardContent = ({ data, onNavigate, userName }) => {
         <div className={styles.dashboardActionGrid}>
           <button type="button" onClick={() => onNavigate('All Reports')}><FaFileAlt /><span>View reports</span><b aria-hidden="true">-&gt;</b></button>
           <button type="button" onClick={() => onNavigate('Staff Management')}><FaUsers /><span>Manage staff</span><b aria-hidden="true">-&gt;</b></button>
-          <button type="button" onClick={() => onNavigate('Student Directory')}><FaUserCheck /><span>Student directory</span><b aria-hidden="true">-&gt;</b></button>
+          <button type="button" onClick={() => onNavigate('Settings')}><FaCog /><span>School settings</span><b aria-hidden="true">-&gt;</b></button>
           <button type="button" onClick={() => onNavigate('Messages')}><FaEnvelope /><span>Send a message</span><b aria-hidden="true">-&gt;</b></button>
+          <button type="button" onClick={() => onNavigate('Student Performance')}><FaUserTie /><span>View students</span><b aria-hidden="true">-&gt;</b></button>
+          <button type="button" onClick={() => onNavigate('Help & Support')}><FaInfoCircle /><span>Help center</span><b aria-hidden="true">-&gt;</b></button>
         </div>
       </section>
     </div>
