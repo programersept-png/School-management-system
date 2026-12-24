@@ -36,6 +36,7 @@ const { refreshRankingsForMarks } = require('../utils/learnerAssessmentReport');
 
 const ASSESSMENT_UPLOAD_DIRECTORY = path.join(__dirname, '..', 'uploads', 'assessments');
 const aiReviewRequests = new Map();
+const AI_REVIEW_PROCESSING_TIMEOUT_MS = 10 * 60 * 1000;
 
 router.use(protect);
 
@@ -212,12 +213,56 @@ const serializeTeacherSubmission = (submission, student) => ({
     selectedOption: answer.selectedOption,
     attachment: serializeAttachment(answer.attachment, getAttachmentUrl('teacher', submission.assessment, answer.attachment))
   })),
-  aiSuggestion: submission.aiSuggestion,
+  aiSuggestion: getTeacherAiSuggestion(submission),
   review: {
     ...submission.review,
     score: submission.review?.score ?? null
   }
 });
+
+const isAiReviewProcessing = (submission) => {
+  if (submission.aiSuggestion?.status !== 'processing') return false;
+  const startedAt = new Date(submission.aiSuggestion.generatedAt || submission.updatedAt || submission.submittedAt).getTime();
+  return Number.isFinite(startedAt) && Date.now() - startedAt < AI_REVIEW_PROCESSING_TIMEOUT_MS;
+};
+
+const getTeacherAiSuggestion = (submission) => {
+  const suggestion = submission.aiSuggestion?.toObject?.() || submission.aiSuggestion || { status: 'idle', criteria: [] };
+  return submission.aiSuggestion?.status === 'processing' && !isAiReviewProcessing(submission)
+    ? { ...suggestion, status: 'error', error: 'Automatic AI review timed out. Retry the AI review.' }
+    : suggestion;
+};
+
+const completeAiReview = async (assessment, submission) => {
+  try {
+    const suggestion = await buildAiSuggestion(assessment, submission);
+    submission.aiSuggestion = {
+      status: 'ready',
+      ...suggestion,
+      generatedAt: new Date(),
+      error: ''
+    };
+    await submission.save();
+    return suggestion;
+  } catch (error) {
+    submission.aiSuggestion = {
+      status: 'error',
+      criteria: [],
+      error: 'Unable to generate a suggestion right now. Retry the AI review or grade manually.',
+      generatedAt: new Date()
+    };
+    await submission.save().catch(() => {});
+    throw error;
+  }
+};
+
+const queueAutomaticAiReview = (assessment, submission) => {
+  setImmediate(() => {
+    void completeAiReview(assessment, submission).catch((error) => {
+      console.error('Automatic online assessment AI review failed:', error.message);
+    });
+  });
+};
 
 router.get('/teacher/assessments', authorize('teacher', 'headmaster'), async (req, res) => {
   try {
@@ -354,12 +399,13 @@ router.get('/teacher/assessments/:id/submissions', authorize('teacher', 'headmas
     const submissionByStudent = new Map(submissions.map((submission) => [String(submission.student), submission]));
     const rows = students.map((student) => {
       const submission = submissionByStudent.get(String(student._id));
+      const teacherSubmission = submission ? serializeTeacherSubmission(submission, student) : null;
       return {
         student,
-        submission: submission ? serializeTeacherSubmission(submission, student) : null,
+        submission: teacherSubmission,
         state: !submission || submission.status === 'draft'
           ? 'not_submitted'
-          : submission.aiSuggestion?.status === 'processing'
+          : teacherSubmission.aiSuggestion?.status === 'processing'
             ? 'processing'
             : submission.review?.status === 'reviewed'
               ? 'reviewed'
@@ -381,28 +427,14 @@ router.post('/teacher/assessments/:id/submissions/:submissionId/ai-review', auth
   const submission = await AssessmentSubmission.findOne({ _id: req.params.submissionId, assessment: assessment._id });
   if (!submission) return res.status(404).json({ message: 'Submission not found.' });
   if (submission.status !== 'submitted') return res.status(409).json({ message: 'Only submitted work can be reviewed.' });
-  if (submission.aiSuggestion?.status === 'processing') return res.status(409).json({ message: 'AI review is already processing.' });
+  if (isAiReviewProcessing(submission)) return res.status(409).json({ message: 'AI review is already processing.' });
   try {
-    submission.aiSuggestion = { status: 'processing', criteria: [] };
+    submission.aiSuggestion = { status: 'processing', criteria: [], generatedAt: new Date(), error: '' };
     await submission.save();
-    const suggestion = await buildAiSuggestion(assessment, submission);
-    submission.aiSuggestion = {
-      status: 'ready',
-      ...suggestion,
-      generatedAt: new Date(),
-      error: ''
-    };
-    await submission.save();
+    const suggestion = await completeAiReview(assessment, submission);
     await writeAudit(req.user, 'AI assessment suggestion generated', `${assessment.title}: ${suggestion.source}.`, assessment._id);
     res.json({ message: 'Suggestion ready for teacher review.', submission: serializeTeacherSubmission(submission, null) });
   } catch (error) {
-    submission.aiSuggestion = {
-      status: 'error',
-      criteria: [],
-      error: 'Unable to generate a suggestion right now.',
-      generatedAt: new Date()
-    };
-    await submission.save().catch(() => {});
     res.status(502).json({ message: 'Unable to generate an AI suggestion right now.' });
   }
 });
@@ -702,7 +734,12 @@ router.post('/student/assessments/:id/submit', authorize('student'), async (req,
     const submitted = await AssessmentSubmission.findOneAndUpdate(
       { _id: submission._id, status: 'draft', version },
       {
-        $set: { status: 'submitted', submittedAt: now, isLate: Boolean(assessment.deadlineAt && now > assessment.deadlineAt) },
+        $set: {
+          status: 'submitted',
+          submittedAt: now,
+          isLate: Boolean(assessment.deadlineAt && now > assessment.deadlineAt),
+          aiSuggestion: { status: 'processing', criteria: [], generatedAt: now, error: '' }
+        },
         $push: {
           attempts: {
             attemptNumber: (submission.attempts?.length || 0) + 1,
@@ -732,6 +769,7 @@ router.post('/student/assessments/:id/submit', authorize('student'), async (req,
       eventKey: `assessment-submission:${assessment._id}:${submitted.student}:${submitted.attempts.length}`
     });
     await writeAudit(req.user, 'Online assessment submitted', `${assessment.title} was submitted${submitted.isLate ? ' late' : ''}.`, assessment._id);
+    queueAutomaticAiReview(assessment, submitted);
     res.json({ message: 'Assessment submitted and locked.', receipt: serializeReceipt(assessment, submitted) });
   } catch (error) {
     res.status(500).json({ message: error.message });

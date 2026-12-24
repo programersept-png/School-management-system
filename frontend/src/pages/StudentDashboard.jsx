@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import AttendanceQrScanner from '../components/AttendanceQrScanner';
-import StudentAssignments from '../components/StudentAssignments';
-import StudentOnlineAssessments from '../components/online-assessments/StudentAssessmentList';
 import api from '../services/api';
 import PortalMessages from '../components/PortalMessages';
 import NotificationBell from '../components/NotificationBell';
@@ -15,7 +13,7 @@ import {
   FaHome, FaUser, FaChartBar, FaCalendarCheck, FaUsers, FaBook,
   FaEnvelope, FaFileAlt, FaShieldAlt, FaCog, FaHeadphones, FaBell,
   FaCalendarAlt, FaGraduationCap, FaPhone, FaEnvelopeOpen,
-  FaTrophy, FaStar, FaBolt, FaDownload, FaQrcode, FaChalkboardTeacher
+  FaTrophy, FaStar, FaBolt, FaDownload, FaQrcode
 } from 'react-icons/fa';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -38,8 +36,6 @@ const menu = [
   { name: 'Attendance', icon: <FaCalendarCheck /> },
   { name: 'QR Check-in', icon: <FaQrcode /> },
   { name: 'My Classes', icon: <FaUsers /> },
-  { name: 'Assignments', icon: <FaBook /> },
-  { name: 'Online Assessments', icon: <FaChalkboardTeacher /> },
   { name: 'Messages', icon: <FaEnvelope /> },
   { name: 'Reports', icon: <FaFileAlt /> },
   { name: 'Behaviour', icon: <FaShieldAlt /> },
@@ -195,9 +191,7 @@ const StudentDashboard = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [data, setData] = useState(null);
-  const [activeTab, setActiveTab] = useState(() => (
-    new URLSearchParams(window.location.search).get('tab') === 'online-assessments' ? 'Online Assessments' : 'Dashboard'
-  ));
+  const [activeTab, setActiveTab] = useState('Dashboard');
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -625,7 +619,7 @@ const StudentDashboard = () => {
             <tbody>{marks.length ? marks.slice(0, 5).map((mark) => <tr key={mark._id}><td data-label="Subject">{mark.subject}</td><td data-label="Assessment">{mark.testName || 'Assessment'}</td><td data-label="Score">{mark.marks}/{mark.totalMarks} ({mark.percentage}%)</td></tr>) : <tr><td colSpan="3" className={styles.emptyState}>No marks recorded.</td></tr>}</tbody>
           </table></div>
         </article>
-        <article className={styles.whiteCard}>
+        <article className={`${styles.whiteCard} ${styles.quickActionsCard}`}>
           <div className={styles.cardHeader}><h2 className={styles.cardTitle}><FaBolt /> Quick Actions</h2></div>
           <div className={styles.quickActionsGrid}>
             <button type="button" className={`${styles.qaBtn} ${styles.qaBlue}`} onClick={() => setActiveTab('My Marks')}><FaChartBar /> View My Marks</button>
@@ -746,10 +740,6 @@ const StudentDashboard = () => {
             </table></div> : <EmptyState>No class subjects are available yet. Subjects will appear here after assessments are recorded.</EmptyState>}
           </article>
         );
-      case 'Assignments':
-        return <StudentAssignments />;
-      case 'Online Assessments':
-        return <StudentOnlineAssessments />;
       case 'Messages':
         return <PortalMessages onWorkspaceChange={({ messages: nextMessages }) => {
           setData((current) => current ? { ...current, messages: nextMessages } : current);
@@ -880,7 +870,6 @@ const StudentDashboard = () => {
             <div className={styles.helpList}>
               <section><h3>My Marks</h3><p>Review assessment results, averages, teachers, and terms. Use Reports to download your marks.</p></section>
               <section><h3>Attendance</h3><p>See attendance entries recorded by school staff. Contact your class teacher if an entry needs correction.</p></section>
-              <section><h3>Assignments</h3><p>Open Assignments to read homework from your teachers and download any attached files. Homework is separate from graded assessments.</p></section>
               <section><h3>QR Check-in</h3><p>Open QR Check-in, allow camera access, and scan the code shown by your teacher. You can also paste the check-in code manually.</p></section>
               <section><h3>Messages</h3><p>Send a message to a teacher or administrator and check replies in your inbox.</p></section>
               <section><h3>Account help</h3><p>Update your phone or name in Settings. If you cannot access your account, contact school administration.</p></section>
@@ -894,7 +883,7 @@ const StudentDashboard = () => {
 
   const renderUnavailableState = () => (
     <article className={styles.whiteCard}>
-      <SectionHeading title="Student information unavailable" description="The page could not display your student records. Retry to load the latest information." />
+      <SectionHeading title="Student information unavailable" description={error || 'The page could not display your student records. Retry to load the latest information.'} />
       <button type="button" className={styles.secondaryButton} onClick={() => setRefreshKey((current) => current + 1)}>Retry</button>
     </article>
   );
@@ -925,7 +914,13 @@ const StudentDashboard = () => {
         </header>
         {error && <div className={styles.errorBanner} role="alert">{error}</div>}
         {notice && <div className={styles.successBanner} role="status">{notice}</div>}
-        {loading ? <article className={styles.whiteCard}><p className={styles.emptyState}>Loading your student information…</p></article> : data ? (renderTab() || renderUnavailableState()) : renderUnavailableState()}
+        {loading ? (
+          <article className={styles.dashboardLoading} role="status" aria-live="polite">
+            <span className={styles.dashboardLoadingMark}><FaGraduationCap /></span>
+            <div><strong>Loading your student portal</strong><p>Getting your marks, attendance, and school updates…</p></div>
+            <span className={styles.dashboardLoadingTrack} aria-hidden="true"><i /></span>
+          </article>
+        ) : data ? (renderTab() || renderUnavailableState()) : renderUnavailableState()}
         {activeTab === 'Dashboard' && !loading && <footer className={styles.bottomBanner}><span><strong>Keep learning.</strong> Your progress is updated from school records.</span><strong>Mubuga Technical Secondary School</strong></footer>}
       </main>
       {logoutOpen && (

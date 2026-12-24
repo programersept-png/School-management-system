@@ -26,6 +26,9 @@ const ThemeSwitcher = () => {
           <option value="light">Light</option>
           <option value="dark">Dark</option>
         </select>
+      </div>
+      <div className={styles.meta}>
+        <span className={styles.hint}>Applies across all pages</span>
         <span
           id="theme-preference-status"
           className={`${styles.status} ${status === 'error' ? styles.error : ''}`}

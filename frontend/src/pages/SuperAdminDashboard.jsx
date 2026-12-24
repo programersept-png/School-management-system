@@ -307,7 +307,6 @@ const SuperAdminDashboard = () => {
             {!overview?.staffByRole?.length && <p className={styles.emptyState}>No staff accounts are available.</p>}
           </div>
           <div className={styles.activitySummary}>
-            <div><span><FaFileAlt /> Online assessments</span><strong>{counts.onlineAssessments ?? 0}</strong><small>{counts.openOnlineAssessments ?? 0} currently open</small></div>
             <div><span><FaExclamationTriangle /> Reports awaiting approval</span><strong>{counts.pendingReportApprovals ?? 0}</strong><small>Headmaster review needed</small></div>
           </div>
         </article>
@@ -462,7 +461,7 @@ const SuperAdminDashboard = () => {
       {operationsError && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {operationsError}</div>}
     </section>;
     return <section className={styles.panel}><div className={styles.directoryHeading}><div><span className={styles.sectionEyebrow}>Service monitoring</span><h2>System health</h2><p>Live application and data activity indicators.</p></div><span className={styles.connected}><i /> Operational</span></div>
-      <div className={styles.healthGrid}><div><FaDatabase /><span>Database</span><strong>Connected</strong></div><div><FaClock /><span>Application uptime</span><strong>{formatDuration(overview?.system?.uptimeSeconds)}</strong></div><div><FaFileAlt /><span>Generated reports</span><strong>{Object.values(operations?.reportCounts || {}).reduce((sum, count) => sum + count, 0)}</strong></div><div><FaClipboardCheck /><span>Audit events</span><strong>{operations?.auditCount ?? 0}</strong></div><div><FaGraduationCap /><span>Online assessments</span><strong>{Object.values(operations?.assessmentCounts || {}).reduce((sum, count) => sum + count, 0)}</strong></div><div><FaExclamationTriangle /><span>Pending report approvals</span><strong>{operations?.approvalCounts?.Pending || 0}</strong></div></div>
+      <div className={styles.healthGrid}><div><FaDatabase /><span>Database</span><strong>Connected</strong></div><div><FaClock /><span>Application uptime</span><strong>{formatDuration(overview?.system?.uptimeSeconds)}</strong></div><div><FaFileAlt /><span>Generated reports</span><strong>{Object.values(operations?.reportCounts || {}).reduce((sum, count) => sum + count, 0)}</strong></div><div><FaClipboardCheck /><span>Audit events</span><strong>{operations?.auditCount ?? 0}</strong></div><div><FaExclamationTriangle /><span>Pending report approvals</span><strong>{operations?.approvalCounts?.Pending || 0}</strong></div></div>
       <div className={styles.schoolNote}><FaShieldAlt /><span>These indicators report application records and process uptime. Infrastructure metrics such as CPU, memory, and backups are not exposed by this deployment.</span></div>
       {operationsError && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {operationsError}</div>}
     </section>;

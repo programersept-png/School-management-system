@@ -27,7 +27,7 @@ router.get('/', async (req, res) => {
       recipientModel === 'User'
         ? Notification.find({ recipient: req.user.id }).sort({ createdAt: -1 }).limit(100).lean()
         : Promise.resolve([]),
-      Message.find({ receiver: req.user.id, receiverModel })
+      Message.find({ receiver: req.user.id, receiverModel: recipientModel })
         .sort({ createdAt: -1 })
         .limit(100)
         .lean()
@@ -51,7 +51,7 @@ router.patch('/read-all', async (req, res) => {
         ? Notification.updateMany({ recipient: req.user.id, isRead: false }, { isRead: true })
         : Promise.resolve({ modifiedCount: 0 }),
       Message.updateMany(
-        { receiver: req.user.id, receiverModel, isRead: false },
+        { receiver: req.user.id, receiverModel: recipientModel, isRead: false },
         { $set: { isRead: true, readAt: new Date() } }
       )
     ]);
@@ -76,7 +76,7 @@ router.patch('/:source/:id/read', async (req, res) => {
       ).lean();
     } else if (req.params.source === 'message') {
       item = await Message.findOneAndUpdate(
-        { _id: req.params.id, receiver: req.user.id, receiverModel },
+        { _id: req.params.id, receiver: req.user.id, receiverModel: recipientModel },
         { $set: { isRead: true, readAt: new Date() } },
         { new: true }
       ).lean();

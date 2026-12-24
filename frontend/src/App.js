@@ -9,7 +9,6 @@ import TeacherRegistration from './pages/TeacherRegistration';
 import DeanDisciplineDashboard from './pages/DeanDisciplineDashboard';
 import StudentDashboard from './pages/StudentDashboard';
 import AdmissionDashboard from './pages/AdmissionDashboard';
-import StudentAssessmentAttempt from './components/online-assessments/StudentAssessmentAttempt';
 import SchoolChatbot from './components/Chatbot';
 import ThemeProvider from './components/ThemeProvider';
 import AccountEntryLoader from './components/AccountEntryLoader';
@@ -29,7 +28,6 @@ function App() {
           <Route path="/dean-discipline" element={<AccountEntryLoader><DeanDisciplineDashboard /></AccountEntryLoader>} />
           <Route path="/student" element={<AccountEntryLoader><StudentDashboard /></AccountEntryLoader>} />
           <Route path="/admission" element={<AccountEntryLoader><AdmissionDashboard /></AccountEntryLoader>} />
-          <Route path="/student/assessments/:assessmentId" element={<AccountEntryLoader><StudentAssessmentAttempt /></AccountEntryLoader>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
         <SchoolChatbot />

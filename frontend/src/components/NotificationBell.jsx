@@ -12,6 +12,7 @@ const formatNotificationDate = (value) => {
 
 export default function NotificationBell() {
   const rootRef = useRef(null);
+  const pollingPausedRef = useRef(false);
   const [notifications, setNotifications] = useState([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -25,6 +26,7 @@ export default function NotificationBell() {
       const { data } = await api.get('/notifications');
       setNotifications(Array.isArray(data) ? data : []);
     } catch (loadError) {
+      pollingPausedRef.current = true;
       setError(getErrorMessage(loadError));
     } finally {
       setLoading(false);
@@ -33,7 +35,9 @@ export default function NotificationBell() {
 
   useEffect(() => {
     loadNotifications();
-    const intervalId = window.setInterval(loadNotifications, 30000);
+    const intervalId = window.setInterval(() => {
+      if (!pollingPausedRef.current) loadNotifications();
+    }, 30000);
     return () => window.clearInterval(intervalId);
   }, [loadNotifications]);
 
@@ -94,7 +98,10 @@ export default function NotificationBell() {
         onClick={() => {
           const nextOpen = !open;
           setOpen(nextOpen);
-          if (nextOpen) loadNotifications();
+          if (nextOpen) {
+            pollingPausedRef.current = false;
+            loadNotifications();
+          }
         }}
       >
         <FaBell />

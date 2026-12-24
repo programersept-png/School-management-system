@@ -559,7 +559,7 @@ const ReportPreview = ({ record, payload, onBack, onGenerateAnother, onOutput, p
   );
 };
 
-const ReportsModule = ({ endpoint = '/reports' }) => {
+const ReportsModule = ({ endpoint = '/reports', minimumLoadingMs = 0 }) => {
   const [options, setOptions] = useState(null);
   const [history, setHistory] = useState({ stats: { generated: 0, successful: 0, processing: 0, failed: 0 }, generated: [], published: [] });
   const [loading, setLoading] = useState(true);
@@ -757,6 +757,7 @@ const ReportsModule = ({ endpoint = '/reports' }) => {
     setGenerating(true);
     setActionError('');
     setActionNotice('');
+    const loadingDelay = new Promise((resolve) => window.setTimeout(resolve, Math.max(0, Number(minimumLoadingMs) || 0)));
     try {
       const request = {
         ...form,
@@ -764,6 +765,7 @@ const ReportsModule = ({ endpoint = '/reports' }) => {
         studentId: form.targetType === 'Student' ? form.studentId : ''
       };
       const { data } = await api.post(`${endpoint}/generate`, request);
+      await loadingDelay;
       if (data.record) {
         setHistory((current) => ({
           stats: {
@@ -784,6 +786,7 @@ const ReportsModule = ({ endpoint = '/reports' }) => {
         setActionError(data.record.error || 'The report could not be generated.');
       }
     } catch (error) {
+      await loadingDelay;
       setActionError(error.response?.data?.message || 'Unable to generate this report.');
     } finally {
       setGenerating(false);

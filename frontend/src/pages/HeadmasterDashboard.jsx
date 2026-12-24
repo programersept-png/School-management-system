@@ -14,7 +14,7 @@ import styles from './HeadmasterDashboard.module.css';
 import {
   FaBell, FaChartBar, FaClipboardList, FaCog, FaEnvelope, FaExclamationTriangle,
   FaFileAlt, FaInfoCircle, FaPlus, FaShieldAlt, FaUsers, FaCalendarCheck,
-  FaUserTie, FaUserCheck, FaTrophy, FaStar, FaPowerOff, FaTrash, FaEdit
+  FaUserTie, FaUserCheck, FaTrophy, FaStar, FaPowerOff, FaTrash, FaEdit, FaSpinner
 } from 'react-icons/fa';
 
 const tabs = [
@@ -726,6 +726,7 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
   const [markError, setMarkError] = useState('');
   const [markSuccess, setMarkSuccess] = useState('');
   const [pendingMarkDeletion, setPendingMarkDeletion] = useState(null);
+  const [generatingReport, setGeneratingReport] = useState(false);
   const studentList = Array.isArray(students) ? students : [];
   const classes = [...new Set(studentList.map((student) => student.class).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right));
@@ -818,7 +819,11 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
     setMarkError('');
   };
 
-  const generateReport = () => {
+  const generateReport = async () => {
+    if (generatingReport || !filteredMarks.length) return;
+    setGeneratingReport(true);
+    await new Promise((resolve) => window.setTimeout(resolve, 5000));
+    try {
     const rows = [
       ['Student ID', 'Student', 'Class', 'Subject', 'Term', 'Assessment', 'Marks', 'Total marks', 'Percentage', 'Date recorded'],
       ...filteredMarks.map((mark) => [
@@ -841,6 +846,9 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
     link.download = 'student-marks-report.csv';
     link.click();
     URL.revokeObjectURL(url);
+    } finally {
+      setGeneratingReport(false);
+    }
   };
 
   return (
@@ -850,7 +858,9 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
         description={`Detailed assessment marks for ${filteredMarks.length} record(s).`}
         actions={(
           <div className={styles.reportActions}>
-            <button type="button" className={styles.primaryButton} onClick={generateReport} disabled={!filteredMarks.length}>Generate marks report</button>
+            <button type="button" className={styles.primaryButton} onClick={generateReport} disabled={!filteredMarks.length || generatingReport} aria-busy={generatingReport}>
+              {generatingReport ? <><FaSpinner className={styles.reportSpinner} /> Preparing report…</> : 'Generate marks report'}
+            </button>
             <button type="button" className={styles.secondaryButton} onClick={() => window.print()}>Print report</button>
           </div>
         )}
@@ -1814,7 +1824,7 @@ const HeadmasterDashboard = () => {
     switch (activeTab) {
       case 'Dashboard': return <DashboardContent data={data} onNavigate={setActiveTab} userName={userInfo.name || 'Headmaster'} />;
       case 'All Reports': return <ReportsContent data={data} onGenerate={refresh} />;
-      case 'Reports Module': return <ReportsModule endpoint="/reports" />;
+      case 'Reports Module': return <ReportsModule endpoint="/reports" minimumLoadingMs={5000} />;
       case 'Learner Reports': return <><LearnerReportApprovalRequests /><LearnerAssessmentReport endpoint="/headmaster/learner-reports" refreshKey={refreshKey} /></>;
       case 'Student Performance': return <PerformanceContent students={data} />;
       case 'Student Marks Report': return <StudentMarksReportContent students={data} onMarkUpdated={updateStudentMark} onMarkDeleted={deleteStudentMark} />;

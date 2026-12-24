@@ -3,6 +3,31 @@
 .header h2 { margin: 0 0 5px; color: #172b49; font-size: 1.05rem; }
 .header p { margin: 0; color: #64748b; font-size: .84rem; }
 .refresh, .actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 7px 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font-weight: 700; cursor: pointer; }
+
+:global(html[data-theme='dark']) .panel {
+  border-color: var(--border-subtle);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .panel h2,
+:global(html[data-theme='dark']) .panel h3,
+:global(html[data-theme='dark']) .panel strong {
+  color: var(--text-strong);
+}
+
+:global(html[data-theme='dark']) .panel p,
+:global(html[data-theme='dark']) .panel small,
+:global(html[data-theme='dark']) .panel label {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .refresh,
+:global(html[data-theme='dark']) .actions button {
+  border-color: var(--border-subtle);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
 .refresh:disabled, .actions button:disabled { opacity: .55; cursor: wait; }
 .list { display: grid; gap: 8px; }
 .item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; }
@@ -15,3 +40,22 @@
 .empty { margin: 0; padding: 10px 2px; }
 .error { color: #b91c1c; font-size: .85rem; }
 @media (max-width: 640px) { .item { align-items: flex-start; flex-direction: column; } .header { flex-direction: column; } }
+
+:global(html[data-theme='dark']) .item {
+  border-color: var(--border-subtle);
+  background: var(--surface-raised);
+}
+
+:global(html[data-theme='dark']) .item strong {
+  color: var(--text-strong);
+}
+
+:global(html[data-theme='dark']) .item span,
+:global(html[data-theme='dark']) .item small,
+:global(html[data-theme='dark']) .empty {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .error {
+  color: #fca5a5;
+}

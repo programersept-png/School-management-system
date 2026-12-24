@@ -4,7 +4,6 @@ import { QRCodeSVG } from 'qrcode.react';
 import Sidebar from '../components/Sidebar';
 import ProfilePictureEditor from '../components/ProfilePictureEditor';
 import TeacherAssignments from '../components/TeacherAssignments';
-import TeacherOnlineAssessments from '../components/online-assessments/TeacherOnlineAssessments';
 import TeacherRegistrationCodes from '../components/TeacherRegistrationCodes';
 import ReportCommentGenerator from '../components/ReportCommentGenerator';
 import PortalMessages from '../components/PortalMessages';
@@ -563,7 +562,6 @@ const TeacherDashboard = () => {
     { name: 'Take Attendance', icon: <FaCalendarCheck />, section: 'attendance' },
     { name: 'Manage Marks', icon: <FaChartLine />, section: 'performance' },
     { name: 'Assessments', icon: <FaClipboardList />, section: 'marks' },
-    { name: 'Online Assessments', icon: <FaMagic />, section: 'online-assessments' },
     { name: 'Conduct', icon: <FaUserCheck />, section: 'conduct' },
     { name: 'Assignments', icon: <FaBookOpen />, section: 'assignments' },
     { name: 'My Classes', icon: <FaUsers />, section: 'classes' },
@@ -1565,7 +1563,6 @@ const TeacherDashboard = () => {
     'Take Attendance': 'Record daily attendance and keep your class register up to date.',
     'Manage Marks': 'Track student progress and compare results across terms and subjects.',
     Assessments: 'Create CAT and COCA assessments, enter marks, and correct saved scores with a short reason.',
-    'Online Assessments': 'Author digital assessments, review student submissions, and publish results.',
     Conduct: 'Record conduct separately with original marks, reasoned adjustments, and report-card remarks.',
     Assignments: 'Assign homework to a whole class or an individual student, with instructions or attachments.',
     'My Classes': 'Review your assigned modules and open a class register.',
@@ -2543,12 +2540,6 @@ const TeacherDashboard = () => {
                 })}
               </div>
             )}
-          </section>
-        )}
-
-        {activeSection === 'Online Assessments' && (
-          <section className={styles.singleSection}>
-            <TeacherOnlineAssessments moduleAssignments={moduleAssignments} />
           </section>
         )}
 

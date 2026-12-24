@@ -127,7 +127,7 @@ const SubmissionReviewDialog = ({ assessment, row, onClose, onUpdated, onRequest
           <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={Boolean(busy)}>Close</button>
           <button type="button" className={styles.secondaryButton} onClick={runAiReview} disabled={Boolean(busy) || aiSuggestion?.status === 'processing' || resultsPublished}>
             {busy === 'ai' || aiSuggestion?.status === 'processing' ? <FaSpinner className={styles.spinner} /> : <FaMagic />}
-            {aiSuggestion?.status === 'processing' ? 'AI processing…' : busy === 'ai' ? 'Generating…' : 'Run AI review'}
+            {aiSuggestion?.status === 'processing' ? 'AI processing…' : busy === 'ai' ? 'Generating…' : aiSuggestion?.status === 'error' ? 'Retry AI review' : aiSuggestion?.status === 'ready' ? 'Regenerate AI review' : 'Run AI review'}
           </button>
           <button type="button" className={styles.primaryButton} onClick={saveReview} disabled={Boolean(busy)}><FaSave /> {busy === 'save' ? 'Saving…' : 'Save teacher review'}</button>
         </>
@@ -188,7 +188,7 @@ const SubmissionReviewDialog = ({ assessment, row, onClose, onUpdated, onRequest
             )}
             {(busy === 'ai' || aiSuggestion?.status === 'processing') && <div className={styles.aiProcessing}><FaSpinner className={styles.spinner} /><div><strong>Analyzing submitted answers</strong><p>AI is reviewing each answer against its question and marking guide. This may take a moment.</p></div></div>}
             {aiSuggestion?.status === 'error' && <p className={styles.fieldError}>{aiSuggestion.error || 'AI review failed. You can still grade manually.'}</p>}
-            {(!aiSuggestion || aiSuggestion.status === 'idle') && busy !== 'ai' && <p className={styles.mutedText}>Run AI review for criteria and a suggested score. The teacher must always make the final decision.</p>}
+            {(!aiSuggestion || aiSuggestion.status === 'idle') && busy !== 'ai' && <p className={styles.mutedText}>AI review starts automatically after submission. The teacher must always review the suggestion and make the final decision.</p>}
           </section>
 
           <section className={styles.finalReviewCard}>

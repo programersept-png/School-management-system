@@ -20,7 +20,6 @@ jest.mock('../components/Sidebar', () => ({ menuItems, onNavigate }) => (
 
 jest.mock('../components/AttendanceQrScanner', () => () => null);
 jest.mock('../components/StudentAssignments', () => () => null);
-jest.mock('../components/online-assessments/StudentAssessmentList', () => () => null);
 jest.mock('../components/PortalMessages', () => () => null);
 jest.mock('../components/ProfilePictureEditor', () => () => null);
 

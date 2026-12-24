@@ -158,6 +158,9 @@
   gap: 10px;
 }
 
+.reportSpinner { animation: reportSpin .8s linear infinite; }
+@keyframes reportSpin { to { transform: rotate(360deg); } }
+
 .statCard {
   min-height: 110px;
   padding: 18px;
@@ -2179,4 +2182,274 @@
   .dashboardActivityItem { grid-template-columns: 10px minmax(0, 1fr); }
   .dashboardActivityItem time { grid-column: 2; }
   .dashboardActionGrid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+  .layout,
+  .mainContent {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .mainContent { padding: 18px 14px 28px; }
+
+  .topHeader {
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .topHeader > div:first-child { min-width: 0; }
+  .topHeader h1 { font-size: clamp(21px, 6vw, 26px); overflow-wrap: anywhere; }
+  .topHeader p { max-width: 100%; overflow-wrap: anywhere; }
+  .headerActions { flex: 0 0 auto; }
+
+  .reportsTab,
+  .performanceTab,
+  .staffManagementTab,
+  .classesTab,
+  .academicOverviewTab,
+  .behaviourOverviewTab,
+  .disciplineReportsTab,
+  .messagesTab,
+  .notificationsTab,
+  .systemLogsTab,
+  .settingsTab,
+  .helpSupportTab {
+    min-width: 0;
+  }
+
+  .reportsTab > .sectionHeading {
+    align-items: stretch;
+    min-width: 0;
+  }
+
+  .reportsTab > .sectionHeading > div:first-child { min-width: 0; }
+  .reportsTab > .sectionHeading p { overflow-wrap: anywhere; }
+
+  .reportActions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .reportActions button { width: 100%; min-width: 0; box-sizing: border-box; }
+}
+
+@media (max-width: 520px) {
+  .mainContent { padding: 16px 12px 24px; }
+  .topHeader { flex-wrap: wrap; }
+  .headerActions { margin-left: auto; }
+
+  .statsGrid,
+  .reportsTab .statsGrid,
+  .reportGrid,
+  .reportsTab .reportGrid {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    width: 100%;
+  }
+
+  .statCard,
+  .reportsTab .statCard,
+  .card,
+  .reportsTab .card {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .reportsTab > .sectionHeading { padding: 15px; }
+  .reportsTab .statCard { min-height: 104px; }
+  .reportGrid { gap: 12px; }
+}
+
+/* Keep the headmaster's newer dashboard panels in sync with the selected theme. */
+:global(html[data-theme='dark']) .layout,
+:global(html[data-theme='dark']) .mainContent,
+:global(html[data-theme='dark']) .dashboardTab {
+  background: var(--app-bg);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .dashboardTab > .dashboardHeader,
+:global(html[data-theme='dark']) .insightSummaryCard,
+:global(html[data-theme='dark']) .dashboardStatCard,
+:global(html[data-theme='dark']) .dashboardPanel,
+:global(html[data-theme='dark']) .dashboardQuickActions,
+:global(html[data-theme='dark']) .dashboardRegistration,
+:global(html[data-theme='dark']) .dashboardPulseMetrics > div,
+:global(html[data-theme='dark']) .classRankingCard > div,
+:global(html[data-theme='dark']) .studentConfirmDialog {
+  border-color: var(--border-subtle);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .dashboardDate,
+:global(html[data-theme='dark']) .dashboardAttendance,
+:global(html[data-theme='dark']) .dashboardActionGrid button,
+:global(html[data-theme='dark']) .classRankingCard,
+:global(html[data-theme='dark']) .classRankingActions button,
+:global(html[data-theme='dark']) .studentDirectoryActions button,
+:global(html[data-theme='dark']) .studentConfirmCancel {
+  border-color: var(--border-subtle);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .dashboardTab > .dashboardHeader h1,
+:global(html[data-theme='dark']) .dashboardPanelTitle h2,
+:global(html[data-theme='dark']) .dashboardStatCard > strong,
+:global(html[data-theme='dark']) .dashboardAttendanceValue strong,
+:global(html[data-theme='dark']) .dashboardPulseMetrics strong,
+:global(html[data-theme='dark']) .dashboardRegistration div strong,
+:global(html[data-theme='dark']) .dashboardRecentRegistrations strong,
+:global(html[data-theme='dark']) .dashboardActivityBody strong,
+:global(html[data-theme='dark']) .dashboardDate strong,
+:global(html[data-theme='dark']) .classRankingCard h3,
+:global(html[data-theme='dark']) .classRankingCard strong,
+:global(html[data-theme='dark']) .studentConfirmDialog h2 {
+  color: var(--text-strong);
+}
+
+:global(html[data-theme='dark']) .dashboardHeaderEyebrow,
+:global(html[data-theme='dark']) .insightSummaryCard span,
+:global(html[data-theme='dark']) .dashboardDate small,
+:global(html[data-theme='dark']) .dashboardLive,
+:global(html[data-theme='dark']) .dashboardStatCard p,
+:global(html[data-theme='dark']) .dashboardStatCard > small,
+:global(html[data-theme='dark']) .dashboardPanelDescription,
+:global(html[data-theme='dark']) .dashboardActivityBody p,
+:global(html[data-theme='dark']) .dashboardActivityBody small,
+:global(html[data-theme='dark']) .dashboardActivityItem time,
+:global(html[data-theme='dark']) .dashboardAttendanceValue span,
+:global(html[data-theme='dark']) .dashboardPulseMetrics span,
+:global(html[data-theme='dark']) .dashboardRegistration div span,
+:global(html[data-theme='dark']) .dashboardRecentRegistrations > span,
+:global(html[data-theme='dark']) .dashboardRecentRegistrations small,
+:global(html[data-theme='dark']) .classRankingCard span,
+:global(html[data-theme='dark']) .classRankingCard small,
+:global(html[data-theme='dark']) .classRankingActions button {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .insightSummaryCard strong {
+  color: var(--text-strong);
+}
+
+:global(html[data-theme='dark']) .academicOverviewTab .tableWrap td:nth-child(4),
+:global(html[data-theme='dark']) .academicOverviewTab .tableWrap td:nth-child(5),
+:global(html[data-theme='dark']) .staffManagementTab .tableWrap td:nth-child(3),
+:global(html[data-theme='dark']) .studentResultsCard .tableWrap td:last-child {
+  color: #93c5fd;
+}
+
+:global(html[data-theme='dark']) .disciplineReportsTab .tableWrap td:nth-child(4) {
+  color: #fbbf24;
+}
+
+:global(html[data-theme='dark']) .dashboardActivityItem {
+  border-bottom-color: var(--border-subtle);
+}
+
+:global(html[data-theme='dark']) .dashboardProgress {
+  background: #26354c;
+}
+
+:global(html[data-theme='dark']) .dashboardActionGrid button:hover,
+:global(html[data-theme='dark']) .classRankingActions button:hover,
+:global(html[data-theme='dark']) .studentDirectoryActions button:hover,
+:global(html[data-theme='dark']) .studentConfirmCancel:hover {
+  background: #263852;
+}
+
+:global(html[data-theme='dark']) .inboxPanel,
+:global(html[data-theme='dark']) .messagesWorkspace,
+:global(html[data-theme='dark']) .chatPanel,
+:global(html[data-theme='dark']) .chatComposer,
+:global(html[data-theme='dark']) .emojiTray,
+:global(html[data-theme='dark']) .classRankingCard {
+  border-color: var(--border-subtle);
+  background-color: var(--surface);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .messageSearch input,
+:global(html[data-theme='dark']) .composerBar,
+:global(html[data-theme='dark']) .chatBubble {
+  border-color: var(--border-subtle);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .conversationItem {
+  border-bottom-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .inboxTitle > div > h2,
+:global(html[data-theme='dark']) .conversationSummary strong,
+:global(html[data-theme='dark']) .chatHeader strong,
+:global(html[data-theme='dark']) .noConversation h3 {
+  color: var(--text-strong);
+}
+
+:global(html[data-theme='dark']) .inboxTitle > div > p,
+:global(html[data-theme='dark']) .conversationSummary small,
+:global(html[data-theme='dark']) .conversationItem time,
+:global(html[data-theme='dark']) .noConversations,
+:global(html[data-theme='dark']) .chatHeader small,
+:global(html[data-theme='dark']) .chatDate,
+:global(html[data-theme='dark']) .noConversation {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .messageFolders {
+  border-bottom-color: var(--border-subtle);
+}
+
+:global(html[data-theme='dark']) .messageFolders button {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .messageFolders .activeMessageFolder {
+  background: rgba(37, 99, 235, .18);
+  color: #93c5fd;
+}
+
+:global(html[data-theme='dark']) .chatHeader,
+:global(html[data-theme='dark']) .chatComposer {
+  border-color: var(--border-subtle);
+}
+
+:global(html[data-theme='dark']) .classRosterEmpty {
+  border-color: var(--border-subtle);
+  background: var(--surface-soft);
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .conversationItem:hover,
+:global(html[data-theme='dark']) .activeConversation {
+  background: rgba(37, 99, 235, .16);
+}
+
+:global(html[data-theme='dark']) .studentConfirmDialog > p,
+:global(html[data-theme='dark']) .studentConfirmDialog > p strong,
+:global(html[data-theme='dark']) .markEditForm label {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .studentActionNotice {
+  border-color: rgba(52, 211, 153, .25);
+  background: rgba(6, 78, 59, .22);
+  color: #6ee7b7;
+}
+
+:global(html[data-theme='dark']) .studentActionError {
+  border-color: rgba(248, 113, 113, .28);
+  background: rgba(127, 29, 29, .22);
+  color: #fca5a5;
 }

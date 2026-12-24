@@ -11,7 +11,8 @@ const getDefaultApiUrl = () => {
 };
 
 const api = axios.create({
-  baseURL: process.env.REACT_APP_API_URL || getDefaultApiUrl()
+  baseURL: process.env.REACT_APP_API_URL || getDefaultApiUrl(),
+  timeout: 15000
 });
 
 api.interceptors.request.use((config) => {

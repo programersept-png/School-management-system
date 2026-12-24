@@ -157,7 +157,7 @@ const StudentOnlineAssessments = () => {
                   </div>
                 )}
                 {assessment.submission?.status === 'submitted' && !published && (
-                  <p className={styles.submittedNote}><FaCheckCircle /> Submitted {formatAssessmentDate(assessment.submission.submittedAt, true)}{assessment.submission.isLate ? ' · Late' : ''}</p>
+                  <p className={styles.submittedNote}><FaCheckCircle /> Submitted {formatAssessmentDate(assessment.submission.submittedAt, true)}{assessment.submission.isLate ? ' · Late' : ''}. {assessment.submission.reviewStatus === 'reviewed' ? 'Teacher review is complete; results are waiting to be published.' : 'Your teacher will review any AI suggestions and confirm the mark before publishing the result.'}</p>
                 )}
                 <div className={styles.cardFooter}>
                   <span>{assessment.questionCount || 0} question{assessment.questionCount === 1 ? '' : 's'}</span>

@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { FaGraduationCap } from 'react-icons/fa';
 import { useSchoolBranding } from '../services/schoolBranding';
 import styles from './AccountEntryLoader.module.css';
 
 const AccountEntryLoader = ({ children }) => {
+  const location = useLocation();
   const branding = useSchoolBranding();
-  const [visible, setVisible] = useState(true);
-  const [minimumElapsed, setMinimumElapsed] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [minimumElapsed, setMinimumElapsed] = useState(true);
   const [logoReady, setLogoReady] = useState(!branding.logoUrl);
 
   useEffect(() => {
@@ -14,13 +16,29 @@ const AccountEntryLoader = ({ children }) => {
   }, [branding.logoUrl]);
 
   useEffect(() => {
-    const minimumTimer = window.setTimeout(() => setMinimumElapsed(true), 900);
-    const fallbackTimer = window.setTimeout(() => setVisible(false), 2500);
+    let storedUser;
+    try {
+      storedUser = JSON.parse(localStorage.getItem('userInfo') || 'null');
+    } catch {
+      return undefined;
+    }
+    if (!storedUser?.token || storedUser.role === 'student') return undefined;
+
+    setVisible(true);
+    setMinimumElapsed(false);
+    let completed = false;
+    const hide = () => {
+      if (completed) return;
+      completed = true;
+      setVisible(false);
+    };
+    const minimumTimer = window.setTimeout(() => setMinimumElapsed(true), 650);
+    const fallbackTimer = window.setTimeout(hide, 1400);
     return () => {
       window.clearTimeout(minimumTimer);
       window.clearTimeout(fallbackTimer);
     };
-  }, []);
+  }, [location.key]);
 
   useEffect(() => {
     if (minimumElapsed && logoReady) setVisible(false);
