@@ -144,6 +144,7 @@
 
 .historyPanel { padding: 20px 22px; border: 1px solid #dbe5f1; border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, .045); }
 .historyHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.historyHeaderActions { display: flex; align-items: center; gap: 8px; }
 .historyHeader h2 { margin: 3px 0 4px; color: #172b49; font-size: 1.05rem; }
 .historyHeader p { margin: 0; color: #64748b; font-size: .8rem; line-height: 1.5; }
 .historySearch { display: block; margin-bottom: 12px; }
@@ -158,6 +159,7 @@
 .historyActions { display: flex; align-items: center; gap: 7px; }
 .historyDeleteButton { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 11px; border: 1px solid #fecaca; border-radius: 9px; background: #fff; color: #b91c1c; font: inherit; font-size: .75rem; font-weight: 750; cursor: pointer; }
 .historyDeleteButton:hover { background: #fef2f2; }
+.historyDeleteButton:disabled { opacity: .55; cursor: not-allowed; }
 .historyDeleteBackdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(15, 23, 42, .48); backdrop-filter: blur(3px); }
 .historyDeleteDialog { width: min(440px, 100%); padding: 26px; border: 1px solid #dbe3ee; border-radius: 18px; background: #fff; color: #233752; box-shadow: 0 24px 70px rgba(15, 23, 42, .24); }
 .historyDeleteIcon { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 14px; border-radius: 12px; background: #fef2f2; color: #dc2626; }
@@ -372,6 +374,33 @@
   border-top: 1px solid #e8eef6;
 }
 
+.printLayoutControl {
+  min-width: 205px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  color: #334155;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.printLayoutControl select {
+  min-height: 39px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.printLayoutControl select:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, .2);
+  outline-offset: 2px;
+}
+
 .primaryButton,
 .secondaryButton {
   min-height: 39px;
@@ -504,7 +533,6 @@
   flex-basis: 42px;
 }
 
-.compactTermPaper .schoolLogo { display: none; }
 .compactAnnualPaper { page: annual-report; }
 .compactTermPaper { page: term-report; }
 
@@ -681,6 +709,14 @@
   text-align: center;
 }
 
+.compactTermTable td:nth-child(8).statusCell {
+  color: #15803d;
+}
+
+.compactTermTable td:nth-child(9).statusCell {
+  color: #b91c1c;
+}
+
 .compactTermTable .blankCompetencyRow td {
   height: 21px;
   padding: 1px 2px;
@@ -761,51 +797,6 @@
   font-size: 7px;
 }
 
-.midtermDeliberation {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) 24px minmax(0, 1fr);
-  min-height: 76px;
-  margin-top: 4px;
-  border: 1px solid #374151;
-}
-
-.midtermDeliberation > div:first-child {
-  padding: 7px;
-  font-size: 8px;
-}
-
-.midtermDeliberationBoxes {
-  display: grid;
-  grid-template-rows: repeat(5, 1fr);
-  border-right: 1px solid #374151;
-}
-
-.midtermDeliberationBoxes i {
-  display: block;
-  border-bottom: 1px solid #6b7280;
-}
-
-.midtermDeliberationBoxes i:last-child { border-bottom: 0; }
-
-.midtermManagerSignoff {
-  display: grid;
-  align-content: space-around;
-  justify-items: center;
-  gap: 4px;
-  padding: 5px;
-  text-align: center;
-}
-
-.midtermManagerSignoff p,
-.midtermManagerSignoff strong,
-.midtermManagerSignoff span { margin: 0; font-size: 8px; }
-
-.midtermManagerSignoff i {
-  width: 72%;
-  min-height: 5px;
-  border-bottom: 1px solid #374151;
-}
-
 .compactAnnualTable .compactTeacherRow td,
 .compactTermTable .compactTeacherRow td {
   font-weight: 400;
@@ -853,72 +844,42 @@
   border-top: 1px solid #d1d5db;
 }
 
-.compactDeliberation {
+.compactHeadmasterSignoff {
   display: grid;
-  grid-template-columns: 1.7fr 1fr;
-  min-height: 68px;
-  margin-top: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 3px;
+  padding: 5px 6px;
   border: 1px solid #374151;
-}
-
-.compactDeliberationChoices {
-  display: grid;
-  grid-template-columns: minmax(90px, .75fr) 1.25fr;
-  align-content: center;
-  border-right: 1px solid #374151;
-}
-
-.compactDeliberationChoices > strong {
-  grid-row: 1 / span 5;
-  align-self: center;
-  padding: 4px 6px;
-  font-size: 8px;
-}
-
-.compactDeliberationChoices label {
-  display: grid;
-  grid-template-columns: 1fr 18px;
-  align-items: center;
-  min-height: 13px;
-  border-bottom: 1px solid #9ca3af;
+  color: #111827;
   font-size: 7px;
 }
 
-.compactDeliberationChoices label:last-child {
-  border-bottom: 0;
-}
-
-.compactDeliberationChoices label i {
-  align-self: stretch;
-  border-left: 1px solid #374151;
-}
-
-.compactManagerSignoff {
+.compactHeadmasterSignoff > div {
   display: grid;
-  align-content: space-around;
-  justify-items: center;
-  gap: 4px;
-  padding: 5px;
-  text-align: center;
+  grid-template-rows: auto 1fr;
+  gap: 3px;
+  min-width: 0;
 }
 
-.compactManagerSignoff p {
-  margin: 0;
-  font-size: 8px;
+.compactHeadmasterSignoff span {
+  font-weight: 700;
 }
 
-.compactManagerSignoff strong {
-  font-size: 8px;
-}
-
-.compactManagerSignoff span {
-  font-size: 8px;
-}
-
-.compactManagerSignoff i {
-  width: 72%;
-  min-height: 5px;
+.compactHeadmasterSignoff strong,
+.compactHeadmasterSignoff i {
+  min-height: 14px;
   border-bottom: 1px solid #374151;
+}
+
+.compactHeadmasterSignoff strong {
+  padding: 1px 2px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.compactHeadmasterSignoff i {
+  display: block;
 }
 
 .compactPaper .generatedAt {
@@ -1245,7 +1206,7 @@
 
 .approvalGrid {
   display: grid;
-  grid-template-columns: 0.85fr 1.15fr;
+  grid-template-columns: 1fr;
   gap: 0;
   margin-top: 16px;
   border: 1px solid #374151;
@@ -1254,10 +1215,6 @@
 .approvalGrid section {
   min-width: 0;
   padding: 9px 10px 12px;
-}
-
-.approvalGrid section + section {
-  border-left: 1px solid #374151;
 }
 
 .approvalGrid h3 {
@@ -1431,11 +1388,6 @@
     grid-template-columns: 1fr;
   }
 
-  .approvalGrid section + section {
-    border-top: 1px solid #374151;
-    border-left: 0;
-  }
-
   .conductGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1491,7 +1443,7 @@
 }
 
 @page class-report {
-  size: A4 landscape;
+  size: A3 landscape;
   margin: 5mm;
 }
 
@@ -1579,7 +1531,12 @@
 
   .midtermIdentityTable { font-size: 7pt; }
 
-  .compactTermPaper .generatedAt { display: none; }
+  .compactTermPaper .generatedAt {
+    display: block;
+    margin-top: 1mm;
+    font-size: 6pt;
+    text-align: center;
+  }
 
   .compactAnnualTable th,
   .compactAnnualTable td,
@@ -1611,7 +1568,7 @@
   }
 
   .compactPaper .compactNotes,
-  .compactDeliberation,
+  .compactPaper .compactHeadmasterSignoff,
   .compactPaper .conductSection,
   .compactPaper tfoot {
     break-inside: avoid;
@@ -1633,21 +1590,44 @@
     padding: 2px 3px;
   }
 
-  .compactDeliberation {
-    min-height: 58px;
+  .compactHeadmasterSignoff {
+    gap: 8px;
     margin-top: 2px;
+    padding: 3px 4px;
   }
 
-  .compactDeliberationChoices label {
-    min-height: 11px;
+  .compactHeadmasterSignoff strong,
+  .compactHeadmasterSignoff i {
+    min-height: 12px;
   }
 
   .compactPaper .generatedAt {
     margin-top: 2px;
+    font-size: 6pt;
   }
 
   .classReportList .paper { break-after: page; }
-  .classReportList .paper:last-child { break-after: auto; }
+  .classReportList .reportPair:last-child .reportCardSlot:last-child .paper { break-after: auto; }
+
+  .classReportSinglePage .reportPair {
+    display: block;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .classReportSinglePage { display: block; }
+
+  .classReportSinglePage .reportPair:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .classReportSinglePage .paper {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
 
   .classReportTwoUp {
     display: block;
@@ -1657,10 +1637,11 @@
   .classReportTwoUp .reportPair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
+    align-items: center;
+    justify-items: center;
     gap: 5mm;
     width: 100%;
-    height: 198mm;
+    height: 287mm;
     margin: 0;
     break-inside: avoid;
     page-break-inside: avoid;
@@ -1676,59 +1657,32 @@
   .classReportTwoUp .reportCardSlot {
     position: relative;
     min-width: 0;
-    height: 198mm;
+    height: 287mm;
     overflow: hidden;
   }
 
   .classReportTwoUp .paper {
-    position: absolute;
-    top: .5mm;
-    left: 50%;
-    width: 190mm;
+    position: relative;
+    width: 200mm;
     max-width: none;
     min-width: 0;
-    margin: 0;
-    transform: translateX(-50%) scale(.70);
-    transform-origin: top center;
+    margin: 0 auto;
+    transform: none;
     page: class-report;
     break-after: auto !important;
     page-break-after: auto !important;
   }
 
-  .classReportTwoUp .compactTermTable,
-  .classReportTwoUp .compactTermTable th,
-  .classReportTwoUp .compactTermTable td {
-    font-size: 7pt;
-    line-height: 1.12;
+  .classReportTwoUp .compactTermPaper {
+    box-sizing: border-box;
+    min-height: 285mm;
+    height: auto;
   }
 
-  .classReportTwoUp .compactTermTable th,
-  .classReportTwoUp .compactTermTable td {
-    padding: 1.5px 2.5px;
-  }
-
-  .classReportTwoUp .compactTermTable tbody tr:not(.sectionRow) td {
-    height: 5mm;
-  }
-
-  .classReportTwoUp .compactTermTable tbody .sectionRow th {
-    height: 4mm;
-    padding: 1px 3px;
-    font-size: 7pt;
-  }
-
-  .classReportTwoUp .compactTermTable .blankCompetencyRow td {
-    height: 5mm;
-    padding: 1px 2px;
-  }
-
-  .classReportTwoUp .compactTermPaper .compactNotes {
-    font-size: 7pt;
-    line-height: 1.15;
-  }
-
-  .classReportTwoUp .compactTeacherContent span {
-    font-size: 7pt;
+  .classReportTwoUp .compactTermPaper .tableWrap {
+    display: block;
+    height: auto;
+    overflow: visible;
   }
 
   .tableWrap {

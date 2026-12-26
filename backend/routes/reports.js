@@ -164,6 +164,23 @@ router.delete('/learner-cards/:id', async (req, res) => {
   }
 });
 
+// @route DELETE /api/reports/learner-cards
+router.delete('/learner-cards', async (req, res) => {
+  try {
+    const result = await LearnerReportCardHistory.deleteMany({});
+    await recordActivity(req.user, {
+      action: 'All saved report cards deleted',
+      details: `${result.deletedCount} saved learner report card${result.deletedCount === 1 ? '' : 's'} deleted from history.`
+    });
+    return res.json({
+      deletedCount: result.deletedCount,
+      message: `${result.deletedCount} saved report card${result.deletedCount === 1 ? '' : 's'} deleted from history.`
+    });
+  } catch (error) {
+    return sendServerError(res, error);
+  }
+});
+
 // @route POST /api/reports/learner-cards
 router.post('/learner-cards', async (req, res) => {
   const report = req.body?.report;

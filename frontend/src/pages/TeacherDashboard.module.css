@@ -2074,16 +2074,16 @@
 }
 
 @media print {
-  body {
+  body:has(.performanceReportBackdrop) {
     background: #fff !important;
   }
 
-  body * {
+  body:has(.performanceReportBackdrop) * {
     visibility: hidden !important;
   }
 
-  .performanceReportBackdrop,
-  .performanceReportBackdrop * {
+  body:has(.performanceReportBackdrop) .performanceReportBackdrop,
+  body:has(.performanceReportBackdrop) .performanceReportBackdrop * {
     visibility: visible !important;
   }
 

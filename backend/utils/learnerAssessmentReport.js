@@ -167,13 +167,25 @@ const getReportOptions = async () => {
   };
 };
 
-const getMarkPercentage = (mark) => {
+const getMarkRecord = (mark) => {
   const marks = Number(mark.marks);
   const totalMarks = Number(mark.totalMarks ?? 100);
   if (!Number.isFinite(marks) || !Number.isFinite(totalMarks) || totalMarks <= 0 || marks < 0) {
     return null;
   }
-  return (marks / totalMarks) * 100;
+  return { obtainedMarks: marks, maximumMarks: totalMarks };
+};
+
+const aggregateMarkRecords = (records = []) => {
+  if (!records.length) return null;
+  const obtainedMarks = records.reduce((total, record) => total + record.obtainedMarks, 0);
+  const maximumMarks = records.reduce((total, record) => total + record.maximumMarks, 0);
+  if (!Number.isFinite(obtainedMarks) || !Number.isFinite(maximumMarks) || maximumMarks <= 0) return null;
+  return {
+    obtainedMarks: roundValue(obtainedMarks),
+    maximumMarks: roundValue(maximumMarks),
+    percentage: roundValue((obtainedMarks / maximumMarks) * 100)
+  };
 };
 
 const createModuleRows = (curriculumModules, marks, competencySections) => {
@@ -246,14 +258,14 @@ const buildLearnerReport = ({
   });
 
   marks.forEach((mark) => {
-    const percentage = getMarkPercentage(mark);
+    const markRecord = getMarkRecord(mark);
     const module = modulesByKey.get(normalizeKey(mark.subject));
-    if (!Number.isFinite(percentage) || !module || !REPORT_TERMS.includes(mark.term)) return;
+    if (!markRecord || !module || !REPORT_TERMS.includes(mark.term)) return;
     const key = `${String(mark.student)}|${module._id}|${mark.term}`;
     if (!recordsByStudentModuleTerm.has(key)) {
       recordsByStudentModuleTerm.set(key, []);
     }
-    recordsByStudentModuleTerm.get(key).push(percentage);
+    recordsByStudentModuleTerm.get(key).push(markRecord);
     const assessmentType = mark.assessment?.assessmentType || mark.testName || '';
     const category = /^cat\b/i.test(assessmentType) ? 'CAT' : /^coca\b/i.test(assessmentType) ? 'COCA' : 'Other';
     const assessmentCategory = mark.assessment?.assessmentCategory || 'Other';
@@ -264,34 +276,38 @@ const buildLearnerReport = ({
       });
     }
     const buckets = assessmentRecordsByStudentModuleTerm.get(key);
-    buckets[category].push(percentage);
+    buckets[category].push(markRecord);
     const categoryField = {
       'Formative Assessment': 'formative',
       'Integrated Assessment': 'integrated',
       'Comprehensive Assessment': 'comprehensive',
       'Re-assessment': 'reassessment'
     }[assessmentCategory];
-    if (categoryField) buckets[categoryField].push(percentage);
+    if (categoryField) buckets[categoryField].push(markRecord);
   });
 
   const buildStudentReport = (learner, selectedTerm = term) => {
     const moduleRows = modules.map((module) => {
       const termResults = {};
       REPORT_TERMS.forEach((reportTerm) => {
-        const percentages = recordsByStudentModuleTerm.get(`${String(learner._id)}|${module._id}|${reportTerm}`) || [];
-        const percentage = average(percentages);
+        const records = recordsByStudentModuleTerm.get(`${String(learner._id)}|${module._id}|${reportTerm}`) || [];
+        const totals = aggregateMarkRecords(records);
+        const percentage = totals?.percentage ?? null;
         const assessmentRecords = assessmentRecordsByStudentModuleTerm.get(`${String(learner._id)}|${module._id}|${reportTerm}`);
-        const catPercentage = average(assessmentRecords?.CAT || []);
-        const cocaPercentage = average(assessmentRecords?.COCA || []);
-        const otherPercentage = average(assessmentRecords?.Other || []);
-        const formativePercentage = average(assessmentRecords?.formative || []);
-        const integratedPercentage = average(assessmentRecords?.integrated || []);
-        const comprehensivePercentage = average(assessmentRecords?.comprehensive || []);
-        const reassessmentPercentage = average(assessmentRecords?.reassessment || []);
+        const percentageFor = (category) => aggregateMarkRecords(assessmentRecords?.[category] || [])?.percentage ?? null;
+        const catPercentage = percentageFor('CAT');
+        const cocaPercentage = percentageFor('COCA');
+        const otherPercentage = percentageFor('Other');
+        const formativePercentage = percentageFor('formative');
+        const integratedPercentage = percentageFor('integrated');
+        const comprehensivePercentage = percentageFor('comprehensive');
+        const reassessmentPercentage = percentageFor('reassessment');
         termResults[reportTerm] = Number.isFinite(percentage)
           ? {
             marks: roundValue(percentage),
             percentage: roundValue(percentage),
+            assessmentMarks: totals.obtainedMarks,
+            assessmentMaximumMarks: totals.maximumMarks,
             catPercentage: Number.isFinite(catPercentage) ? roundValue(catPercentage) : null,
             cocaPercentage: Number.isFinite(cocaPercentage) ? roundValue(cocaPercentage) : null,
             otherPercentage: Number.isFinite(otherPercentage) ? roundValue(otherPercentage) : null,
@@ -300,7 +316,7 @@ const buildLearnerReport = ({
             comprehensivePercentage: Number.isFinite(comprehensivePercentage) ? roundValue(comprehensivePercentage) : null,
             reassessmentPercentage: Number.isFinite(reassessmentPercentage) ? roundValue(reassessmentPercentage) : null,
             maximumMarks: 100,
-            assessmentCount: percentages.length,
+            assessmentCount: records.length,
             remark: getRemark(percentage)
           }
           : null;
