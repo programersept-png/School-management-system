@@ -1547,7 +1547,7 @@ const DeanStudiesDashboard = () => {
         <div className={styles.helpSteps}>
           <div><span>1</span><div><h4>Monitor the live dashboard</h4><p>Counts and charts reflect current students, marks, attendance, incidents, and audit activity.</p></div></div>
           <div><span>2</span><div><h4>Review performance fairly</h4><p>Averages are calculated as marks divided by total marks, multiplied by 100. Records with invalid totals are excluded.</p></div></div>
-          <div><span>3</span><div><h4>Generate learner reports</h4><p>Choose Term 1, Term 2, Term 3, or Annual, then print or download the learner’s assessment report.</p></div></div>
+          <div><span>3</span><div><h4>Generate learner reports</h4><p>Choose a term and generate the midterm assessment report for one learner or the whole class.</p></div></div>
           <div><span>4</span><div><h4>Maintain academic organization</h4><p>Assign modules to teachers, create classes, and update student class placements.</p></div></div>
           <div><span>5</span><div><h4>Coordinate student support</h4><p>Create a focused plan for a learner, assign a teacher, set a review date, and track it to completion.</p></div></div>
         </div>

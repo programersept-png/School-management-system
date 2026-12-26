@@ -747,12 +747,12 @@ const StudentDashboard = () => {
       case 'Reports':
         return (
           <>
-            <div className={styles.summaryRow}><SummaryCard title={`${assessmentReportTerm} average`} value={reportTermAverage === null ? '—' : `${reportTermAverage}%`} /><SummaryCard title="Assessments" value={reportTermMarks.length} /><SummaryCard title="Attendance" value={attendance.percentage === null ? '—' : `${attendance.percentage}%`} /><SummaryCard title="Behaviour" value={profile.behaviorStatus || '—'} /></div>
+            <div className={styles.summaryRow}><SummaryCard title={`${assessmentReportTerm} midterm average`} value={reportTermAverage === null ? '—' : `${reportTermAverage}%`} /><SummaryCard title="Assessments" value={reportTermMarks.length} /><SummaryCard title="Attendance" value={attendance.percentage === null ? '—' : `${attendance.percentage}%`} /><SummaryCard title="Behaviour" value={profile.behaviorStatus || '—'} /></div>
             <article className={`${styles.whiteCard} ${styles.reportCard}`}>
-              <SectionHeading title="Academic report" description="Choose a term to review your results and open your generated report card." />
+              <SectionHeading title="Academic report" description="Choose a term to review your results and open your generated midterm report card." />
               <div className={styles.reportToolbar}>
                 <div className={styles.assessmentReportControls}>
-                  <label htmlFor="student-assessment-report-term">Report term</label>
+                  <label htmlFor="student-assessment-report-term">Midterm reporting term</label>
                   <select
                     id="student-assessment-report-term"
                     value={assessmentReportTerm}
@@ -765,7 +765,6 @@ const StudentDashboard = () => {
                     <option>Term 1</option>
                     <option>Term 2</option>
                     <option>Term 3</option>
-                    <option>Annual</option>
                   </select>
                   <button type="button" className={styles.secondaryButton} onClick={() => downloadReport(reportTermMarks, assessmentReportTerm)} disabled={!reportTermMarks.length}>
                     <FaDownload /> Download CSV
@@ -787,7 +786,7 @@ const StudentDashboard = () => {
               </table></div>
             </article>
             <article className={`${styles.whiteCard} ${styles.reportCard}`}>
-              <SectionHeading title={`${assessmentReportTerm} published reports`} description={`View reports published by the Headmaster or Dean of Studies for ${assessmentReportTerm}, or download a copy.`} />
+              <SectionHeading title={`${assessmentReportTerm} midterm reports`} description={`View midterm reports published by the Headmaster or Dean of Studies for ${assessmentReportTerm}, or download a copy.`} />
               {publishedReportsLoading ? <EmptyState>Loading published reports…</EmptyState>
                   : publishedReportsError ? <p role="alert" className={styles.errorBanner}>{publishedReportsError}</p>
                   : termPublishedReports.length ? <div className={`${styles.tableWrap} ${styles.reportTableWrap}`}><table className={`${styles.table} ${styles.reportTable}`}>

@@ -570,6 +570,7 @@ const TradeManagement = () => {
   const [modules, setModules] = useState([]);
   const [competencies, setCompetencies] = useState([]);
   const [form, setForm] = useState({ ...emptyTradeForm(), customDepartment: '' });
+  const [levelDraft, setLevelDraft] = useState('');
   const [editingId, setEditingId] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -612,9 +613,26 @@ const TradeManagement = () => {
     setNotice('');
   };
 
+  const addLevel = () => {
+    const level = levelDraft.trim();
+    if (!level) return;
+    setError('');
+    setNotice('');
+    if (level.length > 50) {
+      setError('A level name can be at most 50 characters.');
+      return;
+    }
+    if (!form.levels.some((item) => item.toLowerCase() === level.toLowerCase())) {
+      setField('levels', [...form.levels, level]);
+    }
+    setLevelDraft('');
+  };
+
   const departmentOptions = [...new Set(trades.map((trade) => trade.department).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const levelOptions = [...new Set(classes.map((item) => item.name.match(/^L\d+/i)?.[0]).filter(Boolean))]
-    .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  const levelOptions = [...new Set([
+    ...classes.map((item) => item.name.match(/^L\d+/i)?.[0]).filter(Boolean),
+    ...trades.flatMap((trade) => trade.levels || [])
+  ])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
   if (!levelOptions.length) levelOptions.push('L3', 'L4', 'L5', 'L6');
   const yearOptions = [...new Set([
     ...trades.flatMap((trade) => trade.academicYears || []),
@@ -638,6 +656,7 @@ const TradeManagement = () => {
       modules: (trade.modules || []).map((module) => String(module._id || module)),
       competencyCategories: (trade.competencyCategories || []).map((item) => String(item._id || item))
     });
+    setLevelDraft('');
     setError('');
     setNotice('');
   };
@@ -673,6 +692,7 @@ const TradeManagement = () => {
         ? current.map((item) => item._id === editingId ? trade : item).sort((a, b) => a.name.localeCompare(b.name))
         : [...current, trade].sort((a, b) => a.name.localeCompare(b.name)));
       setForm({ ...emptyTradeForm(), customDepartment: '' });
+      setLevelDraft('');
       setEditingId('');
       setFormOpen(false);
       setHistoryOpen(true);
@@ -706,19 +726,38 @@ const TradeManagement = () => {
       {notice && <p className={styles.tradeNotice} role="status">{notice}</p>}
       {!formOpen ? (
         <div className={styles.tradeFormLaunch}>
-          <button type="button" className={styles.tradeLaunchButton} onClick={() => { setForm({ ...emptyTradeForm(), customDepartment: '' }); setFormOpen(true); setHistoryOpen(false); setError(''); setNotice(''); }}>＋ Add Trade</button>
+          <button type="button" className={styles.tradeLaunchButton} onClick={() => { setForm({ ...emptyTradeForm(), customDepartment: '' }); setLevelDraft(''); setFormOpen(true); setHistoryOpen(false); setError(''); setNotice(''); }}>＋ Add Trade</button>
         </div>
       ) : <form className={styles.tradeForm} onSubmit={submit}>
         <div className={styles.tradeFormHeader}>
           <span className={styles.tradeHeaderIcon}><FaCog /></span>
           <h3>{editingId ? 'Edit Trade Information' : 'New Trade Information'}</h3>
-          <button type="button" className={styles.tradeCollapseButton} aria-label="Close trade form" onClick={() => { setFormOpen(false); setError(''); }}><FaChevronUp /></button>
+          <button type="button" className={styles.tradeCollapseButton} aria-label="Close trade form" onClick={() => { setLevelDraft(''); setFormOpen(false); setError(''); }}><FaChevronUp /></button>
         </div>
         <div className={styles.tradeFields}>
           <label><span><FaTag /> Trade Name <b>*</b></span><input value={form.name} onChange={(event) => setField('name', event.target.value)} maxLength="120" required placeholder="e.g. Software Development" /></label>
           <label><span><FaBuilding /> Department <b>*</b></span><select value={form.department} onChange={(event) => setField('department', event.target.value)} required><option value="">Select Department</option>{departmentOptions.map((department) => <option key={department} value={department}>{department}</option>)}<option value="__new__">Add new department…</option></select></label>
           {form.department === '__new__' && <label><span><FaBuilding /> New Department <b>*</b></span><input value={form.customDepartment} onChange={(event) => setField('customDepartment', event.target.value)} maxLength="120" required placeholder="Enter department name" /></label>}
-          <label><span><FaLayerGroup /> Levels <b>*</b></span><select value={form.levels[0] || ''} onChange={(event) => setField('levels', event.target.value ? [event.target.value] : [])} required><option value="">Select Levels</option>{levelOptions.map((level) => <option key={level} value={level}>{level}</option>)}</select></label>
+          <div className={styles.tradeLevelField}>
+            <label htmlFor="trade-level-input"><span><FaLayerGroup /> Levels <b>*</b></span></label>
+            <div className={styles.tradeLevelControl}>
+              <input
+                id="trade-level-input"
+                list="trade-level-suggestions"
+                value={levelDraft}
+                onChange={(event) => setLevelDraft(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addLevel(); } }}
+                maxLength="50"
+                placeholder="Choose or enter a level"
+              />
+              <datalist id="trade-level-suggestions">{levelOptions.map((level) => <option key={level} value={level} />)}</datalist>
+              <button type="button" onClick={addLevel} disabled={!levelDraft.trim()}>Add level</button>
+            </div>
+            {form.levels.length > 0 && <div className={styles.tradeLevelSelections} role="list" aria-label="Selected levels">
+              {form.levels.map((level) => <span className={styles.tradeLevelChip} role="listitem" key={level}>{level}<button type="button" aria-label={`Remove level ${level}`} onClick={() => setField('levels', form.levels.filter((item) => item !== level))}><FaTimes /></button></span>)}
+            </div>}
+            <small>Choose a suggestion or enter a new level, then add it.</small>
+          </div>
           <label><span><FaCalendarAlt /> Academic Years <b>*</b></span><select value={form.academicYears[0] || ''} onChange={(event) => setField('academicYears', event.target.value ? [event.target.value] : [])} required><option value="">Select Academic Year</option>{yearOptions.map((year) => <option key={year} value={year}>{year}</option>)}</select></label>
         </div>
         <div className={styles.tradeAssociations}>

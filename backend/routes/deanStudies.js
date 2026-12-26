@@ -1308,7 +1308,11 @@ router.post('/learner-reports/approval-requests', async (req, res) => {
       if (!student) return res.status(404).json({ message: 'Student not found in the selected class.' });
     }
     const scope = { className, term, student: student?._id || null };
-    const existing = await LearnerReportApproval.findOne({ ...scope, status: { $in: ['Pending', 'Approved'] } })
+    const existing = await LearnerReportApproval.findOne({
+      ...scope,
+      requestedBy: req.user.id,
+      status: { $in: ['Pending', 'Approved'] }
+    })
       .sort({ createdAt: -1 }).lean();
     if (existing) return res.json({ request: existing, alreadyApproved: existing.status === 'Approved' });
     const request = await LearnerReportApproval.create({

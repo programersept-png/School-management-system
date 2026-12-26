@@ -824,28 +824,28 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
     setGeneratingReport(true);
     await new Promise((resolve) => window.setTimeout(resolve, 5000));
     try {
-    const rows = [
-      ['Student ID', 'Student', 'Class', 'Subject', 'Term', 'Assessment', 'Marks', 'Total marks', 'Percentage', 'Date recorded'],
-      ...filteredMarks.map((mark) => [
-        mark.studentId || '',
-        mark.studentName,
-        mark.className || '',
-        mark.subject,
-        mark.term,
-        mark.testName || 'Assessment',
-        mark.marks,
-        mark.totalMarks,
-        mark.percentage,
-        formatDate(mark.date)
-      ])
-    ];
-    const csv = rows.map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'student-marks-report.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+      const rows = [
+        ['Student ID', 'Student', 'Class', 'Subject', 'Term', 'Assessment', 'Marks', 'Total marks', 'Percentage', 'Date recorded'],
+        ...filteredMarks.map((mark) => [
+          mark.studentId || '',
+          mark.studentName,
+          mark.className || '',
+          mark.subject,
+          mark.term,
+          mark.testName || 'Assessment',
+          mark.marks,
+          mark.totalMarks,
+          mark.percentage,
+          formatDate(mark.date)
+        ])
+      ];
+      const csv = rows.map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'student-marks-report.csv';
+      link.click();
+      URL.revokeObjectURL(url);
     } finally {
       setGeneratingReport(false);
     }

@@ -4,6 +4,7 @@ const Mark = require('../models/Mark');
 const Student = require('../models/Student');
 const Module = require('../models/Module');
 const ModuleAssignment = require('../models/ModuleAssignment');
+const Trade = require('../models/Trade');
 const ReportSettings = require('../models/ReportSettings');
 const LearnerReportComment = require('../models/LearnerReportComment');
 const StudentAcademicPosition = require('../models/StudentAcademicPosition');
@@ -46,6 +47,24 @@ const getSchoolDetails = async () => {
     trade: settings.trade || SCHOOL_DETAILS.trade,
     qualificationTitle: settings.qualificationTitle || SCHOOL_DETAILS.qualificationTitle,
     rqfLevel: settings.rqfLevel || SCHOOL_DETAILS.rqfLevel
+  };
+};
+
+const getClassReportSchool = (school, className, trades) => {
+  const configuredLevels = [...new Set(trades.flatMap((trade) => trade.levels || []))];
+  const classLevel = className.match(/^L\d+/i)?.[0];
+  const matchingLevels = classLevel
+    ? configuredLevels.filter((level) => level.toLowerCase() === classLevel.toLowerCase())
+    : [];
+  const levels = matchingLevels.length ? matchingLevels : configuredLevels;
+  const rqfLevel = levels.map((level) => {
+    const match = level.match(/^L(\d+)$/i);
+    return match ? `Level ${match[1]}` : level;
+  });
+  return {
+    ...school,
+    trade: trades.length ? [...new Set(trades.map((trade) => trade.name))].join(', ') : school.trade,
+    rqfLevel: rqfLevel.length ? [...new Set(rqfLevel)].join(', ') : school.rqfLevel
   };
 };
 
@@ -504,12 +523,13 @@ const loadLearnerReport = async ({
   const start = new Date(`${startYear}-08-01T00:00:00.000Z`);
   const end = new Date(`${startYear + 1}-08-01T00:00:00.000Z`);
   const studentIds = students.map((student) => student._id);
-  // Include all term marks so Term 2 cumulative report cards can show the
-  // earlier term and annual columns while keeping the selected term summary.
+  // Load term marks together so class rankings and previous-period comparisons
+  // can be calculated while each term report uses only its selected period.
   const terms = REPORT_TERMS;
   const visibleMarkFilter = await getVisibleStudentMarkFilter();
-  const [assignments, curriculumModules, marks, conductMarks, approvedCommentRecords, school, tradeCategories] = await Promise.all([
+  const [assignments, classTrades, curriculumModules, marks, conductMarks, approvedCommentRecords, school, tradeCategories] = await Promise.all([
     ModuleAssignment.find({ className }).select('module competencySection').lean(),
+    Trade.find({ classes: className, active: true }).select('name levels modules').sort({ name: 1 }).lean(),
     Module.find().select('_id name code').sort({ name: 1 }).lean(),
     studentIds.length
       ? Mark.find({
@@ -540,12 +560,16 @@ const loadLearnerReport = async ({
     ...assignments.map((assignment) => assignment.competencySection).filter(Boolean)
   ])];
   if (!competencySections.length) competencySections.push(...COMPETENCY_SECTIONS);
+  const tradeModuleIds = new Set(classTrades.flatMap((trade) => trade.modules || []).map(String));
   const assignedSections = new Map();
   assignments.forEach((assignment) => {
     const moduleId = String(assignment.module);
     if (competencySections.includes(assignment.competencySection)) {
       assignedSections.set(moduleId, assignment.competencySection);
     } else if (!assignedSections.has(moduleId)) assignedSections.set(moduleId, null);
+  });
+  tradeModuleIds.forEach((moduleId) => {
+    if (!assignedSections.has(moduleId)) assignedSections.set(moduleId, null);
   });
   const classModules = curriculumModules
     .filter((module) => assignedSections.has(String(module._id)))
@@ -558,7 +582,7 @@ const loadLearnerReport = async ({
     studentId,
     term,
     academicYear,
-    school,
+    school: getClassReportSchool(school, className, classTrades),
     conductMarks,
     approvedComments: approvedCommentRecords,
     competencySections,

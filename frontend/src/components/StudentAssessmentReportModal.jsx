@@ -110,7 +110,7 @@ const StudentAssessmentReportModal = ({ report, columns: suppliedColumns, title 
         <header className={styles.header}>
           <div>
             <h2 id="student-assessment-report-title">{title}</h2>
-            <p>{report.term} · {report.academicYear}</p>
+            <p>{report.reportType === 'annual' ? 'Annual report' : `${report.term} midterm`} · {report.academicYear}</p>
           </div>
           <div className={styles.actions}>
             <button type="button" className={styles.printButton} onClick={printReport}><FaPrint /> Print / Save PDF</button>

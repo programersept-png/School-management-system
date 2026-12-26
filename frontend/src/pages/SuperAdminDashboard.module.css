@@ -158,6 +158,21 @@
 .tradeFields select[multiple] { min-height: 92px; padding: 5px; }
 .tradeFields input:focus-visible, .tradeFields select:focus-visible { outline: 0; border-color: #2878ed; background-color: #fff; box-shadow: 0 0 0 3px rgba(37, 99, 235, .17); }
 .tradeFields small { color: #8290a5; font-size: 8px; font-weight: 500; }
+.tradeLevelField { min-width: 0; display: grid; align-content: start; gap: 5px; color: #28466f; font-size: 9px; font-weight: 750; }
+.tradeLevelField > label { display: flex; align-items: center; min-height: 13px; color: #27446f; }
+.tradeLevelField > label > span { display: flex; align-items: center; gap: 5px; }
+.tradeLevelField > label svg { color: #1769dd; font-size: 11px; }
+.tradeLevelField > label b { margin-left: 2px; color: #e11d48; }
+.tradeLevelField > small { color: #8290a5; font-size: 8px; font-weight: 500; }
+.tradeLevelControl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.tradeLevelControl button { min-height: 36px; padding: 0 10px; border: 1px solid #b7cdf1; border-radius: 8px; background: #fff; color: #245294; font: inherit; font-size: 9px; font-weight: 750; cursor: pointer; }
+.tradeLevelControl button:hover:not(:disabled) { border-color: #2878ed; background: #eff6ff; color: #174ca0; }
+.tradeLevelControl button:disabled { opacity: .55; cursor: not-allowed; }
+.tradeLevelSelections { display: flex; flex-wrap: wrap; gap: 5px; }
+.tradeLevelChip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px 3px 8px; border: 1px solid #b7cdf1; border-radius: 999px; background: #eaf2ff; color: #214c88; font-size: 9px; }
+.tradeLevelChip button { width: 17px; height: 17px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #466b9e; cursor: pointer; }
+.tradeLevelChip button:hover { background: #d5e5ff; color: #123c7a; }
+.tradeLevelChip button:focus-visible, .tradeLevelControl button:focus-visible { outline: 2px solid #2878ed; outline-offset: 2px; }
 .tradeAssociations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; margin-top: 12px; }
 .tradeAssociations fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 10px; min-width: 0; margin: 0; padding: 10px; border: 1px solid #c6dbfa; border-radius: 8px; background: rgba(219, 234, 254, .48); }
 .tradeAssociations fieldset:nth-child(2) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

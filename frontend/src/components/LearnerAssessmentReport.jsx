@@ -5,7 +5,6 @@ import {
   FaDownload,
   FaExclamationTriangle,
   FaFileAlt,
-  FaLayerGroup,
   FaPrint,
   FaSchool,
   FaSyncAlt,
@@ -18,10 +17,9 @@ import StudentAssessmentReportModal from './StudentAssessmentReportModal';
 import styles from './LearnerAssessmentReport.module.css';
 
 const TERM_CARDS = [
-  { value: 'Term 1', label: 'Term 1', description: 'First term report', icon: <FaCalendarAlt /> },
-  { value: 'Term 2', label: 'Term 2', description: 'Second term report', icon: <FaCalendarAlt /> },
-  { value: 'Term 3', label: 'Term 3', description: 'Third term report', icon: <FaCalendarAlt /> },
-  { value: 'Annual', label: 'Annual', description: 'Terms 1–3 summary', icon: <FaLayerGroup /> }
+  { value: 'Term 1', label: 'Term 1', description: 'Midterm report', icon: <FaCalendarAlt /> },
+  { value: 'Term 2', label: 'Term 2', description: 'Midterm report', icon: <FaCalendarAlt /> },
+  { value: 'Term 3', label: 'Term 3', description: 'Midterm report', icon: <FaCalendarAlt /> }
 ];
 
 const REPORT_TERMS_FOR_VIEW = ['Term 1', 'Term 2', 'Term 3'];
@@ -30,8 +28,7 @@ const REPORT_FIELDS = [
   ['marks', 'Marks'], ['formative', 'Formative assessment %'], ['integrated', 'Integrated assessment %'],
   ['comprehensive', 'Comprehensive assessment %'], ['reassessment', 'Re-assessment %'],
   ['cat', 'CAT %'], ['coca', 'COCA %'], ['other', 'Other / legacy %'],
-  ['percentage', 'Percentage'], ['remarks', 'Remarks'],
-  ['term1', 'Term 1'], ['term2', 'Term 2'], ['term3', 'Term 3'], ['annual', 'Annual']
+  ['percentage', 'Percentage'], ['remarks', 'Remarks']
 ];
 const DEFAULT_REPORT_COLUMNS = [
   { field: 'code', label: 'Module Code' }, { field: 'name', label: 'Module title' },
@@ -44,11 +41,16 @@ const DEFAULT_REPORT_COLUMNS = [
 ];
 const INTEGRITY_COLUMNS = DEFAULT_REPORT_COLUMNS.filter(({ field }) => ['cat', 'coca', 'other'].includes(field));
 const ASSESSMENT_CATEGORY_COLUMNS = DEFAULT_REPORT_COLUMNS.filter(({ field }) => ['formative', 'integrated', 'comprehensive', 'reassessment'].includes(field));
-const getReportColumns = (columns) => [
-  ...columns,
-  ...ASSESSMENT_CATEGORY_COLUMNS.filter(({ field }) => !columns.some((column) => column.field === field)),
-  ...INTEGRITY_COLUMNS.filter(({ field }) => !columns.some((column) => column.field === field))
-];
+const REPORT_FIELD_KEYS = new Set(REPORT_FIELDS.map(([field]) => field));
+const getReportColumns = (columns) => {
+  const supportedColumns = (Array.isArray(columns) ? columns : [])
+    .filter((column) => REPORT_FIELD_KEYS.has(column.field));
+  return [
+    ...supportedColumns,
+    ...ASSESSMENT_CATEGORY_COLUMNS.filter(({ field }) => !supportedColumns.some((column) => column.field === field)),
+    ...INTEGRITY_COLUMNS.filter(({ field }) => !supportedColumns.some((column) => column.field === field))
+  ];
+};
 const mergeReportHistory = (current, added) => {
   const addedIds = new Set(added.map((item) => String(item._id)));
   return [...added, ...current.filter((item) => !addedIds.has(String(item._id)))]
@@ -143,41 +145,52 @@ const getModuleValue = (module, field, annual) => {
 };
 
 const buildReportCsvRows = (report) => {
+  const annual = report.reportType === 'annual';
   const rows = [
     [report.school.name],
     ["LEARNER'S ASSESSMENT REPORT"],
     ['Academic year', report.academicYear],
-    ['Report', report.term],
+    ['Report', annual ? 'Annual' : 'Midterm'],
+    ['Reporting term', report.term],
     ['Student', report.student.name],
     ['Student ID', report.student.studentId || '—'],
     ['Class', report.student.class || '—'],
     [],
-    ['Module code', 'Module title', 'Maximum marks', 'Marks', 'Percentage', 'Formative Assessment %', 'Integrated Assessment %', 'Comprehensive Assessment %', 'Re-assessment %', 'CAT %', 'COCA %', 'Other / legacy %', 'Remarks', 'Term 1 %', 'Term 2 %', 'Term 3 %', 'Annual %']
+    annual
+      ? ['Module code', 'Module title', 'Maximum marks', 'Marks', 'Percentage', 'Formative Assessment %', 'Integrated Assessment %', 'Comprehensive Assessment %', 'Re-assessment %', 'CAT %', 'COCA %', 'Other / legacy %', 'Remarks', 'Term 1 %', 'Term 2 %', 'Term 3 %', 'Annual %']
+      : ['Module code', 'Module title', 'Max / weight', 'Formative assessment %', 'Integrated assessment %', 'Comprehensive assessment %', 'Midterm average %']
   ];
 
   report.competencySections.forEach((section) => {
     rows.push([section]);
     const modules = report.modules.filter((module) => module.section === section);
     if (!modules.length) rows.push(['—']);
-    modules.forEach((module) => rows.push([
-      module.code,
-      module.name,
-      getModuleValue(module, 'max', report.reportType === 'annual'),
-      getModuleValue(module, 'marks', report.reportType === 'annual'),
-      getModuleValue(module, 'percentage', report.reportType === 'annual'),
-      getModuleValue(module, 'formative', report.reportType === 'annual'),
-      getModuleValue(module, 'integrated', report.reportType === 'annual'),
-      getModuleValue(module, 'comprehensive', report.reportType === 'annual'),
-      getModuleValue(module, 'reassessment', report.reportType === 'annual'),
-      getModuleValue(module, 'cat', report.reportType === 'annual'),
-      getModuleValue(module, 'coca', report.reportType === 'annual'),
-      getModuleValue(module, 'other', report.reportType === 'annual'),
-      getModuleValue(module, 'remarks', report.reportType === 'annual'),
-      getModuleValue(module, 'term1', report.reportType === 'annual'),
-      getModuleValue(module, 'term2', report.reportType === 'annual'),
-      getModuleValue(module, 'term3', report.reportType === 'annual'),
-      getModuleValue(module, 'annual', report.reportType === 'annual')
-    ]));
+    modules.forEach((module) => {
+      if (annual) {
+        rows.push([
+          module.code, module.name,
+          getModuleValue(module, 'max', true), getModuleValue(module, 'marks', true),
+          getModuleValue(module, 'percentage', true), getModuleValue(module, 'formative', true),
+          getModuleValue(module, 'integrated', true), getModuleValue(module, 'comprehensive', true),
+          getModuleValue(module, 'reassessment', true), getModuleValue(module, 'cat', true),
+          getModuleValue(module, 'coca', true), getModuleValue(module, 'other', true),
+          getModuleValue(module, 'remarks', true), getModuleValue(module, 'term1', true),
+          getModuleValue(module, 'term2', true), getModuleValue(module, 'term3', true),
+          getModuleValue(module, 'annual', true)
+        ]);
+        return;
+      }
+      const selected = module.selected;
+      rows.push([
+        module.code,
+        module.name,
+        formatScore(module.weight ?? report.policy.moduleWeight),
+        Number.isFinite(selected?.formativePercentage) ? `${formatScore(selected.formativePercentage)}%` : 'N/A',
+        Number.isFinite(selected?.integratedPercentage) ? `${formatScore(selected.integratedPercentage)}%` : 'N/A',
+        Number.isFinite(selected?.comprehensivePercentage) ? `${formatScore(selected.comprehensivePercentage)}%` : 'N/A',
+        Number.isFinite(selected?.percentage) ? `${formatScore(selected.percentage)}%` : 'N/A'
+      ]);
+    });
   });
 
   const conduct = report.conduct;
@@ -187,11 +200,6 @@ const buildReportCsvRows = (report) => {
     ['Total', formatMarks(report.summary.total, report.summary.maximumMarks)],
     ['Percentage', Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'],
     ['Position', report.summary.position ? `${report.summary.position} / ${report.summary.classSize}` : 'N/A'],
-    ['Previous term position', report.summary.previousPosition || 'N/A'],
-    ['Position change', formatPositionChange(report.summary.positionChange)],
-    ['Current academic average', Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'],
-    ['Previous academic average', Number.isFinite(report.summary.previousPercentage) ? `${formatScore(report.summary.previousPercentage)}%` : 'N/A'],
-    ['Performance status', displayText(report.summary.positionChangeStatus)],
     ['Status', displayText(report.summary.status)],
     ['Overall remark', displayText(report.summary.remark)],
     ['Conduct obtained marks', formatScore(conduct?.obtainedMarks)],
@@ -209,7 +217,7 @@ const buildReportCsvRows = (report) => {
     if (text) rows.push([label, text]);
   });
 
-  if (conduct?.terms?.length) {
+  if (annual && conduct?.terms?.length) {
     rows.push([], ['Conduct term', 'Obtained marks', 'Maximum marks', 'Percentage', 'Conduct remark', 'Teacher remarks', 'Mark adjustments']);
     conduct.terms.forEach((term) => rows.push([
       term.term,
@@ -276,11 +284,39 @@ const ConductDetails = ({ report }) => {
   );
 };
 
+const getMidtermPassingLine = (module) => {
+  const moduleText = `${module.name || ''} ${module.code || ''}`;
+  if (/\b(math(?:ematics)?|science|physics|chemistry|biology)\b/i.test(moduleText)) return 50;
+  return /specific|general/i.test(module.section || '') ? 70 : 50;
+};
+
+const getMidtermSectionLabel = (section) => ({
+  'Complementary Competencies': 'COMPLEMENTARY COMPETENCES',
+  'Specific Competencies': 'SPECIFIC COMPETENCES',
+  'General Competencies': 'GENERAL COMPETENCES'
+}[section] || section);
+
+const getMinimumMidtermRows = (section) => {
+  const value = String(section || '').toLowerCase();
+  if (value.includes('complementary')) return 7;
+  if (value.includes('specific')) return 7;
+  if (value.includes('general')) return 4;
+  return 1;
+};
+
+const getMidtermStatus = (module, result) => {
+  if (!Number.isFinite(result?.percentage)) return 'P';
+  return result.percentage >= getMidtermPassingLine(module) ? 'C' : 'NYC';
+};
+
+const toModuleWeightMark = (percentage, weight) => Number.isFinite(percentage)
+  ? (percentage / 100) * weight
+  : null;
+
 const CompactAssessmentReportCard = ({ report }) => {
   const annual = report.reportType === 'annual';
-  const multiTerm = annual || report.term === 'Term 2';
+  const multiTerm = annual;
   const columnCount = multiTerm ? 17 : 7;
-  const termHeader = { 'Term 1': '1ST TERM', 'Term 2': '2ND TERM', 'Term 3': '3RD TERM' }[report.term] || report.term.toUpperCase();
   const termGroups = REPORT_TERMS_FOR_VIEW.map((term) => ({
     term,
     result: report.conductByTerm?.find((item) => item.term === term)
@@ -309,6 +345,7 @@ const CompactAssessmentReportCard = ({ report }) => {
       ? `${report.summary.position} / ${report.summary.classSize}`
       : 'N/A');
   const teacherRemarks = getTeacherRemarks(report);
+  const academicYearLabel = String(report.academicYear || '').replace(/^(\d{4})-(\d{4})$/, '$1 / $2');
   const parsedGeneratedDate = new Date(report.generatedAt);
   const generatedDate = Number.isNaN(parsedGeneratedDate.getTime())
     ? '—'
@@ -317,36 +354,61 @@ const CompactAssessmentReportCard = ({ report }) => {
   return (
     <article
       className={`${styles.paper} ${styles.compactPaper} ${annual ? styles.compactAnnualPaper : styles.compactTermPaper}`}
-      aria-label={`${report.student.name} ${report.term} assessment report`}
+      aria-label={`${report.student.name} ${annual ? 'annual' : `${report.term} midterm`} assessment report`}
       data-print-report
     >
       <header className={styles.reportHeader}>
         <div className={styles.schoolIdentity}>
           {report.school.logoUrl && <img src={report.school.logoUrl} alt={`${report.school.name} logo`} className={styles.schoolLogo} onError={(event) => { event.currentTarget.hidden = true; }} />}
-          <div><p>{report.school.name}</p><h1>LEARNER&apos;S ASSESSMENT REPORT</h1><h2>{report.term.toUpperCase()}</h2></div>
+          <div>{annual && <p>{report.school.name}</p>}<h1>{annual ? "LEARNER'S ASSESSMENT REPORT" : "LEARNER'S MIDTERM ASSESSMENT REPORT"}</h1>{annual && <h2>ANNUAL REPORT</h2>}</div>
         </div>
       </header>
 
-      <dl className={`${styles.metaGrid} ${styles.compactMetaGrid}`}>
-        <div><dt>Sector</dt><dd>{report.school.sector}</dd></div>
-        <div className={styles.wideMeta}><dt>Qualification Title</dt><dd>{report.school.qualificationTitle}</dd></div>
-        <div><dt>Trade</dt><dd>{report.school.trade}</dd></div>
-        <div><dt>RQF Level</dt><dd>{report.school.rqfLevel}</dd></div>
-        <div><dt>Class</dt><dd>{report.student.class || '—'}</dd></div>
-        <div><dt>Academic Year</dt><dd>{report.academicYear}</dd></div>
-        <div className={styles.wideMeta}><dt>Student Name</dt><dd>{report.student.name}</dd></div>
-        <div><dt>Student ID</dt><dd>{report.student.studentId || '—'}</dd></div>
-        <div><dt>Stream</dt><dd>{report.student.stream || '—'}</dd></div>
-      </dl>
+      {annual ? (
+        <dl className={`${styles.metaGrid} ${styles.compactMetaGrid}`}>
+          <div><dt>Sector</dt><dd>{report.school.sector}</dd></div>
+          <div className={styles.wideMeta}><dt>Qualification Title</dt><dd>{report.school.qualificationTitle}</dd></div>
+          <div><dt>Trade</dt><dd>{report.school.trade}</dd></div>
+          <div><dt>RQF Level</dt><dd>{report.school.rqfLevel}</dd></div>
+          <div><dt>Class</dt><dd>{report.student.class || '—'}</dd></div>
+          <div><dt>Reporting term</dt><dd>{report.term}</dd></div>
+          <div><dt>Academic Year</dt><dd>{report.academicYear}</dd></div>
+          <div className={styles.wideMeta}><dt>Student Name</dt><dd>{report.student.name}</dd></div>
+          <div><dt>Student ID</dt><dd>{report.student.studentId || '—'}</dd></div>
+          <div><dt>Stream</dt><dd>{report.student.stream || '—'}</dd></div>
+        </dl>
+      ) : (
+        <table className={styles.midtermIdentityTable} aria-label="Learner and qualification details">
+          <colgroup><col /><col /><col /><col /><col /><col /></colgroup>
+          <tbody>
+            <tr>
+              <th scope="row">Sector</th><td>{report.school.sector}</td>
+              <th scope="row">Qualification Title</th><td colSpan="3">{report.school.qualificationTitle}</td>
+            </tr>
+            <tr>
+              <th scope="row">Trade</th><td>{report.school.trade}</td>
+              <th scope="row">RQF Level</th><td colSpan="3">{report.school.rqfLevel}</td>
+            </tr>
+            <tr>
+              <th scope="row">Learner Name</th><td colSpan="2">{report.student.name}</td>
+              <th scope="row">Reg. No / ID</th><td colSpan="2">{report.student.studentId || '—'}</td>
+            </tr>
+            <tr>
+              <th scope="row">Academic Year</th><td colSpan="5">{academicYearLabel}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
 
       <div className={styles.tableWrap}>
         <table className={`${styles.reportTable} ${multiTerm ? styles.compactAnnualTable : styles.compactTermTable}`}>
           <caption className={styles.srOnly}>
-            {annual ? 'Annual assessment results by term and competency' : `${report.term} assessment results by competency`}
+            {annual ? 'Annual assessment results by term and competency' : `Midterm assessment results for ${report.term} by competency`}
           </caption>
           {!multiTerm && <colgroup>
-            <col style={{ width: '11%' }} /><col style={{ width: '41%' }} /><col style={{ width: '8%' }} />
-            <col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} />
+            <col style={{ width: '8%' }} /><col style={{ width: '24%' }} /><col style={{ width: '8%' }} />
+            <col style={{ width: '12%' }} /><col style={{ width: '12%' }} /><col style={{ width: '10%' }} />
+            <col style={{ width: '9%' }} /><col style={{ width: '5%' }} /><col style={{ width: '6%' }} /><col style={{ width: '6%' }} />
           </colgroup>}
           {multiTerm ? (
             <>
@@ -442,38 +504,61 @@ const CompactAssessmentReportCard = ({ report }) => {
             <>
               <thead>
                 <tr>
-                  <th rowSpan="2" scope="col">Module code</th>
-                  <th rowSpan="2" scope="col">Module title</th>
-                  <th scope="col">Max</th>
-                  <th colSpan="4" scope="colgroup">{termHeader}</th>
+                  <th rowSpan="2" scope="col">Module Code</th>
+                  <th rowSpan="2" scope="col">Module Title</th>
+                  <th rowSpan="2" scope="col">Max Weight</th>
+                  <th rowSpan="2" scope="col">Continuous Assessment / FA</th>
+                  <th rowSpan="2" scope="col">Midterm Test / Exam</th>
+                  <th rowSpan="2" scope="col">Total Midterm Mark</th>
+                  <th rowSpan="2" scope="col">Percentage (%)</th>
+                  <th colSpan="3" scope="colgroup">Midterm Competency Status</th>
                 </tr>
                 <tr>
-                  {['Module weight', 'Formative assessment', 'Integrated assessment', 'Comprehensive assessment', 'Average marks'].map((label) => (
-                    <th key={label} scope="col">{label}</th>
-                  ))}
+                  <th scope="col">C</th><th scope="col">NYC</th><th scope="col">P</th>
                 </tr>
               </thead>
               <tbody>
+                <tr className={styles.sectionRow}><th colSpan="10" scope="rowgroup">Behaviour</th></tr>
                 <tr className={styles.compactConductRow}>
-                  <th colSpan="2" scope="row">Behaviour</th>
+                  <td>—</td>
+                  <td className={styles.compactModuleTitle}>Conduct</td>
                   <td>{formatScore(report.conduct?.maximumMarks ?? 40)}</td>
-                  <td colSpan="4">{formatScore(report.conduct?.obtainedMarks ?? 40)}</td>
+                  <td>—</td><td>—</td>
+                  <td>{formatScore(report.conduct?.obtainedMarks ?? 40)}</td>
+                  <td>{Number.isFinite(report.conduct?.percentage) ? `${formatScore(report.conduct.percentage)}%` : '—'}</td>
+                  <td colSpan="3">—</td>
                 </tr>
                 {report.competencySections.map((section) => {
                   const modules = report.modules.filter((module) => module.section === section);
-                  if (!modules.length) return null;
+                  const blankRowCount = Math.max(getMinimumMidtermRows(section) - modules.length, 0);
                   return (
                     <React.Fragment key={section}>
-                      <tr className={styles.sectionRow}><th colSpan={columnCount} scope="rowgroup">{section}</th></tr>
-                      {modules.map((module) => (
-                        <tr key={module._id}>
-                          <td>{module.code || '—'}</td>
-                          <td className={styles.compactModuleTitle}>{module.name || '—'}</td>
-                          <td>{formatScore(module.weight ?? report.policy.moduleWeight)}</td>
-                          <td className={styles.scoreCell}>{Number.isFinite(module.terms?.[report.term]?.formativePercentage) ? `${formatScore(module.terms[report.term].formativePercentage)}%` : '—'}</td>
-                          <td className={styles.scoreCell}>{Number.isFinite(module.terms?.[report.term]?.integratedPercentage) ? `${formatScore(module.terms[report.term].integratedPercentage)}%` : '—'}</td>
-                          <td className={styles.scoreCell}>{Number.isFinite(module.terms?.[report.term]?.comprehensivePercentage) ? `${formatScore(module.terms[report.term].comprehensivePercentage)}%` : '—'}</td>
-                          <td className={styles.scoreCell}>{Number.isFinite(module.terms?.[report.term]?.percentage) ? `${formatScore(module.terms[report.term].percentage)}%` : '—'}</td>
+                      <tr className={styles.sectionRow}><th colSpan="10" scope="rowgroup">{getMidtermSectionLabel(section)}</th></tr>
+                      {modules.map((module) => {
+                        const result = module.terms?.[report.term];
+                        const weight = Number(module.weight ?? report.policy.moduleWeight);
+                        const formativeMark = toModuleWeightMark(result?.formativePercentage, weight);
+                        const integratedMark = toModuleWeightMark(result?.integratedPercentage, weight);
+                        const totalMark = toModuleWeightMark(result?.percentage, weight);
+                        const status = getMidtermStatus(module, result);
+                        return (
+                          <tr key={module._id}>
+                            <td>{module.code || '—'}</td>
+                            <td className={styles.compactModuleTitle}>{module.name || '—'}</td>
+                            <td>{formatScore(weight)}</td>
+                            <td className={styles.scoreCell}>{Number.isFinite(formativeMark) ? formatScore(formativeMark) : '—'}</td>
+                            <td className={styles.scoreCell}>{Number.isFinite(integratedMark) ? formatScore(integratedMark) : '—'}</td>
+                            <td className={styles.scoreCell}>{Number.isFinite(totalMark) ? formatScore(totalMark) : '—'}</td>
+                            <td className={styles.scoreCell}>{Number.isFinite(result?.percentage) ? `${formatScore(result.percentage)}%` : '—'}</td>
+                            <td className={styles.statusCell}>{status === 'C' ? '✓' : ''}</td>
+                            <td className={styles.statusCell}>{status === 'NYC' ? '✓' : ''}</td>
+                            <td className={styles.statusCell}>{status === 'P' ? '✓' : ''}</td>
+                          </tr>
+                        );
+                      })}
+                      {Array.from({ length: blankRowCount }, (_, index) => (
+                        <tr className={styles.blankCompetencyRow} key={`${section}-blank-${index}`} aria-label={`${section} blank competency row`}>
+                          <td /><td /><td /><td /><td /><td /><td /><td /><td /><td />
                         </tr>
                       ))}
                     </React.Fragment>
@@ -482,29 +567,29 @@ const CompactAssessmentReportCard = ({ report }) => {
               </tbody>
               <tfoot>
                 <tr className={styles.summaryRow}>
-                  <th colSpan="3" scope="row">Total weights of assessed modules</th>
-                  <td colSpan="4">{report.summary.totalWeights}</td>
+                  <th colSpan="3" scope="row">Total Weights of assessed modules:</th>
+                  <td colSpan="7">{formatScore(report.summary.totalWeights)}</td>
                 </tr>
                 <tr className={styles.summaryRow}>
-                  <th colSpan="3" scope="row">Total</th>
-                  <td colSpan="4">{formatMarks(report.summary.total, report.summary.maximumMarks)}</td>
+                  <th colSpan="3" scope="row">TOTAL MIDTERM MARKS:</th>
+                  <td colSpan="7">{formatMarks(report.summary.totalWeights > 0 ? report.summary.percentage * report.summary.totalWeights / 100 : null, report.summary.totalWeights)}</td>
                 </tr>
                 <tr className={styles.summaryRow}>
-                  <th colSpan="3" scope="row">Percentage</th>
-                  <td colSpan="4">{Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'}</td>
+                  <th colSpan="3" scope="row">MIDTERM PERCENTAGE:</th>
+                  <td colSpan="7">{Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'}</td>
+                </tr>
+                <tr className={styles.summaryRow}>
+                  <th colSpan="3" scope="row">CLASS POSITION:</th>
+                  <td colSpan="7">{selectedTermPosition}</td>
                 </tr>
                 <tr className={styles.compactTeacherRow}>
-                  <th colSpan="3" scope="row">Class Teacher&apos;s Comments &amp; Signature</th>
-                  <td colSpan="4">
+                  <th colSpan="3" scope="row">Class Trainer&apos;s Comments &amp; Signature:</th>
+                  <td colSpan="7">
                     <div className={styles.compactTeacherContent}>
                       <p>{teacherRemarks}</p>
                       <span>Signature: ______________________________</span>
                     </div>
                   </td>
-                </tr>
-                <tr className={styles.summaryRow}>
-                  <th colSpan="3" scope="row">Position</th>
-                  <td colSpan="4">{selectedTermPosition}</td>
                 </tr>
               </tfoot>
             </>
@@ -512,26 +597,52 @@ const CompactAssessmentReportCard = ({ report }) => {
         </table>
       </div>
 
-      <div className={styles.compactNotes}>
-        <p><strong>Module Weight:</strong> {report.policy.moduleWeight} points for each assessed module; total weight is the sum of assessed module weights.</p>
-        <p><strong>N/A:</strong> Not assessed or no result has been recorded.</p>
-        <p><strong>Passing Line:</strong> {report.policy.passingPercentage}%.</p>
-        <p><strong>Module Annual Average:</strong> {report.policy.annualFormula}</p>
-      </div>
-      <div className={styles.compactDeliberation}>
-        <div className={styles.compactDeliberationChoices}>
-          <strong>Deliberation:</strong>
-          {['Promoted at 1st sitting', 'Promoted after re-assessment', 'Re-assessment required', 'Advised to repeat', 'Dismissed'].map((choice) => (
-            <label key={choice}><span>{choice}</span><i aria-hidden="true" /></label>
-          ))}
-        </div>
-        <div className={styles.compactManagerSignoff}>
-          <p>Date: {generatedDate}</p>
-          <strong>{displayText(report.school.headteacherName, 'School Manager')}</strong>
-          <span>School Manager</span>
-          <i aria-hidden="true" />
-        </div>
-      </div>
+      {annual ? (
+        <>
+          <div className={styles.compactNotes}>
+            <p><strong>Module Weight:</strong> {report.policy.moduleWeight} points for each assessed module; total weight is the sum of assessed module weights.</p>
+            <p><strong>N/A:</strong> Not assessed or no result has been recorded.</p>
+            <p><strong>Passing Line:</strong> {report.policy.passingPercentage}%.</p>
+            <p><strong>Module Annual Average:</strong> {report.policy.annualFormula}</p>
+          </div>
+          <div className={styles.compactDeliberation}>
+            <div className={styles.compactDeliberationChoices}>
+              <strong>Deliberation:</strong>
+              {['Promoted at 1st sitting', 'Promoted after re-assessment', 'Re-assessment required', 'Advised to repeat', 'Dismissed'].map((choice) => (
+                <label key={choice}><span>{choice}</span><i aria-hidden="true" /></label>
+              ))}
+            </div>
+            <div className={styles.compactManagerSignoff}>
+              <p>Date: {generatedDate}</p>
+              <strong>{displayText(report.school.headteacherName, 'School Manager')}</strong>
+              <span>School Manager</span>
+              <i aria-hidden="true" />
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={styles.compactNotes}>
+            <p><strong>Module Weight:</strong> 10 points per assessed module; total weight is the sum of assessed module weights.</p>
+            <p><strong>N/A:</strong> Not Applicable. <strong>C:</strong> Competent. <strong>NYC:</strong> Not Yet Competent. <strong>P:</strong> In progress.</p>
+            <p><strong>Passing Line:</strong> 50% for mathematics, sciences, and complementary modules; 70% for core modules (specific and general).</p>
+            <p><strong>Midterm Assessment:</strong> Based on ongoing formative assessment (FA) and mid-term evaluation milestone.</p>
+            <p>Formative Assessment is shown under Continuous Assessment / FA. Integrated Assessment is shown under Midterm Test / Exam. These category marks are scaled to each module&apos;s max weight; total mark uses the combined recorded assessment average.</p>
+          </div>
+          <div className={styles.midtermDeliberation}>
+            <div><strong>Deliberation:</strong></div>
+            <div className={styles.midtermDeliberationBoxes} aria-hidden="true">
+              {Array.from({ length: 5 }, (_, index) => <i key={index} />)}
+            </div>
+            <div className={styles.midtermManagerSignoff}>
+              <p>Date: __________________</p>
+              <strong>{displayText(report.school.headteacherName, 'School Manager')}</strong>
+              <span>School Manager</span>
+              <i aria-hidden="true" />
+            </div>
+          </div>
+        </>
+      )}
       <p className={styles.generatedAt}>Generated {formatDate(report.generatedAt)} · {report.summary.assessedModules} of {report.summary.totalModules} modules assessed · Generated by SMS</p>
     </article>
   );
@@ -543,7 +654,7 @@ const AssessmentReportCard = ({ report, columns, compact = false }) => {
   const columnCount = columns.length;
   const teacherRemarks = getTeacherRemarks(report);
   return (
-    <article className={`${styles.paper} ${annual ? styles.annualPaper : styles.termPaper}`} aria-label={`${report.student.name} ${report.term} assessment report`} data-print-report>
+    <article className={`${styles.paper} ${annual ? styles.annualPaper : styles.termPaper}`} aria-label={`${report.student.name} ${annual ? 'annual' : `${report.term} midterm`} assessment report`} data-print-report>
       <header className={styles.reportHeader}>
         <div className={styles.schoolIdentity}>
           {report.school.logoUrl && <img src={report.school.logoUrl} alt={`${report.school.name} logo`} className={styles.schoolLogo} onError={(event) => { event.currentTarget.hidden = true; }} />}
@@ -640,9 +751,10 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
   const [options, setOptions] = useState({ classes: [], school: {} });
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [className, setClassName] = useState('');
-  const [reportScope, setReportScope] = useState('student');
+  const [reportScope, setReportScope] = useState(() => (endpoint.startsWith('/headmaster/') ? 'class' : 'student'));
   const [studentId, setStudentId] = useState('');
   const [term, setTerm] = useState('Term 1');
+  const [approvalState, setApprovalState] = useState('');
   const [report, setReport] = useState(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
@@ -656,10 +768,11 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
   const [historyReport, setHistoryReport] = useState(null);
   const [historyReportColumns, setHistoryReportColumns] = useState(null);
   const canEditStructure = endpoint.startsWith('/dean-');
+  const requiresHeadmasterApproval = endpoint.startsWith('/dean-studies/');
   const [reportColumns, setReportColumns] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('learnerReportColumns') || 'null');
-      return Array.isArray(saved) && saved.length ? saved : DEFAULT_REPORT_COLUMNS;
+      return Array.isArray(saved) && saved.length ? getReportColumns(saved) : DEFAULT_REPORT_COLUMNS;
     } catch { return DEFAULT_REPORT_COLUMNS; }
   });
   const activeRequest = useRef(null);
@@ -815,17 +928,18 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
       return;
     }
 
-    if (canEditStructure) {
+    if (requiresHeadmasterApproval) {
       try {
         const { data: approval } = await api.post(`${endpoint}/approval-requests`, {
           className: requestedClass,
           studentId: reportScope === 'class' ? '' : requestedStudent,
           term: requestedTerm
         });
+        setApprovalState(approval.request?.status || (approval.alreadyApproved ? 'Approved' : 'Pending'));
         if (!approval.alreadyApproved) {
           setReport(null);
           setError('');
-          setNotice('Approval request sent to the Headmaster. Generate this report again after it is approved.');
+          setNotice('Request sent to the Headmaster. After approval, select Check approval / Generate to create the report card.');
           return;
         }
       } catch (requestError) {
@@ -849,7 +963,13 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
           params: { className: requestedClass, term: requestedTerm },
           signal: controller.signal
         });
-        const reports = Array.isArray(classReportData.reports) ? classReportData.reports : [];
+        const reports = (Array.isArray(classReportData.reports) ? classReportData.reports : [])
+          .slice()
+          .sort((left, right) => {
+            const leftScore = Number.isFinite(left.summary?.percentage) ? left.summary.percentage : -Infinity;
+            const rightScore = Number.isFinite(right.summary?.percentage) ? right.summary.percentage : -Infinity;
+            return rightScore - leftScore || String(left.student?.name || '').localeCompare(String(right.student?.name || ''));
+          });
         if (!reports.length) {
           if (currentRequest === requestId.current) setNotice('No learners were found in the selected class.');
           return;
@@ -862,8 +982,8 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
           setReport(reports);
           const savedCount = saved.filter((item) => item.status === 'fulfilled').length;
           setNotice(savedCount === reports.length
-            ? `${savedCount} report card${savedCount === 1 ? '' : 's'} saved to history.`
-            : `${savedCount} of ${reports.length} report cards saved. Some could not be added to history.`);
+            ? `${savedCount}${requiresHeadmasterApproval ? ' Headmaster-approved' : ''} report card${savedCount === 1 ? '' : 's'} saved to history.`
+            : `${savedCount} of ${reports.length}${requiresHeadmasterApproval ? ' Headmaster-approved' : ''} report cards saved. Some could not be added to history.`);
           const savedHistory = saved.flatMap((item) => (
             item.status === 'fulfilled' && item.value.data?.history ? [item.value.data.history] : []
           ));
@@ -877,7 +997,9 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
           const { data: saved } = await api.post('/reports/learner-cards', { report: data, columns: visibleReportColumns });
           if (currentRequest === requestId.current) {
             setReport(data);
-            setNotice('Report card saved to history.');
+            setNotice(requiresHeadmasterApproval
+              ? 'Headmaster-approved report card generated and saved to history.'
+              : 'Report card saved to history.');
             if (saved?.history) setHistory((current) => mergeReportHistory(current, [saved.history]));
           }
         } catch {
@@ -899,6 +1021,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     cancelReportRequest();
     setClassName(value);
     setStudentId('');
+    setApprovalState('');
     setReport(null);
     setError('');
     setNotice('');
@@ -908,6 +1031,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     cancelReportRequest();
     setReportScope(value);
     setStudentId('');
+    setApprovalState('');
     setReport(null);
     setError('');
     setNotice('');
@@ -915,6 +1039,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
 
   const handleStudentChange = (value) => {
     setStudentId(value);
+    setApprovalState('');
     setReport(null);
     setError('');
     setNotice('');
@@ -924,6 +1049,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
 
   const handleTermChange = (value) => {
     setTerm(value);
+    setApprovalState('');
     setNotice('');
     if (studentId || reportScope === 'class') generateReport({ term: value });
   };
@@ -953,16 +1079,19 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
 
   const printReport = () => {
     if (!workspaceRef.current || !report) return;
-    const reportPage = term === 'Annual' ? 'annual-report' : 'term-report';
+    const twoUp = Array.isArray(report) && report.length > 1;
+    const reportPage = twoUp ? 'class-report' : term === 'Annual' ? 'annual-report' : 'term-report';
     const previousStyles = [];
     const reportCards = [...workspaceRef.current.querySelectorAll('[data-print-report]')];
     const pageHeight = 794;
     const usablePageHeight = pageHeight - 90;
     const previousZoom = reportCards.map((card) => ({ card, zoom: card.style.zoom }));
-    reportCards.forEach((card) => {
-      const height = card.getBoundingClientRect().height;
-      if (height > usablePageHeight) card.style.zoom = String(usablePageHeight / height);
-    });
+    if (!twoUp) {
+      reportCards.forEach((card) => {
+        const height = card.getBoundingClientRect().height;
+        if (height > usablePageHeight) card.style.zoom = String(usablePageHeight / height);
+      });
+    }
     let printRoot = null;
     for (let element = workspaceRef.current; element; element = element.parentElement) {
       if (element.parentElement === document.body) printRoot = element;
@@ -1031,7 +1160,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
           <div className={styles.controlsIcon}><FaFileAlt /></div>
           <div>
             <h2 id="learner-report-controls-title">Learner assessment report</h2>
-            <p>{reportScope === 'class' ? 'Select a class and report term to build report cards for every learner.' : 'Select a class, learner, and report term to build the official assessment form.'}</p>
+            <p>{reportScope === 'class' ? 'Select a class and midterm reporting term to build one report card for every learner.' : 'Select a class, learner, and midterm reporting term to build the assessment form.'}</p>
           </div>
         </div>
 
@@ -1084,17 +1213,17 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
               </small>
             ) : studentId && (
               <small className={generating ? styles.pendingFeedback : styles.readyFeedback} role="status">
-                {generating ? <><FaSyncAlt className={styles.spinning} /> Generating report…</> : report ? <><FaCheckCircle /> Report ready</> : null}
+                {generating ? <><FaSyncAlt className={styles.spinning} /> Generating midterm report…</> : report ? <><FaCheckCircle /> Midterm report ready</> : null}
               </small>
             )}
           </label>
         </div>
 
         <div className={styles.termLabel}>
-          <span>Report term</span>
-          <small>Annual combines the learner’s assessed Term 1, Term 2, and Term 3 results.</small>
+          <span>Midterm reporting term</span>
+          <small>Each report includes results recorded for the selected term only.</small>
         </div>
-        <div className={styles.termGrid} role="group" aria-label="Report term">
+        <div className={styles.termGrid} role="group" aria-label="Midterm reporting term">
           {TERM_CARDS.map((card) => (
             <button
               type="button"
@@ -1116,7 +1245,17 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
         <div className={styles.actions}>
           <button type="button" className={styles.primaryButton} onClick={() => generateReport()} disabled={!className || (reportScope === 'student' && !studentId) || generating}>
             {generating ? <FaSyncAlt className={styles.spinning} /> : <FaFileAlt />}
-            {generating ? 'Generating report…' : report ? 'Refresh report' : canEditStructure ? 'Request approval / Generate' : 'Generate report'}
+            {generating
+              ? 'Generating midterm report…'
+              : report
+                ? 'Refresh report'
+                : requiresHeadmasterApproval
+                  ? approvalState === 'Pending'
+                    ? 'Check approval / Generate'
+                    : approvalState === 'Approved'
+                      ? 'Generate approved report'
+                      : 'Request Headmaster approval'
+                  : 'Generate midterm report'}
           </button>
           <button type="button" className={styles.secondaryButton} onClick={printReport} disabled={!report}>
             <FaPrint /> Print / Save PDF
@@ -1142,7 +1281,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
             {visibleHistory.map((item) => (
               <article className={styles.historyItem} key={item._id}>
                 <div className={styles.historyStudent}><strong>{item.studentName}</strong><span>{item.studentId || 'Learner'} · {item.className}</span></div>
-                <div className={styles.historyMeta}><span>{item.term}</span><time dateTime={item.generatedAt}>{formatDate(item.generatedAt)}</time><small>{item.generatedBy ? `Generated by ${item.generatedBy}` : 'Generated report card'}</small></div>
+                <div className={styles.historyMeta}><span>{item.term === 'Annual' ? 'Annual report' : `${item.term} midterm`}</span><time dateTime={item.generatedAt}>{formatDate(item.generatedAt)}</time><small>{item.generatedBy ? `Generated by ${item.generatedBy}` : 'Generated report card'}</small></div>
                 <div className={styles.historyActions}>
                   <button type="button" className={styles.secondaryButton} onClick={() => openSavedReport(item)}><FaFileAlt /> View</button>
                   <button type="button" className={styles.historyDeleteButton} onClick={() => setPendingHistoryDeletion(item)} aria-label={`Delete ${item.studentName}'s ${item.term} report card`}><FaTrash /> Delete</button>
@@ -1157,14 +1296,22 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
       {generating ? (
         <div className={styles.loadingPaper} role="status">
           <FaSyncAlt className={styles.spinning} />
-          <strong>Building {term} {reportScope === 'class' ? 'class reports' : 'report'}</strong>
+          <strong>Building {term} midterm {reportScope === 'class' ? 'class reports' : 'report'}</strong>
           <span>{reportScope === 'class' ? 'Preparing a report card for every learner in the selected class…' : 'Calculating module averages, totals, and class position…'}</span>
         </div>
       ) : report ? (
         Array.isArray(report) ? (
           report.length ? (
-            <div className={styles.classReportList}>
-              {report.map((item) => <AssessmentReportCard key={item.student._id} report={item} columns={displayReportColumns} compact />)}
+            <div className={`${styles.classReportList} ${report.length > 1 ? styles.classReportTwoUp : ''}`}>
+              {Array.from({ length: Math.ceil(report.length / 2) }, (_, pairIndex) => (
+                <div className={styles.reportPair} key={`report-pair-${pairIndex}`}>
+                  {report.slice(pairIndex * 2, pairIndex * 2 + 2).map((item) => (
+                    <div className={styles.reportCardSlot} key={item.student._id}>
+                      <AssessmentReportCard report={item} columns={displayReportColumns} compact />
+                    </div>
+                  ))}
+                </div>
+              ))}
             </div>
           ) : <div className={styles.emptyReport}><span><FaFileAlt /></span><h3>No learners found in this class</h3><p>Select another class to generate report cards.</p></div>
         ) : <AssessmentReportCard report={report} columns={displayReportColumns} compact />
@@ -1172,7 +1319,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
         <div className={styles.emptyReport}>
           <span><FaFileAlt /></span>
           <h3>{reportScope === 'class' ? 'Select a class to generate every report card' : 'Select a learner to generate the report'}</h3>
-          <p>{reportScope === 'class' ? 'Each learner’s report card will use the selected term and their recorded assessment marks.' : 'The report preview will use the supplied annual or term form structure and the learner’s recorded assessment marks.'}</p>
+          <p>{reportScope === 'class' ? 'Each learner’s midterm report card will use the selected term and that learner’s recorded assessment marks.' : 'The report preview will use the selected term’s recorded assessment marks.'}</p>
         </div>
       )}
       </div>

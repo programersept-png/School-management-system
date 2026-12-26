@@ -288,9 +288,16 @@ const AssessmentAuthoringDialog = ({ assessment, moduleAssignments, onClose, onS
               <textarea id="online-assessment-description" value={form.description} onChange={(event) => updateField('description', event.target.value)} rows={4} maxLength={5000} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? 'online-assessment-description-error' : undefined} required />
               <FieldError id="online-assessment-description-error">{errors.description}</FieldError>
             </label>
-            <label className={styles.field}>Assessment type
+            <label className={styles.field}>Assessment category
               <select id="online-assessment-assessmentCategory" value={form.assessmentCategory} onChange={(event) => updateField('assessmentCategory', event.target.value)} aria-invalid={Boolean(errors.assessmentCategory)}>
-                {ASSESSMENT_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+                {ASSESSMENT_CATEGORIES.map((category) => {
+                  const reportColumn = category === 'Formative Assessment'
+                    ? ' — Continuous Assessment / FA'
+                    : category === 'Integrated Assessment'
+                      ? ' — Midterm Test / Exam'
+                      : '';
+                  return <option key={category} value={category}>{category}{reportColumn}</option>;
+                })}
               </select>
               <FieldError>{errors.assessmentCategory}</FieldError>
             </label>

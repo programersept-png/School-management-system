@@ -37,8 +37,8 @@ const getErrorMessage = (error, fallback) => (
 );
 
 const ASSESSMENT_CATEGORIES = [
-  { value: 'Formative Assessment', purpose: "Measures students' learning progress through regular classroom activities, exercises and tests." },
-  { value: 'Integrated Assessment', purpose: 'Evaluates students’ ability to combine and apply different skills and knowledge.' },
+  { value: 'Formative Assessment', purpose: 'Continuous Assessment / FA; used for ongoing classroom activities, exercises, and tests.' },
+  { value: 'Integrated Assessment', purpose: 'Midterm Test / Exam; used for a practical or combined skills assessment.' },
   { value: 'Comprehensive Assessment', purpose: 'Evaluates overall understanding of the module at the end of a learning period.' },
   { value: 'Re-assessment', purpose: 'Gives eligible students another assessment opportunity when required.' }
 ];
@@ -2895,7 +2895,7 @@ const TeacherDashboard = () => {
                     </div>
 
                     <div className={styles.formGroup}>
-                      <label htmlFor="new-assessment-category">Assessment Type</label>
+                      <label htmlFor="new-assessment-category">Assessment Category</label>
                       <select
                         id="new-assessment-category"
                         className={`${styles.formControl} ${styles.assessmentModalControl} ${assessmentFieldErrors.assessmentCategory ? styles.formControlInvalid : ''}`}
@@ -2907,8 +2907,15 @@ const TeacherDashboard = () => {
                         disabled={isCreatingAssessment}
                         required
                       >
-                        <option value="" disabled>Select assessment type</option>
-                        {ASSESSMENT_CATEGORIES.map(({ value }) => <option key={value} value={value}>{value}</option>)}
+                        <option value="" disabled>Select assessment category</option>
+                        {ASSESSMENT_CATEGORIES.map(({ value }) => {
+                          const reportColumn = value === 'Formative Assessment'
+                            ? ' — Continuous Assessment / FA'
+                            : value === 'Integrated Assessment'
+                              ? ' — Midterm Test / Exam'
+                              : '';
+                          return <option key={value} value={value}>{value}{reportColumn}</option>;
+                        })}
                       </select>
                       <small>{ASSESSMENT_CATEGORIES.find(({ value }) => value === newAssessmentForm.assessmentCategory)?.purpose || 'Choose the learning purpose for this module assessment.'}</small>
                       <FieldError id="new-assessment-category-error" message={assessmentFieldErrors.assessmentCategory} />

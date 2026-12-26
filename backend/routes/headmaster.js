@@ -417,12 +417,24 @@ router.patch('/learner-report-approval-requests/:id', async (req, res) => {
       { new: true }
     );
     if (!request) return res.status(404).json({ message: 'Pending approval request not found.' });
-    await recordActivity(req.user, {
-      action: `Learner report request ${status.toLowerCase()}`,
-      details: `${request.term} report request for ${request.studentName || request.className} was ${status.toLowerCase()}.`,
-      targetId: request.id
-    });
-    res.json({ message: `Learner report request ${status.toLowerCase()}.` });
+    const target = request.studentName ? `${request.studentName} (${request.className})` : `class ${request.className}`;
+    const decision = status.toLowerCase();
+    await Promise.allSettled([
+      Notification.create({
+        recipient: request.requestedBy,
+        title: `Learner report request ${decision}`,
+        message: status === 'Approved'
+          ? `The Headmaster approved your ${request.term} report request for ${target}. You can now generate the report card.`
+          : `The Headmaster rejected your ${request.term} report request for ${target}. Submit a new request if you still need to generate this report card.`,
+        type: 'learner-report-approval'
+      }),
+      recordActivity(req.user, {
+        action: `Learner report request ${decision}`,
+        details: `${request.term} report request for ${target} was ${decision}.`,
+        targetId: request.id
+      })
+    ]);
+    res.json({ message: `Learner report request ${decision}.`, status });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

@@ -39,6 +39,7 @@
 .actions button:last-child { border-color: #fecaca; color: #b91c1c; }
 .empty { margin: 0; padding: 10px 2px; }
 .error { color: #b91c1c; font-size: .85rem; }
+.notice { margin: 0 0 10px; color: #047857; font-size: .85rem; font-weight: 650; }
 @media (max-width: 640px) { .item { align-items: flex-start; flex-direction: column; } .header { flex-direction: column; } }
 
 :global(html[data-theme='dark']) .item {
@@ -58,4 +59,8 @@
 
 :global(html[data-theme='dark']) .error {
   color: #fca5a5;
+}
+
+:global(html[data-theme='dark']) .notice {
+  color: #6ee7b7;
 }

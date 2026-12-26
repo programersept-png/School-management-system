@@ -8,10 +8,12 @@ const LearnerReportApprovalRequests = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const loadRequests = async () => {
     setLoading(true);
     setError('');
+    setNotice('');
     try {
       const { data } = await api.get('/headmaster/learner-report-approval-requests');
       setRequests(data.requests || []);
@@ -28,8 +30,9 @@ const LearnerReportApprovalRequests = () => {
     setBusyId(request._id);
     setError('');
     try {
-      await api.patch(`/headmaster/learner-report-approval-requests/${request._id}`, { approved });
+      const { data } = await api.patch(`/headmaster/learner-report-approval-requests/${request._id}`, { approved });
       setRequests((current) => current.filter((item) => item._id !== request._id));
+      setNotice(data.message || `Learner report request ${approved ? 'approved' : 'rejected'}.`);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to review this request.');
     } finally {
@@ -44,6 +47,7 @@ const LearnerReportApprovalRequests = () => {
         <button type="button" className={styles.refresh} onClick={loadRequests} disabled={loading}><FaRedo /> Refresh</button>
       </header>
       {error && <p className={styles.error} role="alert">{error}</p>}
+      {notice && <p className={styles.notice} role="status">{notice}</p>}
       {loading ? <p className={styles.empty}>Loading approval requests…</p> : requests.length ? (
         <div className={styles.list}>
           {requests.map((request) => (
