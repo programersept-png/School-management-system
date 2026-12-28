@@ -811,6 +811,25 @@ const ReportsModule = ({ endpoint = '/reports', minimumLoadingMs = 0 }) => {
     if (!preview?.payload) return;
     const { record, payload } = preview;
     if (record.format === 'PDF') {
+      const previewElement = document.querySelector('[aria-label="Generated report preview"]');
+      if (!previewElement) {
+        window.print();
+        return;
+      }
+
+      const printRoot = document.createElement('div');
+      printRoot.className = 'reports-module-print-root';
+      printRoot.appendChild(previewElement.cloneNode(true));
+      document.body.appendChild(printRoot);
+      document.body.classList.add('reports-module-printing');
+
+      const restorePreview = () => {
+        document.body.classList.remove('reports-module-printing');
+        printRoot.remove();
+        window.removeEventListener('afterprint', restorePreview);
+      };
+
+      window.addEventListener('afterprint', restorePreview);
       window.print();
       return;
     }

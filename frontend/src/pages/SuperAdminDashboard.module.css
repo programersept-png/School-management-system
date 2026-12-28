@@ -208,6 +208,10 @@
 .competencyFormRow label { display: grid; gap: 5px; color: #28466f; font-size: 9px; font-weight: 750; }
 .competencyFormRow input { min-width: 0; min-height: 36px; padding: 8px 10px; border: 1px solid #bfdbfe; border-radius: 8px; background: rgba(239, 246, 255, .72); color: #263c58; font: inherit; font-size: 10px; }
 .competencyFormRow input:focus-visible { outline: 0; border-color: #2878ed; background: #fff; box-shadow: 0 0 0 3px rgba(37, 99, 235, .17); }
+.competencySectorHelp { display: block; margin-top: 8px; color: #71829a; font-size: 9px; line-height: 1.5; }
+.competencySectorList { grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
+.competencyDeleteDialog .tradeAssociations { grid-template-columns: minmax(0, 1fr); margin: 12px 0; }
+.competencyDeleteDialog .tradeAssociations fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .competencyList { overflow: hidden; border: 1px solid #e4eaf2; border-radius: 10px; }
 .competencyListHeader, .competencyRow { display: grid; grid-template-columns: minmax(180px, 1.4fr) minmax(100px, .7fr) minmax(75px, .5fr) minmax(190px, 1.5fr); align-items: center; gap: 11px; padding: 10px 12px; }
 .competencyListHeader { background: #f3f7fc; color: #75859a; font-size: 8px; font-weight: 800; text-transform: uppercase; }

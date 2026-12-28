@@ -202,7 +202,9 @@ const SuperAdminDashboard = () => {
       setStaff((current) => [data.staff, ...current]);
       setStaffForm({ name: '', email: '', password: '', role: 'teacher' });
       setStaffFormOpen(false);
-      setStaffNotice(`${data.staff.name}'s ${roleLabels[data.staff.role]} account is active.`);
+      setStaffNotice(data.staff.role === 'teacher'
+        ? `${data.staff.name}'s teacher account is awaiting Dean of Studies approval.`
+        : `${data.staff.name}'s ${roleLabels[data.staff.role]} account is active.`);
     } catch (requestError) {
       setStaffError(requestError.response?.data?.message || 'Unable to create the staff account.');
     } finally {
@@ -374,7 +376,7 @@ const SuperAdminDashboard = () => {
     return (
       <section className={styles.panel}>
         <div className={styles.directoryHeading}>
-          <div><span className={styles.sectionEyebrow}>Staff accounts</span><h2>Staff Management</h2><p>Review headmaster registrations, manage access, and create staff accounts.</p></div>
+          <div><span className={styles.sectionEyebrow}>Staff accounts</span><h2>Staff Management</h2><p>Manage staff access and create accounts. The Dean of Studies reviews teacher registrations.</p></div>
           <div className={styles.staffHeaderActions}>
             <button type="button" className={styles.refreshButton} onClick={() => setStaffRefreshKey((current) => current + 1)} disabled={staffLoading}><FaRedo /> Refresh</button>
             <button type="button" className={styles.createStaffButton} onClick={() => setStaffFormOpen(true)}>Create staff</button>
@@ -390,8 +392,9 @@ const SuperAdminDashboard = () => {
               <td><strong>{member.name}</strong></td><td>{member.email}</td><td>{roleLabels[member.role] || member.role}</td>
               <td>{member.approvalStatus}</td><td>{member.isActive ? 'Active' : 'Inactive'}</td><td>{formatDate(member.createdAt)}</td>
               <td><div className={styles.staffActions}>
-                {member.approvalStatus !== 'Approved' && <button type="button" onClick={() => updateStaffAccount(member, 'approve')} disabled={staffActionId === member._id}><FaCheck /> Approve</button>}
-                {member.approvalStatus === 'Pending' && <button type="button" onClick={() => updateStaffAccount(member, 'reject')} disabled={staffActionId === member._id}><FaTimes /> Reject</button>}
+                {member.role === 'teacher' && member.approvalStatus === 'Pending' && <span>Awaiting DOS approval</span>}
+                {member.role !== 'teacher' && member.approvalStatus !== 'Approved' && <button type="button" onClick={() => updateStaffAccount(member, 'approve')} disabled={staffActionId === member._id}><FaCheck /> Approve</button>}
+                {member.role !== 'teacher' && member.approvalStatus === 'Pending' && <button type="button" onClick={() => updateStaffAccount(member, 'reject')} disabled={staffActionId === member._id}><FaTimes /> Reject</button>}
                 {member.approvalStatus === 'Approved' && <button type="button" onClick={() => { setStaffError(''); setPendingStaffStatusChange(member); }} disabled={staffActionId === member._id}><FaPowerOff /> {member.isActive ? 'Deactivate' : 'Activate'}</button>}
                 <button type="button" className={styles.staffDeleteButton} onClick={() => { setStaffError(''); setPendingStaffDeletion(member); }} disabled={staffActionId === member._id}><FaTrash /> Delete</button>
               </div></td>
@@ -517,7 +520,7 @@ const SuperAdminDashboard = () => {
       {staffFormOpen && <div className={styles.dialogBackdrop} onMouseDown={(event) => event.target === event.currentTarget && !staffCreating && setStaffFormOpen(false)}>
         <section className={styles.staffDialog} role="dialog" aria-modal="true" aria-labelledby="create-staff-title" onKeyDown={(event) => event.key === 'Escape' && !staffCreating && setStaffFormOpen(false)}>
           <h2 id="create-staff-title">Add Staff</h2>
-          <p className={styles.staffDialogIntro}>Create an active staff account for the school.</p>
+          <p className={styles.staffDialogIntro}>Teacher accounts require Dean of Studies approval before access is enabled.</p>
           <form className={styles.staffForm} onSubmit={createStaffAccount}>
             <label>Staff role<select value={staffForm.role} onChange={(event) => setStaffForm((current) => ({ ...current, role: event.target.value }))}><option value="teacher">Teacher</option><option value="dean_of_studies">Dean of Studies</option><option value="headmaster">Headmaster</option><option value="dean_of_discipline">Dean of Discipline</option><option value="admission_officer">Admission Officer</option></select></label>
             <label>Full name<input required maxLength="120" value={staffForm.name} onChange={(event) => setStaffForm((current) => ({ ...current, name: event.target.value }))} /></label>
@@ -785,9 +788,12 @@ const TradeManagement = () => {
 
 const CompetencyManagement = () => {
   const [categories, setCategories] = useState([]);
+  const [sectors, setSectors] = useState([]);
   const [name, setName] = useState('');
+  const [selectedSectors, setSelectedSectors] = useState([]);
   const [editingCategory, setEditingCategory] = useState(null);
   const [editName, setEditName] = useState('');
+  const [editSectors, setEditSectors] = useState([]);
   const [editError, setEditError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -802,6 +808,7 @@ const CompetencyManagement = () => {
     try {
       const { data } = await api.get('/super-admin/competencies');
       setCategories(data.categories || []);
+      setSectors(data.sectors || []);
       setError('');
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to load competency categories.');
@@ -819,10 +826,14 @@ const CompetencyManagement = () => {
     setEditError('');
     setNotice('');
     try {
-      const response = await api.post('/super-admin/competencies', { name });
-      const category = response.data.category;
+      const response = await api.post('/super-admin/competencies', { name, sectors: selectedSectors });
+      const category = {
+        ...response.data.category,
+        assignedSectorCount: (response.data.category.sectors || []).length
+      };
       setCategories((current) => [...current, category].sort((a, b) => a.name.localeCompare(b.name)));
       setName('');
+      setSelectedSectors([]);
       setNotice('Competency category added.');
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to save this category.');
@@ -843,13 +854,14 @@ const CompetencyManagement = () => {
     setError('');
     setEditError('');
     try {
-      const { data } = await api.patch(`/super-admin/competencies/${editingCategory._id}`, { name: normalizedName });
+      const { data } = await api.patch(`/super-admin/competencies/${editingCategory._id}`, { name: normalizedName, sectors: editSectors });
       setCategories((current) => current.map((item) => item._id === editingCategory._id
-        ? { ...item, ...data.category }
+        ? { ...item, ...data.category, assignedSectorCount: (data.category.sectors || []).length }
         : item).sort((a, b) => a.name.localeCompare(b.name)));
       setNotice('Competency category updated.');
       setEditingCategory(null);
       setEditName('');
+      setEditSectors([]);
     } catch (requestError) {
       setEditError(requestError.response?.data?.message || 'Unable to update this category.');
     } finally {
@@ -877,9 +889,10 @@ const CompetencyManagement = () => {
   };
 
   const deleteCategory = (category) => {
-    if (category.assignedTradeCount || category.assignedModuleCount) {
+    if (category.assignedTradeCount || category.assignedSectorCount || category.assignedModuleCount) {
       const uses = [];
       if (category.assignedTradeCount) uses.push(`${category.assignedTradeCount} trade(s)`);
+      if (category.assignedSectorCount) uses.push(`${category.assignedSectorCount} sector(s)`);
       if (category.assignedModuleCount) uses.push(`${category.assignedModuleCount} module assignment(s)`);
       setError(`Cannot delete ${category.name} yet. It is used by ${uses.join(' and ')}. Remove those assignments first.`);
       setNotice('');
@@ -912,7 +925,7 @@ const CompetencyManagement = () => {
         <section className={styles.competencyDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="competency-status-title">
           <span className={styles.competencyEditIcon}><FaPuzzlePiece /></span>
           <h2 id="competency-status-title">{pendingStatusChange.active ? 'Deactivate' : 'Activate'} category?</h2>
-          <p><strong>{pendingStatusChange.name}</strong> will {pendingStatusChange.active ? 'no longer be available for new module assignments' : 'be available for module assignments in trades that include it'}.</p>
+          <p><strong>{pendingStatusChange.name}</strong> will {pendingStatusChange.active ? 'no longer be available for new module assignments' : 'be available for module assignments in assigned sectors and trades'}.</p>
           <div className={styles.dialogActions}>
             <button type="button" className={styles.cancelButton} onClick={() => setPendingStatusChange(null)} disabled={deletingId === `status-${pendingStatusChange._id}`}>Cancel</button>
             <button type="button" className={styles.tradeSubmitButton} onClick={confirmStatusChange} disabled={deletingId === `status-${pendingStatusChange._id}`}>{deletingId === `status-${pendingStatusChange._id}` ? 'Saving…' : pendingStatusChange.active ? 'Deactivate' : 'Activate'}</button>
@@ -923,11 +936,14 @@ const CompetencyManagement = () => {
         <form className={styles.competencyDeleteDialog} onSubmit={saveCategoryEdit}>
           <span className={styles.competencyEditIcon}><FaPuzzlePiece /></span>
           <h2>Edit competency category</h2>
-          <p>Update the category name. Existing trade and module assignments will keep using the renamed category.</p>
+          <p>Update the category and choose which sectors can use it. Classes in those sectors will see it when a module is assigned.</p>
           <label className={styles.competencyEditField}>Competency category name<input autoFocus value={editName} onChange={(event) => setEditName(event.target.value)} maxLength="100" required /></label>
+          <div className={`${styles.tradeAssociations} ${styles.competencySectorList}`}>
+            <fieldset><legend>Available sectors</legend>{sectors.length ? sectors.map((sector) => <label key={sector}><input type="checkbox" checked={editSectors.includes(sector)} onChange={() => setEditSectors((current) => current.includes(sector) ? current.filter((item) => item !== sector) : [...current, sector])} />{sector}</label>) : <span>Create a trade with a department first.</span>}</fieldset>
+          </div>
           {editError && <p className={styles.competencyEditError} role="alert">{editError}</p>}
           <div className={styles.dialogActions}>
-            <button type="button" className={styles.cancelButton} onClick={() => { setEditingCategory(null); setEditName(''); setEditError(''); }} disabled={saving}>Cancel</button>
+            <button type="button" className={styles.cancelButton} onClick={() => { setEditingCategory(null); setEditName(''); setEditSectors([]); setEditError(''); }} disabled={saving}>Cancel</button>
             <button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
           </div>
         </form>
@@ -936,7 +952,7 @@ const CompetencyManagement = () => {
         <section className={styles.competencyDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="competency-delete-title">
           <span className={styles.competencyDeleteIcon}><FaExclamationTriangle /></span>
           <h2 id="competency-delete-title">Delete competency category?</h2>
-          <p><strong>{pendingDeletion.name}</strong> will be permanently deleted. You can only delete a category that is not assigned to a trade or module.</p>
+          <p><strong>{pendingDeletion.name}</strong> will be permanently deleted. You can only delete a category that is not assigned to a sector, trade, or module.</p>
           <div className={styles.dialogActions}>
             <button type="button" className={styles.cancelButton} onClick={() => setPendingDeletion(null)} disabled={deletingId === pendingDeletion._id}>Cancel</button>
             <button type="button" className={styles.competencyConfirmDelete} onClick={confirmDeleteCategory} disabled={deletingId === pendingDeletion._id}>{deletingId === pendingDeletion._id ? 'Deleting…' : 'Delete category'}</button>
@@ -944,21 +960,25 @@ const CompetencyManagement = () => {
         </section>
       </div>}
       <div className={styles.directoryHeading}>
-        <div><span className={styles.sectionEyebrow}>Academic structure</span><h2>Competency Management</h2><p>Manage categories and choose which ones are available to each trade.</p></div>
+        <div><span className={styles.sectionEyebrow}>Academic structure</span><h2>Competency Management</h2><p>Manage competency categories and make them available across selected sectors.</p></div>
         <button type="button" className={styles.refreshButton} onClick={load} disabled={loading}><FaRedo className={loading ? styles.spin : ''} /> Refresh</button>
       </div>
       {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
       {notice && <p className={styles.tradeNotice} role="status">{notice}</p>}
       <form className={styles.tradeForm} onSubmit={submit}>
         <div className={styles.tradeFormHeader}><span className={styles.tradeHeaderIcon}><FaPuzzlePiece /></span><h3>Add Competency Category</h3></div>
-        <div className={styles.competencyFormRow}><label>Competency category name *<input value={name} onChange={(event) => setName(event.target.value)} maxLength="100" required placeholder="e.g. Digital Competencies" /></label><button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving…' : 'Add category'}</button></div>
+        <div className={styles.competencyFormRow}><label>Competency category name *<input value={name} onChange={(event) => setName(event.target.value)} maxLength="100" required placeholder="e.g. Digital Competencies" /></label><button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving...' : 'Add category'}</button></div>
+        <div className={`${styles.tradeAssociations} ${styles.competencySectorList}`}>
+          <fieldset><legend>Available sectors</legend>{sectors.length ? sectors.map((sector) => <label key={sector}><input type="checkbox" checked={selectedSectors.includes(sector)} onChange={() => setSelectedSectors((current) => current.includes(sector) ? current.filter((item) => item !== sector) : [...current, sector])} />{sector}</label>) : <span>Create a trade with a department first.</span>}</fieldset>
+        </div>
+        <small className={styles.competencySectorHelp}>Sector options come from the departments configured in Trade Management. Leave all unchecked to keep a category available globally.</small>
       </form>
       <h3 className={styles.subheading}>Competency categories</h3>
       {loading ? <p className={styles.emptyState}>Loading competency categories…</p> : categories.length ? <div className={styles.competencyList}>
-        <div className={styles.competencyListHeader}><span>Competency category</span><span>Trade / module use</span><span>Status</span><span>Actions</span></div>
+        <div className={styles.competencyListHeader}><span>Competency category</span><span>Sector / trade / module use</span><span>Status</span><span>Actions</span></div>
         {categories.map((category) => <article className={styles.competencyRow} key={category._id}>
-          <strong>{category.name}</strong><span>{category.assignedTradeCount ? `${category.assignedTradeCount} trade(s)` : 'Unassigned to trades · global scope'} · {category.assignedModuleCount || 0} module assignment(s)</span><span className={`${styles.tradeStatus} ${category.active ? styles.tradeStatusActive : ''}`}>{category.active ? 'Active' : 'Inactive'}</span>
-          <div className={styles.tradeCardActions}><button type="button" className={styles.textAction} onClick={() => { setEditingCategory(category); setEditName(category.name); setEditError(''); setError(''); }}>Edit</button><button type="button" className={styles.textAction} onClick={() => toggleCategory(category)}>{category.active ? 'Deactivate' : 'Activate'}</button><button type="button" className={styles.competencyDelete} onClick={() => deleteCategory(category)} title="Delete this category">Delete</button></div>
+          <strong>{category.name}</strong><span>{category.sectors?.length ? `Sectors: ${category.sectors.join(', ')}` : category.assignedTradeCount ? 'Assigned to selected trades' : 'Unassigned · global scope'} · {category.assignedModuleCount || 0} module assignment(s)</span><span className={`${styles.tradeStatus} ${category.active ? styles.tradeStatusActive : ''}`}>{category.active ? 'Active' : 'Inactive'}</span>
+          <div className={styles.tradeCardActions}><button type="button" className={styles.textAction} onClick={() => { setEditingCategory(category); setEditName(category.name); setEditSectors(category.sectors || []); setEditError(''); setError(''); }}>Edit</button><button type="button" className={styles.textAction} onClick={() => toggleCategory(category)}>{category.active ? 'Deactivate' : 'Activate'}</button><button type="button" className={styles.competencyDelete} onClick={() => deleteCategory(category)} title="Delete this category">Delete</button></div>
         </article>)}
       </div> : <p className={styles.emptyState}>No competency categories are configured.</p>}
     </section>

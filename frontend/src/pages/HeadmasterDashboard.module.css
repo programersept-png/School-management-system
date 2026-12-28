@@ -518,6 +518,10 @@
   }
 }
 
+@page {
+  margin: 0;
+}
+
 @media print {
   .mainContent {
     padding: 0;
@@ -847,6 +851,10 @@
   border: 1px solid #dce8f8;
   border-radius: 11px;
   background: linear-gradient(110deg, #eaf2ff, #fff 76%);
+}
+
+.printReportFooter {
+  display: none;
 }
 
 .performanceTab .card {
@@ -1640,6 +1648,21 @@
     width: 100% !important;
     padding: 0 !important;
     background: #fff !important;
+  }
+
+  .reportSummary {
+    padding: 10mm !important;
+  }
+
+  .reportSummary .printReportFooter {
+    position: fixed;
+    right: 10mm;
+    bottom: 4mm;
+    left: 10mm;
+    display: block;
+    color: #0b2265;
+    font-size: 8pt;
+    text-align: left;
   }
 
   .card,

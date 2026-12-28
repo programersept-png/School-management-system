@@ -5,6 +5,7 @@ import {
   FaDownload,
   FaExclamationTriangle,
   FaFileAlt,
+  FaMobileAlt,
   FaPrint,
   FaSchool,
   FaSyncAlt,
@@ -78,7 +79,7 @@ const parseCsv = (text) => {
   return rows;
 };
 
-const formatScore = (value) => (Number.isFinite(value) ? value.toFixed(1) : 'N/A');
+const formatScore = (value) => (Number.isFinite(value) ? String(Number(value.toFixed(1))) : 'N/A');
 const formatDate = (value) => {
   if (!value) return '—';
   const date = new Date(value);
@@ -129,10 +130,11 @@ const APPROVED_COMMENT_LABELS = {
 const getModuleValue = (module, field, annual) => {
   const termValues = REPORT_TERMS_FOR_VIEW.map((viewTerm) => module.terms?.[viewTerm]?.percentage);
   const selected = annual ? module.annual : module.selected;
+  const weight = Number(module.weight) > 0 ? Number(module.weight) : 10;
   const values = {
     code: module.code || '—', name: module.name || '—',
-    max: Number.isFinite(selected?.maximumMarks) ? formatScore(selected.maximumMarks) : 'N/A',
-    marks: Number.isFinite(selected?.marks) ? formatScore(selected.marks) : 'N/A',
+    max: Number.isFinite(selected?.percentage) ? formatScore(weight) : 'N/A',
+    marks: Number.isFinite(selected?.percentage) ? formatScore((selected.percentage / 100) * weight) : 'N/A',
     formative: Number.isFinite(selected?.formativePercentage) ? `${formatScore(selected.formativePercentage)}%` : 'N/A',
     integrated: Number.isFinite(selected?.integratedPercentage) ? `${formatScore(selected.integratedPercentage)}%` : 'N/A',
     comprehensive: Number.isFinite(selected?.comprehensivePercentage) ? `${formatScore(selected.comprehensivePercentage)}%` : 'N/A',
@@ -203,7 +205,7 @@ const buildReportCsvRows = (report) => {
   rows.push(
     [],
     ['Total weights of assessed modules', report.summary.totalWeights],
-    ['Total', formatMarks(report.summary.total, report.summary.maximumMarks)],
+    ['Total', formatMarks(report.summary.weightedTotal ?? report.summary.total, report.summary.totalWeights || report.summary.maximumMarks)],
     ['Percentage', Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'],
     ['Position', getPositionOnly(report.summary.position)],
     ['Status', displayText(report.summary.status)],
@@ -270,7 +272,6 @@ const ConductDetails = ({ report }) => {
       <h3>Conduct</h3>
       <dl className={styles.conductGrid}>
         <div><dt>Marks</dt><dd>{formatMarks(conduct?.obtainedMarks, conduct?.maximumMarks)}</dd></div>
-        <div><dt>Percentage</dt><dd>{Number.isFinite(conduct?.percentage) ? `${formatScore(conduct.percentage)}%` : 'N/A'}</dd></div>
         <div><dt>Remark</dt><dd>{displayText(conduct?.remark)}</dd></div>
         <div><dt>Mark adjustments</dt><dd>{formatCount(conduct?.adjustmentCount)}</dd></div>
       </dl>
@@ -280,7 +281,6 @@ const ConductDetails = ({ report }) => {
             <div key={term.term}>
               <dt>{term.term}</dt>
               <dd>{formatMarks(term.obtainedMarks, term.maximumMarks)}</dd>
-              <dd>{Number.isFinite(term.percentage) ? `${formatScore(term.percentage)}%` : 'N/A'}</dd>
               <dd>{displayText(term.remark, '')}</dd>
             </div>
           ))}
@@ -328,20 +328,24 @@ const CompactAssessmentReportCard = ({ report }) => {
     result: report.conductByTerm?.find((item) => item.term === term)
       || report.conduct?.terms?.find((item) => item.term === term)
   }));
-  const summarizeResults = (results) => {
-    const assessed = results.filter((result) => Number.isFinite(result?.percentage));
-    const total = assessed.reduce((sum, result) => sum + result.percentage, 0);
+  const summarizeResults = (moduleResults) => {
+    const assessed = moduleResults.filter(({ result }) => Number.isFinite(result?.percentage));
+    const total = assessed.reduce((sum, { result, weight }) => sum + ((result.percentage / 100) * weight), 0);
+    const maximum = assessed.reduce((sum, { weight }) => sum + weight, 0);
     return {
-      weight: assessed.length * report.policy.moduleWeight,
+      weight: maximum,
       total,
-      maximum: assessed.length * 100,
-      percentage: assessed.length ? total / assessed.length : null
+      maximum,
+      percentage: maximum > 0 ? (total / maximum) * 100 : null
     };
   };
   const termSummaries = termGroups.map(({ term }) => summarizeResults(
-    report.modules.map((module) => module.terms?.[term])
+    report.modules.map((module) => ({ result: module.terms?.[term], weight: Number(module.weight ?? report.policy.moduleWeight) }))
   ));
-  const annualSummary = summarizeResults(report.modules.map((module) => module.annual));
+  const annualSummary = summarizeResults(report.modules.map((module) => ({
+    result: module.annual,
+    weight: Number(module.weight ?? report.policy.moduleWeight)
+  })));
   const annualConduct = (report.conductByTerm || []).reduce((summary, item) => ({
     obtainedMarks: summary.obtainedMarks + Number(item.obtainedMarks || 0),
     maximumMarks: summary.maximumMarks + Number(item.maximumMarks || 0)
@@ -430,10 +434,10 @@ const CompactAssessmentReportCard = ({ report }) => {
                 <tr className={styles.compactConductRow}>
                   <th colSpan="3" scope="row">Conduct / Behaviour</th>
                   {termGroups.map(({ term, result }) => (
-                    <td key={term} colSpan="4">{result ? formatMarks(result.obtainedMarks, result.maximumMarks) : '—'}</td>
+                    <td key={term} colSpan="4">{result ? formatMarks(result.obtainedMarks, result.maximumMarks) : ''}</td>
                   ))}
                   <td>{formatMarks(annual ? report.conduct?.obtainedMarks : annualConduct.obtainedMarks, annual ? report.conduct?.maximumMarks : annualConduct.maximumMarks)}</td>
-                  <td>{annual && Number.isFinite(report.conduct?.percentage) ? `${formatScore(report.conduct.percentage)}%` : !annual && annualConduct.maximumMarks ? `${formatScore((annualConduct.obtainedMarks / annualConduct.maximumMarks) * 100)}%` : '—'}</td>
+                  <td />
                 </tr>
                 {report.competencySections.map((section) => {
                   const modules = report.modules.filter((module) => module.section === section);
@@ -518,13 +522,13 @@ const CompactAssessmentReportCard = ({ report }) => {
               <tbody>
                 <tr className={styles.sectionRow}><th colSpan="10" scope="rowgroup">Behaviour</th></tr>
                 <tr className={styles.compactConductRow}>
-                  <td>—</td>
+                  <td />
                   <td className={styles.compactModuleTitle}>Conduct</td>
                   <td>{formatScore(report.conduct?.maximumMarks ?? 40)}</td>
-                  <td>—</td><td>—</td>
+                  <td /><td />
                   <td>{formatScore(report.conduct?.obtainedMarks ?? 40)}</td>
-                  <td>{Number.isFinite(report.conduct?.percentage) ? `${formatScore(report.conduct.percentage)}%` : '—'}</td>
-                  <td colSpan="3">—</td>
+                  <td />
+                  <td colSpan="3" />
                 </tr>
                 {report.competencySections.map((section) => {
                   const modules = report.modules.filter((module) => module.section === section);
@@ -570,7 +574,7 @@ const CompactAssessmentReportCard = ({ report }) => {
                 </tr>
                 <tr className={styles.summaryRow}>
                   <th colSpan="3" scope="row">TOTAL MIDTERM MARKS:</th>
-                  <td colSpan="7">{formatMarks(report.summary.totalWeights > 0 ? report.summary.percentage * report.summary.totalWeights / 100 : null, report.summary.totalWeights)}</td>
+                  <td colSpan="7">{formatMarks(report.summary.weightedTotal ?? (report.summary.totalWeights > 0 ? report.summary.percentage * report.summary.totalWeights / 100 : null), report.summary.totalWeights)}</td>
                 </tr>
                 <tr className={styles.summaryRow}>
                   <th colSpan="3" scope="row">MIDTERM PERCENTAGE:</th>
@@ -597,7 +601,7 @@ const CompactAssessmentReportCard = ({ report }) => {
 
       {annual ? (
         <div className={styles.compactNotes}>
-          <p><strong>Module Weight:</strong> {report.policy.moduleWeight} points for each assessed module; total weight is the sum of assessed module weights.</p>
+          <p><strong>Module Weight:</strong> Set by the Dean of Studies for each module and class; the default is {report.policy.moduleWeight} points.</p>
           <p><strong>N/A:</strong> Not assessed or no result has been recorded.</p>
           <p><strong>Passing Line:</strong> {report.policy.passingPercentage}%.</p>
           <p><strong>Module Annual Average:</strong> {report.policy.annualFormula}</p>
@@ -605,7 +609,7 @@ const CompactAssessmentReportCard = ({ report }) => {
       ) : (
         <>
           <div className={styles.compactNotes}>
-            <p><strong>Module Weight:</strong> 10 points per assessed module; total weight is the sum of assessed module weights.</p>
+            <p><strong>Module Weight:</strong> Set by the Dean of Studies for each module and class; the default is {report.policy.moduleWeight} points.</p>
             <p><strong>N/A:</strong> Not Applicable. <strong>C:</strong> Competent. <strong>NYC:</strong> Not Yet Competent. <strong>P:</strong> In progress.</p>
             <p><strong>Passing Line:</strong> 50% for mathematics, sciences, and complementary modules; 70% for core modules (specific and general).</p>
             <p><strong>Midterm Assessment:</strong> Based on ongoing formative assessment (FA) and mid-term evaluation milestone.</p>
@@ -623,7 +627,7 @@ const CompactAssessmentReportCard = ({ report }) => {
           <i aria-hidden="true" />
         </div>
       </div>
-      <p className={styles.generatedAt}>localhost:3000/headmaster · {formatDate(report.generatedAt)} · {report.summary.assessedModules} of {report.summary.totalModules} modules assessed</p>
+      <p className={styles.generatedAt}>Generated by SMS · {formatDate(report.generatedAt)} · {report.summary.assessedModules} of {report.summary.totalModules} modules assessed</p>
     </article>
   );
 };
@@ -663,7 +667,7 @@ const AssessmentReportCard = ({ report, columns, compact = false }) => {
           <tbody>
             {report.competencySections.map((section) => <SectionRows key={section} report={report} section={section} columns={columns} />)}
             <tr className={styles.summaryRow}><th colSpan={Math.max(1, columnCount - 1)} scope="row">Total weights of assessed modules</th><td>{report.summary.totalWeights}</td></tr>
-            <tr className={styles.summaryRow}><th colSpan={Math.max(1, columnCount - 1)} scope="row">Total / maximum</th><td>{formatMarks(report.summary.total, report.summary.maximumMarks)}</td></tr>
+            <tr className={styles.summaryRow}><th colSpan={Math.max(1, columnCount - 1)} scope="row">Total / maximum</th><td>{formatMarks(report.summary.weightedTotal ?? report.summary.total, report.summary.totalWeights || report.summary.maximumMarks)}</td></tr>
             <tr className={styles.summaryRow}><th colSpan={Math.max(1, columnCount - 1)} scope="row">Percentage</th><td>{Number.isFinite(report.summary.percentage) ? `${formatScore(report.summary.percentage)}%` : 'N/A'}</td></tr>
             <tr className={styles.summaryRow}><th colSpan={Math.max(1, columnCount - 1)} scope="row">Position</th><td>{getPositionOnly(report.summary.position)}</td></tr>
             <tr className={styles.summaryRow}><th colSpan={Math.max(1, columnCount - 1)} scope="row">Previous term position</th><td>{report.summary.previousPosition || 'N/A'}</td></tr>
@@ -680,7 +684,7 @@ const AssessmentReportCard = ({ report, columns, compact = false }) => {
       <ConductDetails report={report} />
 
       <div className={styles.reportNotes}>
-        <span><strong>Module Weight :</strong> {report.policy.moduleWeight}</span>
+        <span><strong>Module Weight :</strong> Set per module and class; default {report.policy.moduleWeight}</span>
         <span><strong>Passing Mark :</strong> {report.policy.passingPercentage}%</span>
         <span><strong>N/A :</strong> Not Applicable / Not Assessed</span>
         {annual && <span><strong>Module Annual Average :</strong> {report.policy.annualFormula}</span>}
@@ -718,12 +722,12 @@ const AssessmentReportCard = ({ report, columns, compact = false }) => {
         <div><span>Headmaster&apos;s Name :</span><strong>{displayText(report.school.headteacherName)}</strong></div>
         <div><span>Headmaster&apos;s Signature :</span><span className={styles.signatureLine} /></div>
       </footer>
-      <p className={styles.generatedAt}>Generated {formatDate(report.generatedAt)} · {report.summary.assessedModules} of {report.summary.totalModules} modules assessed · localhost:3000/headmaster</p>
+      <p className={styles.generatedAt}>Generated {formatDate(report.generatedAt)} · {report.summary.assessedModules} of {report.summary.totalModules} modules assessed · Generated by SMS</p>
     </article>
   );
 };
 
-const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
+const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms }) => {
   const [options, setOptions] = useState({ classes: [], school: {} });
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [className, setClassName] = useState('');
@@ -737,6 +741,9 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
   });
   const [approvalState, setApprovalState] = useState('');
   const [report, setReport] = useState(null);
+  const [savedReportIds, setSavedReportIds] = useState([]);
+  const [preparingParentSms, setPreparingParentSms] = useState(false);
+  const [parentSmsError, setParentSmsError] = useState('');
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -957,6 +964,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     setError('');
     setNotice('');
     setReport(null);
+    setSavedReportIds([]);
 
     try {
       if (reportScope === 'class') {
@@ -988,6 +996,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
           const savedHistory = saved.flatMap((item) => (
             item.status === 'fulfilled' && item.value.data?.history ? [item.value.data.history] : []
           ));
+          setSavedReportIds(savedHistory.map((item) => item._id).filter(Boolean));
           if (savedHistory.length) {
             setHistory((current) => mergeReportHistory(current, savedHistory));
           }
@@ -998,6 +1007,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
           const { data: saved } = await api.post('/reports/learner-cards', { report: data, columns: visibleReportColumns });
           if (currentRequest === requestId.current) {
             setReport(data);
+            setSavedReportIds(saved?.history?._id ? [saved.history._id] : []);
             setNotice(requiresHeadmasterApproval
               ? 'Headmaster-approved report card generated and saved to history.'
               : 'Report card saved to history.');
@@ -1006,6 +1016,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
         } catch {
           if (currentRequest === requestId.current) {
             setReport(data);
+            setSavedReportIds([]);
             setNotice('Report card is ready, but could not be added to history. Try generating it again.');
           }
         }
@@ -1024,8 +1035,23 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     setStudentId('');
     setApprovalState('');
     setReport(null);
+    setSavedReportIds([]);
     setError('');
     setNotice('');
+  };
+
+  const prepareParentSms = async () => {
+    if (!onPrepareParentSms || !savedReportIds.length || preparingParentSms) return;
+    setParentSmsError('');
+    setPreparingParentSms(true);
+    try {
+      const { data } = await api.post('/reports/learner-cards/share-links', { reportIds: savedReportIds });
+      onPrepareParentSms({ className, term, shareLinks: data.shareLinks || [], pendingDrafts: data.pendingDrafts || [] });
+    } catch (requestError) {
+      setParentSmsError(requestError.response?.data?.message || 'Unable to prepare secure report links for SMS.');
+    } finally {
+      setPreparingParentSms(false);
+    }
   };
 
   const handleScopeChange = (value) => {
@@ -1034,6 +1060,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     setStudentId('');
     setApprovalState('');
     setReport(null);
+    setSavedReportIds([]);
     setError('');
     setNotice('');
   };
@@ -1042,6 +1069,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     setStudentId(value);
     setApprovalState('');
     setReport(null);
+    setSavedReportIds([]);
     setError('');
     setNotice('');
     if (value) generateReport({ studentId: value });
@@ -1086,15 +1114,36 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
 
   const printReport = () => {
     if (!workspaceRef.current || !report) return;
-    const twoUp = cardsPerPage === 2 && Array.isArray(report) && report.length > 1;
-    const reportPage = twoUp ? 'class-report' : term === 'Annual' ? 'annual-report' : 'term-report';
-    const previousStyles = [];
     const reportCards = [...workspaceRef.current.querySelectorAll('[data-print-report]')];
-    const pageHeight = 794;
+    const twoUp = cardsPerPage === 2 && Array.isArray(report) && report.length > 1;
+    const singleCompactReportCard = reportCards.length === 1 && reportCards[0].classList.contains(styles.compactPaper);
+    const singleMidtermReportCard = singleCompactReportCard && reportCards[0].classList.contains(styles.compactTermPaper);
+    const reportPage = twoUp
+      ? 'class-report'
+      : singleMidtermReportCard
+        ? 'single-midterm-report'
+        : singleCompactReportCard
+        ? 'single-report-card'
+        : term === 'Annual'
+          ? 'annual-report'
+          : 'term-report';
+    const previousStyles = [];
+    const pageHeight = singleMidtermReportCard ? 1123 : 794;
     const usablePageHeight = pageHeight - 90;
-    const previousZoom = reportCards.map((card) => ({ card, zoom: card.style.zoom }));
+    const previousCardStyles = reportCards.map((card) => ({
+      card,
+      zoom: card.style.zoom,
+      width: card.style.width,
+      maxWidth: card.style.maxWidth,
+      boxSizing: card.style.boxSizing
+    }));
     if (!twoUp) {
       reportCards.forEach((card) => {
+        if (singleMidtermReportCard) {
+          card.style.width = '200mm';
+          card.style.maxWidth = '200mm';
+          card.style.boxSizing = 'border-box';
+        }
         const height = card.getBoundingClientRect().height;
         if (height > usablePageHeight) card.style.zoom = String(usablePageHeight / height);
       });
@@ -1124,6 +1173,8 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
     const restorePrintLayout = () => {
       document.body.classList.remove('learner-report-printing');
       printRoot?.classList.remove('learner-report-print-root');
+      printRoot?.classList.remove(styles.singleReportCardPrint);
+      printRoot?.classList.remove(styles.singleMidtermReportPrint);
       previousStyles.forEach(({ element, page, position, top, left, width }) => {
         element.style.page = page;
         element.style.position = position;
@@ -1131,11 +1182,18 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
         element.style.left = left;
         element.style.width = width;
       });
-      previousZoom.forEach(({ card, zoom }) => { card.style.zoom = zoom; });
+      previousCardStyles.forEach(({ card, zoom, width, maxWidth, boxSizing }) => {
+        card.style.zoom = zoom;
+        card.style.width = width;
+        card.style.maxWidth = maxWidth;
+        card.style.boxSizing = boxSizing;
+      });
       window.removeEventListener('afterprint', restorePrintLayout);
     };
 
     printRoot?.classList.add('learner-report-print-root');
+    if (singleCompactReportCard) printRoot?.classList.add(styles.singleReportCardPrint);
+    if (singleMidtermReportCard) printRoot?.classList.add(styles.singleMidtermReportPrint);
     document.body.classList.add('learner-report-printing');
     window.addEventListener('afterprint', restorePrintLayout);
     window.print();
@@ -1261,6 +1319,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
 
         {error && <p className={styles.error} role="alert"><FaExclamationTriangle /> {error}</p>}
         {notice && <p className={styles.notice} role="status"><FaCheckCircle /> {notice}</p>}
+        {parentSmsError && <p className={styles.error} role="alert"><FaExclamationTriangle /> {parentSmsError}</p>}
 
         <div className={styles.actions}>
           <button type="button" className={styles.primaryButton} onClick={() => generateReport()} disabled={!className || (reportScope === 'student' && !studentId) || generating}>
@@ -1277,6 +1336,17 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0 }) => {
                       : 'Request Headmaster approval'
                   : 'Generate midterm report'}
           </button>
+          {onPrepareParentSms && report && savedReportIds.length > 0 && (
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={prepareParentSms}
+              disabled={preparingParentSms}
+            >
+              {preparingParentSms ? <FaSyncAlt className={styles.spinning} /> : <FaMobileAlt />}
+              {preparingParentSms ? 'Adding reports to Parent SMS Pending…' : 'Queue report SMS'}
+            </button>
+          )}
           {reportScope === 'class' && (
             <label className={styles.printLayoutControl} htmlFor="learner-report-cards-per-page">
               <span>PDF layout</span>

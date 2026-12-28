@@ -20,7 +20,7 @@ const getReportCard = (payload) => {
   return null;
 };
 
-const StudentPublishedReport = ({ report, onClose, onDownload }) => {
+const StudentPublishedReport = ({ report, onClose, onDownload, sourceLabel = 'Published by your school' }) => {
   const payload = report.payload || {};
   const card = getReportCard(payload);
   const learner = card?.learner;
@@ -44,7 +44,7 @@ const StudentPublishedReport = ({ report, onClose, onDownload }) => {
       >
         <header className={styles.dialogHeader}>
           <div>
-            <span className={styles.eyebrow}>Published by your school</span>
+            <span className={styles.eyebrow}>{sourceLabel}</span>
             <h2 id="student-published-report-title">{payload.title || report.reportTypeLabel || 'Report card'}</h2>
           </div>
           <button type="button" className={styles.closeButton} onClick={onClose} aria-label="Close report">
@@ -67,7 +67,7 @@ const StudentPublishedReport = ({ report, onClose, onDownload }) => {
             <div><dt>Class</dt><dd>{report.className || learner?.class || payload.className || '—'}</dd></div>
             <div><dt>Academic year</dt><dd>{report.academicYear || payload.academicYear || '—'}</dd></div>
             <div><dt>Term</dt><dd>{report.term || payload.term || '—'}</dd></div>
-            <div><dt>Published</dt><dd>{report.publishedAt ? new Date(report.publishedAt).toLocaleDateString() : '—'}</dd></div>
+            <div><dt>{report.publishedAt ? 'Published' : 'Generated'}</dt><dd>{report.publishedAt || report.generatedAt ? new Date(report.publishedAt || report.generatedAt).toLocaleDateString() : '—'}</dd></div>
             <div><dt>Sector</dt><dd>{payload.school?.sector || '—'}</dd></div>
             <div><dt>Trade</dt><dd>{payload.school?.trade || '—'}</dd></div>
             <div><dt>Qualification</dt><dd>{payload.school?.qualificationTitle || '—'}</dd></div>

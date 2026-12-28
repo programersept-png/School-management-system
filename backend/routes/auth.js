@@ -23,6 +23,7 @@ const accountResponse = (account) => ({
   role: account.role || 'student',
   profilePic: account.profilePic || '',
   themePreference: account.themePreference,
+  themePreferenceUpdatedAt: account.themePreferenceUpdatedAt || null,
   token: generateToken(account._id, account.role || 'student', account.name)
 });
 
@@ -56,13 +57,21 @@ router.post('/login', async (req, res) => {
 
     const matchingAccount = matchingAccounts[0];
     if (matchingAccount.role && matchingAccount.approvalStatus === 'Pending') {
-      return res.status(403).json({ message: 'This staff account is awaiting superadmin approval.' });
+      const approver = matchingAccount.role === 'teacher' ? 'the Dean of Studies' : 'superadmin';
+      return res.status(403).json({ message: `This staff account is awaiting ${approver} approval.` });
     }
     if (matchingAccount.role && matchingAccount.approvalStatus === 'Rejected') {
-      return res.status(403).json({ message: 'This staff account was not approved. Contact the superadmin.' });
+      const approver = matchingAccount.role === 'teacher' ? 'the Dean of Studies' : 'the superadmin';
+      return res.status(403).json({ message: `This staff account was not approved. Contact ${approver}.` });
     }
     if (matchingAccount.isActive === false) {
       return res.status(403).json({ message: 'This account is inactive. Contact the school administration.' });
+    }
+
+    if (matchingAccount.themePreference === 'system' && !matchingAccount.themePreferenceUpdatedAt) {
+      matchingAccount.themePreference = 'light';
+      matchingAccount.themePreferenceUpdatedAt = new Date();
+      await matchingAccount.save();
     }
 
     res.json(accountResponse(matchingAccount));
@@ -74,15 +83,20 @@ router.post('/login', async (req, res) => {
 // @route POST /api/auth/register
 router.post('/register', async (req, res) => {
   const { name, email, password, registrationCode } = req.body || {};
+  const accountType = req.body?.accountType || 'student';
+  const isTeacherSignup = accountType === 'teacher';
   const normalizedName = normalizedText(name);
   const normalizedEmail = normalizedText(email).toLowerCase();
   const normalizedRegistrationCode = normalizeRegistrationCode(registrationCode);
 
   try {
+    if (!['student', 'teacher'].includes(accountType)) {
+      return res.status(400).json({ message: 'Choose a valid account type.' });
+    }
     if (!normalizedName || normalizedName.length > 120) {
       return res.status(400).json({ message: 'Enter your full name using 120 characters or fewer.' });
     }
-    if (!normalizedRegistrationCode) {
+    if (!isTeacherSignup && !normalizedRegistrationCode) {
       return res.status(400).json({
         message: 'Enter a valid registration code from your teacher.',
         fields: { registrationCode: 'Enter the registration code provided by your teacher.' }
@@ -95,11 +109,11 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ message: 'Use a password between 8 and 72 characters.' });
     }
 
-    const codeRecord = await RegistrationCode.findOne({
+    const codeRecord = isTeacherSignup ? null : await RegistrationCode.findOne({
       codeHash: hashRegistrationCode(normalizedRegistrationCode),
       expiresAt: { $gt: new Date() }
     }).select('className').lean();
-    if (!codeRecord) {
+    if (!isTeacherSignup && !codeRecord) {
       return res.status(400).json({
         message: 'This registration code is invalid or has expired. Ask your teacher for a new code.',
         fields: { registrationCode: 'Enter a valid, unexpired code from your teacher.' }
@@ -115,6 +129,25 @@ router.post('/register', async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
+    if (isTeacherSignup) {
+      const teacher = await User.create({
+        name: normalizedName,
+        email: normalizedEmail,
+        password: hashedPassword,
+        role: 'teacher',
+        approvalStatus: 'Pending',
+        isActive: false
+      });
+      return res.status(201).json({
+        _id: teacher.id,
+        name: teacher.name,
+        email: teacher.email,
+        role: teacher.role,
+        approvalStatus: teacher.approvalStatus,
+        pendingApproval: true
+      });
+    }
+
     const student = await Student.createWithGeneratedStudentId({
       name: normalizedName,
       email: normalizedEmail,
@@ -174,7 +207,7 @@ router.patch('/preferences', protect, async (req, res) => {
   try {
     const updatedAccount = await Account.findByIdAndUpdate(
       req.user.id,
-      { themePreference },
+      { themePreference, themePreferenceUpdatedAt: new Date() },
       { new: true, runValidators: true }
     );
 
@@ -182,7 +215,10 @@ router.patch('/preferences', protect, async (req, res) => {
       return res.status(404).json({ message: 'Account not found' });
     }
 
-    res.json({ themePreference: updatedAccount.themePreference });
+    res.json({
+      themePreference: updatedAccount.themePreference,
+      themePreferenceUpdatedAt: updatedAccount.themePreferenceUpdatedAt
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

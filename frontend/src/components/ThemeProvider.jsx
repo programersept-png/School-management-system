@@ -19,9 +19,12 @@ const readStoredUser = () => {
 
 const getInitialTheme = () => {
   const user = readStoredUser();
-  if (isTheme(user?.themePreference)) return user.themePreference;
+  if (isTheme(user?.themePreference)) {
+    if (user.themePreference === 'system' && !user.themePreferenceUpdatedAt) return 'light';
+    return user.themePreference;
+  }
   const localTheme = localStorage.getItem(THEME_KEY);
-  return isTheme(localTheme) ? localTheme : 'system';
+  return isTheme(localTheme) ? localTheme : 'light';
 };
 
 const getSystemTheme = () => (
@@ -43,10 +46,43 @@ const ThemeProvider = ({ children }) => {
   const [theme, setTheme] = useState(getInitialTheme);
   const [status, setStatus] = useState('idle');
   const requestId = useRef(0);
+  const migrationAccount = useRef(null);
 
   useEffect(() => {
     setTheme(getInitialTheme());
     setStatus('idle');
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const user = readStoredUser();
+    if (!user?.token || user.themePreference !== 'system' || user.themePreferenceUpdatedAt) return;
+
+    const accountKey = user._id || user.email || user.token;
+    if (migrationAccount.current === accountKey) return;
+    migrationAccount.current = accountKey;
+    const migrationRequest = ++requestId.current;
+
+    api.patch('/auth/preferences', { themePreference: 'light' })
+      .then(({ data }) => {
+        const currentUser = readStoredUser();
+        if (
+          requestId.current !== migrationRequest
+          || currentUser?.token !== user.token
+          || currentUser?.themePreference !== 'system'
+          || currentUser?.themePreferenceUpdatedAt
+        ) return;
+        localStorage.setItem('userInfo', JSON.stringify({
+          ...currentUser,
+          themePreference: data.themePreference,
+          themePreferenceUpdatedAt: data.themePreferenceUpdatedAt
+        }));
+        localStorage.setItem(THEME_KEY, data.themePreference);
+        setTheme(data.themePreference);
+        setStatus('saved');
+      })
+      .catch(() => {
+        if (migrationAccount.current === accountKey) migrationAccount.current = null;
+      });
   }, [location.pathname]);
 
   useEffect(() => {
@@ -69,10 +105,14 @@ const ThemeProvider = ({ children }) => {
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
-  const updateUserTheme = (nextTheme) => {
+  const updateUserTheme = (nextTheme, updatedAt) => {
     const user = readStoredUser();
     if (!user) return;
-    localStorage.setItem('userInfo', JSON.stringify({ ...user, themePreference: nextTheme }));
+    localStorage.setItem('userInfo', JSON.stringify({
+      ...user,
+      themePreference: nextTheme,
+      themePreferenceUpdatedAt: updatedAt || user.themePreferenceUpdatedAt || null
+    }));
   };
 
   const setThemePreference = useCallback(async (nextTheme) => {
@@ -93,7 +133,7 @@ const ThemeProvider = ({ children }) => {
     try {
       const { data } = await api.patch('/auth/preferences', { themePreference: nextTheme });
       if (currentRequest !== requestId.current) return true;
-      updateUserTheme(data.themePreference);
+      updateUserTheme(data.themePreference, data.themePreferenceUpdatedAt);
       localStorage.setItem(THEME_KEY, data.themePreference);
       setTheme(data.themePreference);
       setStatus('saved');

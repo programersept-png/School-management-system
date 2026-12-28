@@ -405,6 +405,39 @@
   opacity: .65;
 }
 
+.accountTypeGroup {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid #e8eef6;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.accountTypeButton {
+  min-height: 35px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #718198;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.accountTypeButtonActive {
+  background: #fff;
+  color: var(--blue);
+  box-shadow: 0 2px 8px rgba(23, 43, 71, .08);
+}
+
+.accountTypeButton:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
 .authForm {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -560,6 +593,19 @@
   line-height: 1.5;
   text-align: center;
   animation: errorEnter .2s ease-out both;
+}
+
+.successNotice {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #a7f3d0;
+  border-radius: 9px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
 }
 
 .submitButton {
@@ -968,6 +1014,20 @@
   background: var(--surface-soft);
 }
 
+:global(html[data-theme='dark']) .accountTypeGroup {
+  border-color: var(--border-subtle);
+  background: var(--surface-soft);
+}
+
+:global(html[data-theme='dark']) .accountTypeButton {
+  color: var(--text-muted);
+}
+
+:global(html[data-theme='dark']) .accountTypeButtonActive {
+  background: var(--surface-raised);
+  color: #93c5fd;
+}
+
 :global(html[data-theme='dark']) .authTab {
   color: var(--text-muted);
 }
@@ -1019,6 +1079,12 @@
   border-color: rgba(248, 113, 113, .28);
   background: rgba(127, 29, 29, .22);
   color: #fca5a5;
+}
+
+:global(html[data-theme='dark']) .successNotice {
+  border-color: rgba(52, 211, 153, .25);
+  background: rgba(6, 78, 59, .2);
+  color: #6ee7b7;
 }
 
 :global(html[data-theme='dark']) .helpNote {

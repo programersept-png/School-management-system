@@ -641,6 +641,23 @@
 .deductionCardHeading h2 { margin: 0 0 5px; color: #0b2265; font-size: 20px; font-weight: 800; }
 .deductionCardHeading p { margin: 0; color: #64748b; font-size: 13px; line-height: 1.5; }
 .deductionFeedback { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 999px; background: #ecfdf5; color: #047857; font-size: 12px; font-weight: 700; white-space: nowrap; animation: fadeIn .2s ease; }
+.parentSmsFollowup { display: flex; align-items: center; flex-wrap: wrap; gap: 13px; padding: 15px 18px; border: 1px solid #bfdbfe; border-radius: 12px; background: linear-gradient(105deg, #eff6ff, #f8fbff); box-shadow: 0 5px 16px rgba(37, 99, 235, .055); }
+.parentSmsFollowupIcon { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border: 1px solid #d5e5ff; border-radius: 12px; background: #fff; color: #2563eb; }
+.parentSmsFollowup > div:nth-child(2) { min-width: 0; }
+.parentSmsFollowup strong { color: #183b70; font-size: 12px; }
+.parentSmsFollowup p { margin: 4px 0 0; color: #64748b; font-size: 11px; line-height: 1.5; }
+.parentSmsFollowupActions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.parentSmsFollowupActions .primaryButton { min-height: 37px; font-size: 11px; }
+.parentSmsFollowupActions .linkButton { min-height: 35px; }
+@media (max-width: 640px) {
+  .parentSmsFollowup { align-items: flex-start; padding: 13px; }
+  .parentSmsFollowupActions { width: 100%; justify-content: flex-start; margin-left: 53px; }
+}
+@media (max-width: 420px) {
+  .parentSmsFollowupActions { flex-direction: column; align-items: stretch; margin-left: 0; }
+  .parentSmsFollowupActions .primaryButton,
+  .parentSmsFollowupActions .linkButton { width: 100%; }
+}
 .createAssessmentButton { margin-left: auto; }
 .deductionFilters { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(280px, 1.5fr) auto; gap: 16px; align-items: end; padding: 0 24px 20px; }
 .deductionFilters label { display: grid; gap: 7px; color: #334155; font-size: 13px; font-weight: 700; }
@@ -688,8 +705,9 @@
 .historyToggle strong { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font-size: 11px; }
 .historyToggle > svg:last-child { margin-left: auto; color: #64748b; }
 .conductManagement { display: grid; gap: 16px; min-width: 0; }
-.conductFilters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+.conductFilters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 18px 0; }
 .conductFilters label { display: grid; gap: 7px; color: #334155; font-size: 13px; font-weight: 700; }
+.conductFilters label small { color: #64748b; font-size: 11px; font-weight: 500; line-height: 1.4; }
 .conductFilters select, .conductFilters input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; font-size: 13px; }
 .conductRosterToolbar { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 14px 0 10px; color: #64748b; font-size: 12px; }
 .conductRosterToolbar > span { padding-bottom: 10px; white-space: nowrap; }
@@ -706,6 +724,9 @@
 .conductMarksTable th:nth-child(7), .conductMarksTable td:nth-child(7) { width: 300px; }
 .conductMarksTable textarea { min-height: 66px; resize: vertical; }
 .conductMarksTable .primaryButton { min-height: 42px; white-space: normal; }
+.conductActionStack { display: grid; gap: 7px; }
+.conductActionStack .primaryButton { text-decoration: none; }
+.parentSmsUnavailable { color: #a16207; font-size: 11px; line-height: 1.4; }
 .conductSummary { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0 8px; color: #475569; font-size: 13px; }
 .conductSummary strong { color: #0b2265; }
 .conductHistoryItem { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
@@ -918,12 +939,28 @@
 
 :global(html[data-theme='dark']) .successBanner,
 :global(html[data-theme='dark']) .deductionFeedback,
+:global(html[data-theme='dark']) .parentSmsFollowup,
 :global(html[data-theme='dark']) .finalMarkFull,
 :global(html[data-theme='dark']) .restoredLabel {
   border-color: rgba(52, 211, 153, .25);
   background-color: rgba(6, 78, 59, .24);
   color: #6ee7b7;
 }
+
+:global(html[data-theme='dark']) .parentSmsFollowup {
+  border-color: rgba(96, 165, 250, .25);
+  background: linear-gradient(105deg, rgba(30, 64, 110, .48), rgba(17, 28, 46, .92));
+  color: #dbeafe;
+}
+
+:global(html[data-theme='dark']) .parentSmsFollowupIcon {
+  border-color: rgba(96, 165, 250, .25);
+  background: #172438;
+  color: #93c5fd;
+}
+
+:global(html[data-theme='dark']) .parentSmsFollowup strong { color: #dbeafe; }
+:global(html[data-theme='dark']) .parentSmsFollowup p { color: #a9bad0; }
 
 :global(html[data-theme='dark']) .errorBanner,
 :global(html[data-theme='dark']) .seriousBadge,

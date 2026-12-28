@@ -25,11 +25,15 @@ const StudentAssessmentReportModal = ({ report, columns: suppliedColumns, title 
   const printReport = () => {
     if (!workspaceRef.current) return;
     const reportPage = 'student-report';
+    const previousTitle = document.title;
+    const studentName = report.student?.name || 'Learner';
+    const reportPeriod = report.reportType === 'annual' ? 'Annual' : `${report.term || 'Midterm'} Midterm`;
+    document.title = `${studentName} - ${reportPeriod} Report Card`;
     const reportElement = workspaceRef.current.querySelector('[data-print-report]');
     const tableWidth = reportElement?.querySelector('table')?.scrollWidth || 0;
     const reportWidth = Math.max(reportElement?.scrollWidth || 0, tableWidth, 1);
     const printScale = reportElement
-      ? Math.min(1, 720 / Math.max(reportElement.scrollHeight, 1), 1020 / reportWidth)
+      ? Math.min(1, 1080 / Math.max(reportElement.scrollHeight, 1), 750 / reportWidth)
       : 1;
     const previousStyles = [];
     for (let element = workspaceRef.current; element; element = element.parentElement) {
@@ -60,6 +64,7 @@ const StudentAssessmentReportModal = ({ report, columns: suppliedColumns, title 
 
     const restorePrintLayout = () => {
       document.body.classList.remove('learner-report-printing');
+      document.title = previousTitle;
       previousStyles.forEach(({
         element,
         page,
@@ -113,7 +118,7 @@ const StudentAssessmentReportModal = ({ report, columns: suppliedColumns, title 
             <p>{report.reportType === 'annual' ? 'Annual report' : `${report.term} midterm`} · {report.academicYear}</p>
           </div>
           <div className={styles.actions}>
-            <button type="button" className={styles.printButton} onClick={printReport}><FaPrint /> Print / Save PDF</button>
+            <button type="button" className={styles.printButton} onClick={printReport}><FaPrint /> Download / Print PDF</button>
             <button type="button" className={styles.closeButton} onClick={onClose} aria-label="Close assessment report"><FaTimes /></button>
           </div>
         </header>

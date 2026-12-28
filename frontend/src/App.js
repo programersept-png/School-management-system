@@ -9,6 +9,7 @@ import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import TeacherRegistration from './pages/TeacherRegistration';
 import DeanDisciplineDashboard from './pages/DeanDisciplineDashboard';
 import StudentDashboard from './pages/StudentDashboard';
+import SharedReportPage from './pages/SharedReportPage';
 import AdmissionDashboard from './pages/AdmissionDashboard';
 import SchoolChatbot from './components/Chatbot';
 import { useSchoolBranding } from './services/schoolBranding';
@@ -88,6 +89,7 @@ function App() {
           <Route path="/headmaster/teachers/new" element={<AccountEntryLoader><TeacherRegistration /></AccountEntryLoader>} />
           <Route path="/dean-discipline" element={<AccountEntryLoader><DeanDisciplineDashboard /></AccountEntryLoader>} />
           <Route path="/student" element={<AccountEntryLoader><StudentDashboard /></AccountEntryLoader>} />
+          <Route path="/shared-report/:token" element={<SharedReportPage />} />
           <Route path="/admission" element={<AccountEntryLoader><AdmissionDashboard /></AccountEntryLoader>} />
           <Route path="*" element={<NotFound />} />
         </Routes>

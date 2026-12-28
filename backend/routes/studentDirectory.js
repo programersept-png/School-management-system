@@ -30,6 +30,47 @@ const normalizeName = (value) => typeof value === 'string'
   ? value.trim().toLowerCase().replace(/\s+/g, ' ')
   : '';
 
+router.get('/parent-contacts', authorize('headmaster', 'dean_of_discipline'), async (req, res) => {
+  try {
+    const [students, admissions] = await Promise.all([
+      Student.find({ isActive: { $ne: false } })
+        .select('_id studentId admissionNumber name class')
+        .sort({ class: 1, name: 1 })
+        .lean(),
+      Admission.find({ admissionStatus: 'Approved' })
+        .select('admissionNumber name parentGuardianName parentGuardianPhone')
+        .sort({ updatedAt: -1, createdAt: -1 })
+        .lean()
+    ]);
+    const admissionsByNumber = new Map();
+    const admissionsByName = new Map();
+    admissions.forEach((admission) => {
+      if (admission.admissionNumber) admissionsByNumber.set(admission.admissionNumber, admission);
+      const key = normalizeName(admission.name);
+      if (key) {
+        const matches = admissionsByName.get(key) || [];
+        matches.push(admission);
+        admissionsByName.set(key, matches);
+      }
+    });
+    res.set('Cache-Control', 'no-store').json(students.map((student) => {
+      const nameMatches = admissionsByName.get(normalizeName(student.name)) || [];
+      const admission = admissionsByNumber.get(student.admissionNumber)
+        || (nameMatches.length === 1 ? nameMatches[0] : null);
+      return {
+        _id: String(student._id),
+        studentId: student.studentId || '',
+        studentName: student.name,
+        className: student.class || '',
+        parentGuardianName: admission?.parentGuardianName || '',
+        parentGuardianPhone: admission?.parentGuardianPhone || ''
+      };
+    }));
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to load parent contact details.' });
+  }
+});
+
 router.get('/records', async (req, res) => {
   try {
     const assignedClasses = req.user.role === 'teacher'

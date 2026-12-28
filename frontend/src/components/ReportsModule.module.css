@@ -15,6 +15,10 @@
   min-width: 0;
 }
 
+:global(.reports-module-print-root) {
+  display: none;
+}
+
 .moduleHeading,
 .panelHeading,
 .previewToolbar {
@@ -1289,6 +1293,17 @@
 }
 
 @media print {
+  :global(body.reports-module-printing > *:not(.reports-module-print-root)) {
+    display: none !important;
+  }
+
+  :global(body.reports-module-printing > .reports-module-print-root) {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
   :global(html),
   :global(body) {
     background: #fff !important;

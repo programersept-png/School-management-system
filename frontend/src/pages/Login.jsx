@@ -25,6 +25,7 @@ const Login = () => {
   const branding = useSchoolBranding();
   const [logoFailed, setLogoFailed] = useState(false);
   const [mode, setMode] = useState('login');
+  const [accountType, setAccountType] = useState('student');
   const [form, setForm] = useState({
     name: '',
     registrationCode: '',
@@ -35,6 +36,7 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
+  const [registrationNotice, setRegistrationNotice] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const nameRef = useRef(null);
@@ -69,6 +71,7 @@ const Login = () => {
     if (nextMode === mode || isSubmitting) return;
     setMode(nextMode);
     setError('');
+    setRegistrationNotice('');
     setFieldErrors({});
     setShowPassword(false);
     setShowConfirmPassword(false);
@@ -91,7 +94,7 @@ const Login = () => {
     const normalizedEmail = form.email.trim();
     if (!form.name.trim()) errors.name = 'Enter your full name.';
     else if (form.name.trim().length > 120) errors.name = 'Use 120 characters or fewer.';
-    if (!form.registrationCode.trim()) errors.registrationCode = 'Enter the registration code from your teacher.';
+    if (accountType === 'student' && !form.registrationCode.trim()) errors.registrationCode = 'Enter the registration code from your teacher.';
     if (!normalizedEmail) errors.email = 'Enter your email address.';
     else if (!emailPattern.test(normalizedEmail)) errors.email = 'Enter a valid email address.';
     if (!form.password) errors.password = 'Create a password.';
@@ -135,15 +138,24 @@ const Login = () => {
     event.preventDefault();
     if (isSubmitting) return;
     setError('');
+    setRegistrationNotice('');
     if (!validateRegistration()) return;
     setIsSubmitting(true);
     try {
       const { data } = await api.post('/auth/register', {
         name: form.name.trim(),
-        registrationCode: form.registrationCode.trim(),
+        ...(accountType === 'teacher' ? { accountType: 'teacher' } : {}),
+        ...(accountType === 'student' ? { registrationCode: form.registrationCode.trim() } : {}),
         email: form.email.trim(),
         password: form.password
       });
+      if (data.pendingApproval) {
+        setRegistrationNotice('Your teacher account was created and is awaiting approval from the Dean of Studies. You can sign in after it is approved.');
+        setForm((current) => ({ ...current, password: '', confirmPassword: '' }));
+        setShowPassword(false);
+        setShowConfirmPassword(false);
+        return;
+      }
       completeAuthentication(data);
     } catch (registrationError) {
       const responseFields = registrationError.response?.data?.fields;
@@ -155,6 +167,7 @@ const Login = () => {
   };
 
   const isRegistering = mode === 'register';
+  const isTeacherRegistering = isRegistering && accountType === 'teacher';
 
   return (
     <div className={styles.container}>
@@ -222,7 +235,9 @@ const Login = () => {
               <h2>{isRegistering ? 'Create your account' : 'Welcome back'}</h2>
               <p>
                 {isRegistering
-                  ? 'Enter the registration code from your teacher. Your student ID is generated automatically.'
+                  ? isTeacherRegistering
+                    ? 'Create a teacher account. The Dean of Studies must approve it before you can sign in.'
+                    : 'Enter the registration code from your teacher. Your student ID is generated automatically.'
                   : 'Sign in with your email and password. We’ll open the right dashboard for you.'}
               </p>
             </header>
@@ -264,6 +279,25 @@ const Login = () => {
               aria-busy={isSubmitting}
             >
               {isRegistering && (
+                <div className={`${styles.accountTypeGroup} ${styles.fullWidth}`} role="group" aria-label="Account type">
+                  <button
+                    type="button"
+                    className={`${styles.accountTypeButton} ${accountType === 'teacher' ? styles.accountTypeButtonActive : ''}`}
+                    aria-pressed={accountType === 'teacher'}
+                    onClick={() => { setAccountType('teacher'); setFieldErrors((current) => ({ ...current, registrationCode: undefined })); setError(''); setRegistrationNotice(''); }}
+                    disabled={isSubmitting}
+                  >Teacher</button>
+                  <button
+                    type="button"
+                    className={`${styles.accountTypeButton} ${accountType === 'student' ? styles.accountTypeButtonActive : ''}`}
+                    aria-pressed={accountType === 'student'}
+                    onClick={() => { setAccountType('student'); setFieldErrors((current) => ({ ...current, registrationCode: undefined })); setError(''); setRegistrationNotice(''); }}
+                    disabled={isSubmitting}
+                  >Student</button>
+                </div>
+              )}
+
+              {isRegistering && (
                 <>
                   <div className={`${styles.fieldGroup} ${styles.fullWidth}`}>
                     <label htmlFor="register-name">Full name</label>
@@ -288,7 +322,7 @@ const Login = () => {
                     {fieldErrors.name && <p id="name-error" className={styles.fieldError}>{fieldErrors.name}</p>}
                   </div>
 
-                  <div className={`${styles.fieldGroup} ${styles.fullWidth}`}>
+                  {accountType === 'student' && <div className={`${styles.fieldGroup} ${styles.fullWidth}`}>
                     <label htmlFor="register-code">Registration code</label>
                     <div className={styles.inputShell}>
                       <FaKey className={styles.inputIcon} aria-hidden="true" />
@@ -313,7 +347,7 @@ const Login = () => {
                     {fieldErrors.registrationCode
                       ? <p id="registration-code-error" className={styles.fieldError}>{fieldErrors.registrationCode}</p>
                       : <p id="registration-code-hint" className={styles.fieldHint}>Ask your teacher for the code for your class.</p>}
-                  </div>
+                  </div>}
                 </>
               )}
 
@@ -411,6 +445,7 @@ const Login = () => {
               )}
 
               {error && <p className={styles.formAlert} role="alert">{error}</p>}
+              {registrationNotice && <p className={styles.successNotice} role="status">{registrationNotice}</p>}
 
               <button type="submit" className={styles.submitButton} disabled={isSubmitting}>
                 {isSubmitting ? <FaSpinner className={styles.spinner} /> : isRegistering ? <FaUserPlus /> : <FaSignInAlt />}
@@ -422,7 +457,9 @@ const Login = () => {
                 {isRegistering ? <FaShieldAlt aria-hidden="true" /> : <FaHeadphones aria-hidden="true" />}
                 <p>
                   {isRegistering
-                    ? 'This form creates student accounts. Staff accounts are set up by school administrators.'
+                    ? isTeacherRegistering
+                      ? 'Teacher accounts need Dean of Studies approval before portal access is enabled.'
+                      : 'Student accounts require the registration code provided by a teacher.'
                     : 'Need help signing in? Contact your school administrator.'}
                 </p>
               </div>

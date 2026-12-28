@@ -241,13 +241,14 @@ router.post('/staff', async (req, res) => {
     ]);
     if (existingUser || existingStudent) return res.status(409).json({ message: 'An account with this email already exists.' });
 
+    const requiresDeanApproval = role === 'teacher';
     const user = await User.create({
       name,
       email,
       password: await bcrypt.hash(password, 12),
       role,
-      approvalStatus: 'Approved',
-      isActive: true
+      approvalStatus: requiresDeanApproval ? 'Pending' : 'Approved',
+      isActive: !requiresDeanApproval
     });
     await recordActivity(req.user, {
       action: 'Staff account created',
@@ -277,6 +278,11 @@ router.patch('/staff/:staffId/approval', async (req, res) => {
     return res.status(400).json({ message: 'Choose Approved or Rejected.' });
   }
   try {
+    const existingStaff = await User.findById(staffId).select('role');
+    if (!existingStaff) return res.status(404).json({ message: 'Staff account not found.' });
+    if (existingStaff.role === 'teacher') {
+      return res.status(403).json({ message: 'Teacher accounts must be approved by the Dean of Studies.' });
+    }
     const staff = await User.findOneAndUpdate(
       { _id: staffId, role: { $in: STAFF_ROLES } },
       { $set: { approvalStatus, isActive: approvalStatus === 'Approved' } },
@@ -391,6 +397,17 @@ const normalizeTradeList = (value, maxLength) => {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.map((item) => String(item || '').trim()).filter(Boolean))]
     .filter((item) => item.length <= maxLength);
+};
+
+const resolveTradeDepartments = async (value) => {
+  if (!Array.isArray(value)) return null;
+  const requested = normalizeTradeList(value, 120);
+  const departments = await Trade.distinct('department');
+  const departmentByKey = new Map(departments
+    .filter((department) => typeof department === 'string' && department.trim())
+    .map((department) => [department.trim().toLowerCase(), department.trim()]));
+  const resolved = requested.map((department) => departmentByKey.get(department.toLowerCase()));
+  return resolved.every(Boolean) ? resolved : null;
 };
 
 const validateTradeReferences = async (classes, modules, competencies) => {
@@ -516,7 +533,7 @@ router.get('/competencies', async (req, res) => {
     await ensureDefaultCompetencyCategories();
     const [categories, trades, assignments] = await Promise.all([
       CompetencyCategory.find().sort({ name: 1 }).lean(),
-      Trade.find().select('competencyCategories').lean(),
+      Trade.find().select('competencyCategories department').lean(),
       ModuleAssignment.find().select('competencySection').lean()
     ]);
     const counts = new Map();
@@ -529,11 +546,16 @@ router.get('/competencies', async (req, res) => {
       competencySection,
       (assignmentCounts.get(competencySection) || 0) + 1
     ));
+    const sectors = [...new Set([
+      ...trades.map((trade) => typeof trade.department === 'string' ? trade.department.trim() : ''),
+      ...categories.flatMap((category) => category.sectors || [])
+    ].filter(Boolean))].sort((left, right) => left.localeCompare(right));
     res.set('Cache-Control', 'no-store').json({ categories: categories.map((category) => ({
       ...category,
       assignedTradeCount: counts.get(String(category._id)) || 0,
+      assignedSectorCount: (category.sectors || []).length,
       assignedModuleCount: assignmentCounts.get(category.name) || 0
-    })) });
+    })), sectors });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -543,7 +565,9 @@ router.post('/competencies', async (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   if (!name || name.length > 100) return res.status(400).json({ message: 'Enter a category name of 1 to 100 characters.' });
   try {
-    const category = await CompetencyCategory.create({ name, nameKey: name.toLowerCase(), active: true });
+    const sectors = await resolveTradeDepartments(req.body?.sectors || []);
+    if (!sectors) return res.status(400).json({ message: 'Choose sectors configured in Trade Management.' });
+    const category = await CompetencyCategory.create({ name, nameKey: name.toLowerCase(), sectors, active: true });
     return res.status(201).json({ category });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ message: 'A competency category with this name already exists.' });
@@ -558,9 +582,12 @@ router.patch('/competencies/:categoryId', async (req, res) => {
   try {
     const category = await CompetencyCategory.findById(req.params.categoryId);
     if (!category) return res.status(404).json({ message: 'Competency category not found.' });
+    const sectors = req.body?.sectors === undefined ? category.sectors || [] : await resolveTradeDepartments(req.body.sectors);
+    if (!sectors) return res.status(400).json({ message: 'Choose sectors configured in Trade Management.' });
     const previousName = category.name;
     category.name = name;
     category.nameKey = name.toLowerCase();
+    category.sectors = sectors;
     await category.save();
     if (previousName !== name) await ModuleAssignment.updateMany({ competencySection: previousName }, { $set: { competencySection: name } });
     return res.json({ category });
@@ -592,7 +619,9 @@ router.delete('/competencies/:categoryId', async (req, res) => {
       Trade.countDocuments({ competencyCategories: category._id }),
       ModuleAssignment.countDocuments({ competencySection: category.name })
     ]);
-    if (tradeUsage || assignmentUsage) return res.status(409).json({ message: 'This category is assigned to a trade or module. Remove those assignments before deleting it.' });
+    if (tradeUsage || assignmentUsage || (category.sectors || []).length) {
+      return res.status(409).json({ message: 'This category is assigned to a sector, trade, or module. Remove those assignments before deleting it.' });
+    }
     await category.deleteOne();
     return res.json({ message: 'Competency category deleted.' });
   } catch (error) {

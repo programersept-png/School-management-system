@@ -4,6 +4,7 @@ import Sidebar from '../components/Sidebar';
 import ProfilePictureEditor from '../components/ProfilePictureEditor';
 import api from '../services/api';
 import PortalMessages from '../components/PortalMessages';
+import ParentSmsComposer from '../components/ParentSmsComposer';
 import NotificationBell from '../components/NotificationBell';
 import styles from './DeanDisciplineDashboard.module.css';
 import {
@@ -11,7 +12,7 @@ import {
   FaFileAlt, FaEnvelope, FaCog, FaPlus, FaBolt,
   FaInfoCircle, FaClipboardList, FaCheck, FaCheckCircle, FaDownload,
   FaGraduationCap, FaUndo, FaHistory, FaCalendarCheck,
-  FaBalanceScale, FaSearch, FaTrashAlt, FaChevronDown, FaChevronUp, FaSpinner
+  FaBalanceScale, FaSearch, FaTrashAlt, FaChevronDown, FaChevronUp, FaSpinner, FaMobileAlt
 } from 'react-icons/fa';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 
@@ -25,6 +26,7 @@ const sections = [
   { name: 'Students at Risk', icon: <FaExclamationTriangle /> },
   { name: 'Incidents Report', icon: <FaFileAlt /> },
   { name: 'Messages', icon: <FaEnvelope /> },
+  { name: 'Parent SMS', icon: <FaMobileAlt /> },
   { name: 'Settings', icon: <FaCog /> },
   { name: 'Help & Support', icon: <FaInfoCircle /> }
 ];
@@ -95,6 +97,8 @@ const DeanDisciplineDashboard = () => {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [parentSmsRequest, setParentSmsRequest] = useState(null);
+  const [parentSmsPrompt, setParentSmsPrompt] = useState(null);
   const [incidentDialogOpen, setIncidentDialogOpen] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const [incidentSearch, setIncidentSearch] = useState('');
@@ -116,6 +120,14 @@ const DeanDisciplineDashboard = () => {
 
   const token = userInfo?.token;
   const role = userInfo?.role;
+
+  const openPendingParentSms = useCallback((request) => {
+    setParentSmsRequest({ ...request, requestKey: Date.now() + '-' + Math.random() });
+    setParentSmsPrompt(null);
+    setActiveSection('Parent SMS');
+  }, []);
+
+  const clearParentSmsRequest = useCallback(() => setParentSmsRequest(null), []);
 
   const handleRoleMismatch = useCallback((requestError) => {
     const message = requestError.response?.data?.message || '';
@@ -202,6 +214,7 @@ const DeanDisciplineDashboard = () => {
         });
         break;
       case 'Messages':
+      case 'Parent SMS':
         request = Promise.resolve();
         break;
       case 'Settings':
@@ -417,7 +430,15 @@ const DeanDisciplineDashboard = () => {
         reason: deductionReason.trim(),
         records: selectedStudents.map((student) => ({ studentId: student._id, points }))
       });
-      setNotice(data.message);
+      const queuedDrafts = Array.isArray(data.parentSmsDrafts) ? data.parentSmsDrafts : [];
+      setNotice(data.parentSmsDraftError
+        ? data.message + ' Parent SMS drafts could not be saved; prepare them from the Parent SMS tab.'
+        : data.message);
+      setParentSmsPrompt(queuedDrafts.length ? {
+        className: deductionClass,
+        draftIds: queuedDrafts.map((draft) => String(draft._id)),
+        count: queuedDrafts.length
+      } : null);
       setDeductionFeedback('Deductions applied successfully.');
       await Promise.allSettled([
         loadDeductionRoster({ preserveFeedback: true }),
@@ -669,6 +690,14 @@ const DeanDisciplineDashboard = () => {
                 </form>
               )}
             </article>
+            {parentSmsPrompt && <aside className={styles.parentSmsFollowup} role="status">
+              <span className={styles.parentSmsFollowupIcon}><FaMobileAlt /></span>
+              <div><strong>Parent notification drafts are ready</strong><p>{parentSmsPrompt.count} message{parentSmsPrompt.count === 1 ? '' : 's'} were saved to Pending. Do you want to review and send them now?</p></div>
+              <div className={styles.parentSmsFollowupActions}>
+                <button type="button" className={styles.primaryButton} onClick={() => openPendingParentSms(parentSmsPrompt)}><FaMobileAlt /> Open pending messages</button>
+                <button type="button" className={styles.linkButton} onClick={() => setParentSmsPrompt(null)}>Later</button>
+              </div>
+            </aside>}
             <button type="button" className={styles.historyToggle} onClick={() => setDeductionHistoryOpen((current) => !current)} aria-expanded={deductionHistoryOpen}>
               <FaHistory /><span>Deduction history</span><strong>{deductionHistory.length}</strong>{deductionHistoryOpen ? <FaChevronUp /> : <FaChevronDown />}
             </button>
@@ -687,7 +716,7 @@ const DeanDisciplineDashboard = () => {
       case 'Take Attendance':
         return <DeanDisciplineAttendance />;
       case 'Behaviour Marks':
-        return <DeanConductMarks />;
+        return <DeanConductMarks onParentSmsPrepared={openPendingParentSms} />;
       case 'Behaviour Reports':
         return behaviourReport ? (
           <>
@@ -781,6 +810,8 @@ const DeanDisciplineDashboard = () => {
         );
       case 'Messages':
         return <PortalMessages onWorkspaceChange={({ messages: nextMessages }) => setMessages(nextMessages)} />;
+      case 'Parent SMS':
+        return <ParentSmsComposer mode="discipline" pendingRequest={parentSmsRequest} onPendingRequestHandled={clearParentSmsRequest} />;
       case 'Settings':
         return profile ? (
           <article className={styles.whiteCard}>
@@ -1098,7 +1129,7 @@ const getCurrentAcademicYear = () => {
   return `${start}-${start + 1}`;
 };
 
-const DeanConductMarks = () => {
+const DeanConductMarks = ({ onParentSmsPrepared }) => {
   const [classes, setClasses] = useState([]);
   const [className, setClassName] = useState('');
   const [term, setTerm] = useState('Term 1');
@@ -1111,6 +1142,8 @@ const DeanConductMarks = () => {
   const [reversingId, setReversingId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [parentSmsPrompt, setParentSmsPrompt] = useState(null);
+  const [parentSmsDraftsByStudent, setParentSmsDraftsByStudent] = useState({});
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
@@ -1163,7 +1196,22 @@ const DeanConductMarks = () => {
     setSavingStudentId(studentId); setError(''); setNotice('');
     try {
       const { data } = await api.post('/dean-discipline/conduct/deductions', { studentId, className, term, academicYear, points, reason });
-      setNotice(data.message);
+      const queuedDrafts = Array.isArray(data.parentSmsDrafts) ? data.parentSmsDrafts : [];
+      const parentSmsDraft = queuedDrafts.find((item) => String(item.student) === studentId) || queuedDrafts[0];
+      if (parentSmsDraft) {
+        const draftKey = `${academicYear}|${term}|${className}|${studentId}`;
+        setParentSmsDraftsByStudent((current) => ({ ...current, [draftKey]: parentSmsDraft }));
+      }
+      setNotice(data.parentSmsDraftError
+        ? data.message + ' Parent SMS drafts could not be saved; prepare one from the Parent SMS tab.'
+        : queuedDrafts.length
+          ? data.message + ' Parent SMS was added to Pending.'
+          : data.message);
+      setParentSmsPrompt(queuedDrafts.length ? {
+        className,
+        draftIds: queuedDrafts.map((item) => String(item._id)),
+        count: queuedDrafts.length
+      } : null);
       setDeductionDrafts((current) => ({ ...current, [studentId]: { points: '', reason: '' } }));
       setStudents((current) => current.map((item) => (
         String(item._id) === studentId
@@ -1217,6 +1265,14 @@ const DeanConductMarks = () => {
         </div>
         {error && <p className={styles.errorBanner} role="alert">{error}</p>}
         {notice && <p className={styles.successBanner} role="status">{notice}</p>}
+        {parentSmsPrompt && <aside className={styles.parentSmsFollowup} role="status">
+          <span className={styles.parentSmsFollowupIcon}><FaMobileAlt /></span>
+          <div><strong>Parent notification draft is ready</strong><p>It was saved to Pending. Do you want to review and send it now?</p></div>
+          <div className={styles.parentSmsFollowupActions}>
+            <button type="button" className={styles.primaryButton} onClick={() => onParentSmsPrepared?.(parentSmsPrompt)}><FaMobileAlt /> Open pending message</button>
+            <button type="button" className={styles.linkButton} onClick={() => setParentSmsPrompt(null)}>Later</button>
+          </div>
+        </aside>}
         <div className={styles.conductSummary}><strong>Maximum marks: 40</strong><span>Remaining marks: shown beside each learner</span></div>
         <div className={styles.conductRosterToolbar}>
           <label className={styles.conductRosterSearch}>Search learners in {className || 'selected class'}
@@ -1240,6 +1296,7 @@ const DeanConductMarks = () => {
               const conduct = student.conduct || { marks: 40, maximumMarks: 40, deductions: [] };
               const availableMarks = conduct.marks ?? 40;
               const deductionPoints = Number(draft.points);
+              const savedSmsDraft = parentSmsDraftsByStudent[`${academicYear}|${term}|${className}|${studentKey}`];
               const canApplyDeduction = Number.isFinite(deductionPoints)
                 && deductionPoints > 0
                 && deductionPoints <= availableMarks
@@ -1251,7 +1308,12 @@ const DeanConductMarks = () => {
                   <td data-label="Behaviour / Conduite"><strong>{conduct.marks} / {conduct.maximumMarks}</strong><small>Remaining marks</small></td>
                   <td data-label="Marks to deduct"><input aria-label={`Marks to deduct for ${student.name}`} type="number" min="0.01" max={availableMarks} step="0.01" value={draft.points} onChange={(event) => updateDeductionDraft(studentKey, 'points', event.target.value)} placeholder="e.g. 5" disabled={savingStudentId === studentKey} /></td>
                   <td data-label="Reason / description"><textarea aria-label={`Reason for ${student.name}`} maxLength="500" rows="2" value={draft.reason} onChange={(event) => updateDeductionDraft(studentKey, 'reason', event.target.value)} placeholder="Explain the disciplinary incident" disabled={savingStudentId === studentKey} /></td>
-                  <td data-label="Action"><button type="button" className={styles.primaryButton} disabled={!canApplyDeduction || Boolean(savingStudentId)} onClick={() => applyDeduction(student)}>{savingStudentId === studentKey ? 'Saving…' : 'Apply deduction'}</button></td>
+                  <td data-label="Action"><div className={styles.conductActionStack}>
+                    <button type="button" className={styles.primaryButton} disabled={!canApplyDeduction || Boolean(savingStudentId)} onClick={() => applyDeduction(student)}>{savingStudentId === studentKey ? 'Saving…' : 'Apply deduction'}</button>
+                    {savedSmsDraft && (savedSmsDraft.parentGuardianPhone
+                      ? <button type="button" className={styles.primaryButton} onClick={() => onParentSmsPrepared?.({ className, draftIds: [String(savedSmsDraft._id)], count: 1 })}><FaMobileAlt /> Review pending SMS</button>
+                      : <span className={styles.parentSmsUnavailable}>Parent phone number is not recorded.</span>)}
+                  </div></td>
                   <td data-label="Deduction history">{conduct.deductions.length ? conduct.deductions.map((deduction) => <div className={styles.conductHistoryItem} key={deduction.id}>
                     <span>−{deduction.points} · {deduction.reason}</span>{deduction.reversed ? <small>Restored · {formatDate(deduction.deductedAt)}</small> : <button type="button" className={styles.secondaryButton} disabled={reversingId === deduction.id} onClick={() => restoreDeduction(deduction)}><FaUndo /> Restore</button>}
                   </div>) : <span className={styles.noDeduction}>No deductions · 40/40</span>}</td>

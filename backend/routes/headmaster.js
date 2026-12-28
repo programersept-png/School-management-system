@@ -309,7 +309,7 @@ router.get('/performance/:studentId/report-card', async (req, res) => {
       publishedAt: { $ne: null },
       status: 'Successful',
       publishable: 'Yes',
-      reportType: { $in: ['student-periodic-report', 'student-termly-report', 'reb-annual-report-card', 'rtb-report-card'] },
+      reportType: { $in: ['student-periodic-report', 'student-termly-report', 'detailed-nesa-report', 'reb-annual-report-card', 'rtb-report-card'] },
       $or: [
         { targetType: 'Student', student: student._id },
         { targetType: 'Class', className: student.class }
@@ -1032,7 +1032,7 @@ router.get('/help', (req, res) => {
       {
         title: 'Staff, messages, and account',
         items: [
-          'Register staff in Staff Management and share their initial password securely. New staff accounts require Super Admin approval before login.',
+          'Register staff in Staff Management and share their initial password securely. Teacher accounts require Dean of Studies approval before login; other staff accounts require Super Admin approval.',
           'Use Messages to contact staff or students and Notifications to review school activity.',
           'System Logs lists recent actions. Settings lets you update your display name and password.'
         ]

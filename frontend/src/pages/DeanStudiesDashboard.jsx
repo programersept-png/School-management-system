@@ -71,7 +71,7 @@ const SECTION_DETAILS = {
   'Curriculum & Subjects': 'Manage curriculum modules and teacher assignments.',
   'Student Records': 'Search students and maintain their current class assignments.',
   Classes: 'Review registered classes and student enrollment.',
-  'Teachers Overview': 'See teacher assignments and recorded academic activity.',
+  'Teachers Overview': 'Review new teacher account requests, assign teachers, and see recorded academic activity.',
   'Class Performance': 'Compare current class performance from valid mark records.',
   'Alerts & Notifications': 'Review academic attention items and account notifications.',
   Messages: 'Communicate with school leadership and teaching staff.',
@@ -369,7 +369,7 @@ const DeanStudiesDashboard = () => {
   const [modules, setModules] = useState([]);
   const [moduleOptions, setModuleOptions] = useState({ teachers: [], classes: [] });
   const [moduleForm, setModuleForm] = useState({ name: '', code: '', description: '' });
-  const [assignmentForm, setAssignmentForm] = useState({ moduleId: '', teacherId: '', className: '', competencySection: '' });
+  const [assignmentForm, setAssignmentForm] = useState({ moduleId: '', teacherId: '', className: '', competencySection: '', weight: '10' });
   const [availableCompetencyCategories, setAvailableCompetencyCategories] = useState([]);
   const [curriculumSaving, setCurriculumSaving] = useState(false);
   const [removingAssignmentId, setRemovingAssignmentId] = useState('');
@@ -389,6 +389,10 @@ const DeanStudiesDashboard = () => {
   const [studentFeedback, setStudentFeedback] = useState(null);
   const [supportRequest, setSupportRequest] = useState({ studentId: '', requestId: 0 });
   const [teachers, setTeachers] = useState([]);
+  const [pendingTeachers, setPendingTeachers] = useState([]);
+  const [teacherApprovalAction, setTeacherApprovalAction] = useState(null);
+  const [teacherApprovalError, setTeacherApprovalError] = useState('');
+  const [teacherApprovalNotice, setTeacherApprovalNotice] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [notificationSavingId, setNotificationSavingId] = useState('');
   const [notificationNotice, setNotificationNotice] = useState('');
@@ -605,8 +609,14 @@ const DeanStudiesDashboard = () => {
           break;
         }
         case 'Teachers Overview': {
-          const { data } = await api.get('/dean-studies/teachers', config);
-          if (active) setTeachers(Array.isArray(data) ? data : []);
+          const [teacherResponse, pendingResponse] = await Promise.all([
+            api.get('/dean-studies/teachers', config),
+            api.get('/dean-studies/teacher-accounts/pending', config)
+          ]);
+          if (active) {
+            setTeachers(Array.isArray(teacherResponse.data) ? teacherResponse.data : []);
+            setPendingTeachers(Array.isArray(pendingResponse.data) ? pendingResponse.data : []);
+          }
           break;
         }
         case 'Class Performance': {
@@ -734,7 +744,8 @@ const DeanStudiesDashboard = () => {
       const { data } = await api.post(`/dean-studies/modules/${assignmentForm.moduleId}/assignments`, {
         teacherId: assignmentForm.teacherId,
         className: assignmentForm.className,
-        competencySection: assignmentForm.competencySection
+        competencySection: assignmentForm.competencySection,
+        weight: Number(assignmentForm.weight)
       });
       setModules((current) => current.map((module) => (
         module._id === assignmentForm.moduleId
@@ -742,18 +753,18 @@ const DeanStudiesDashboard = () => {
             ...module,
             assignments: (module.assignments || []).some((assignment) => assignment._id === data._id)
               ? module.assignments.map((assignment) => assignment.className === data.className
-                ? { ...assignment, competencySection: data.competencySection }
+                ? { ...assignment, competencySection: data.competencySection, weight: data.weight }
                 : assignment)
               : [
                 ...(module.assignments || []).map((assignment) => assignment.className === data.className
-                  ? { ...assignment, competencySection: data.competencySection }
+                  ? { ...assignment, competencySection: data.competencySection, weight: data.weight }
                   : assignment),
                 data
               ]
           }
           : module
       )));
-      setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: '' });
+      setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: '', weight: '10' });
       setAvailableCompetencyCategories([]);
       setCurriculumForm('');
       setCurriculumNotice('Module assigned to the teacher for the selected class.');
@@ -783,6 +794,12 @@ const DeanStudiesDashboard = () => {
     } finally {
       setRemovingAssignmentId('');
     }
+  };
+
+  const getAssignedModuleWeight = (moduleId, className) => {
+    const assignment = modules.find((module) => module._id === moduleId)?.assignments
+      ?.find((item) => item.className?.toLowerCase() === className?.toLowerCase());
+    return String(Number(assignment?.weight) || 10);
   };
 
   const handleCreateClass = async (event) => {
@@ -825,6 +842,29 @@ const DeanStudiesDashboard = () => {
       setStudentFeedback({ studentId, type: 'error', message: handleApiError(error, 'Unable to assign the student.') });
     } finally {
       setAssigningStudentId('');
+    }
+  };
+
+  const reviewTeacherAccount = async (teacher, approvalStatus) => {
+    setTeacherApprovalError('');
+    setTeacherApprovalNotice('');
+    setTeacherApprovalAction({ id: teacher._id, approvalStatus });
+    try {
+      const { data } = await api.patch(`/dean-studies/teacher-accounts/${teacher._id}/approval`, { approvalStatus });
+      setPendingTeachers((current) => current.filter((item) => item._id !== teacher._id));
+      if (approvalStatus === 'Approved') {
+        setTeachers((current) => [...current, {
+          ...data.teacher,
+          assignments: [],
+          assessmentCount: 0,
+          markCount: 0
+        }].sort((left, right) => left.name.localeCompare(right.name)));
+      }
+      setTeacherApprovalNotice(`${data.teacher.name}'s teacher account was ${approvalStatus.toLowerCase()}.`);
+    } catch (error) {
+      setTeacherApprovalError(handleApiError(error, 'Unable to update this teacher account.'));
+    } finally {
+      setTeacherApprovalAction(null);
     }
   };
 
@@ -1253,13 +1293,14 @@ const DeanStudiesDashboard = () => {
             </form>
           ) : (
             <form className={styles.stackedForm} onSubmit={handleAssignModule}>
-              <label>Module<select autoFocus className={styles.formControl} value={assignmentForm.moduleId} onChange={(event) => setAssignmentForm({ ...assignmentForm, moduleId: event.target.value })} required disabled={!modules.length}><option value="">Select a module</option>{modules.map((module) => <option key={module._id} value={module._id}>{module.name} ({module.code})</option>)}</select></label>
+              <label>Module<select autoFocus className={styles.formControl} value={assignmentForm.moduleId} onChange={(event) => setAssignmentForm({ ...assignmentForm, moduleId: event.target.value, weight: getAssignedModuleWeight(event.target.value, assignmentForm.className) })} required disabled={!modules.length}><option value="">Select a module</option>{modules.map((module) => <option key={module._id} value={module._id}>{module.name} ({module.code})</option>)}</select></label>
               <label>Teacher<select className={styles.formControl} value={assignmentForm.teacherId} onChange={(event) => setAssignmentForm({ ...assignmentForm, teacherId: event.target.value })} required disabled={!moduleOptions.teachers.length}><option value="">Select a teacher</option>{moduleOptions.teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.name} ({teacher.email})</option>)}</select></label>
-              <label>Class<select className={styles.formControl} value={assignmentForm.className} onChange={(event) => setAssignmentForm({ ...assignmentForm, className: event.target.value, competencySection: '' })} required disabled={!moduleOptions.classes.length}><option value="">Select a class</option>{moduleOptions.classes.map((className) => <option key={className} value={className}>{className}</option>)}</select></label>
-              <label>Competency category<select className={styles.formControl} value={assignmentForm.competencySection} onChange={(event) => setAssignmentForm({ ...assignmentForm, competencySection: event.target.value })} required disabled={!availableCompetencyCategories.length}><option value="">{availableCompetencyCategories.length ? 'Select a category' : 'No active categories available'}</option>{availableCompetencyCategories.map((category) => <option key={category._id} value={category.name}>{category.name}</option>)}</select>{assignmentForm.className && !availableCompetencyCategories.length && <small>Ask the Super Admin to activate a category or assign one to this class’s trade.</small>}</label>
+              <label>Class<select className={styles.formControl} value={assignmentForm.className} onChange={(event) => setAssignmentForm({ ...assignmentForm, className: event.target.value, competencySection: '', weight: getAssignedModuleWeight(assignmentForm.moduleId, event.target.value) })} required disabled={!moduleOptions.classes.length}><option value="">Select a class</option>{moduleOptions.classes.map((className) => <option key={className} value={className}>{className}</option>)}</select></label>
+              <label>Competency category<select className={styles.formControl} value={assignmentForm.competencySection} onChange={(event) => setAssignmentForm({ ...assignmentForm, competencySection: event.target.value })} required disabled={!availableCompetencyCategories.length}><option value="">{availableCompetencyCategories.length ? 'Select a category' : 'No active categories available'}</option>{availableCompetencyCategories.map((category) => <option key={category._id} value={category.name}>{category.name}</option>)}</select>{assignmentForm.className && !availableCompetencyCategories.length && <small>Ask the Super Admin to activate a category and make it available to this class’s sector or trade.</small>}</label>
+              <label>Module max weight<input className={styles.formControl} type="number" min="0.1" max="10000" step="0.1" value={assignmentForm.weight} onChange={(event) => setAssignmentForm({ ...assignmentForm, weight: event.target.value })} required /><small>Used as this module&apos;s maximum weight on each learner&apos;s midterm report. Existing module and class assignments load their saved weight.</small></label>
               <div className={styles.formActions}>
                 <button type="submit" className={styles.primaryButton} disabled={curriculumSaving || !modules.length || !moduleOptions.teachers.length || !moduleOptions.classes.length || !availableCompetencyCategories.length}>{curriculumSaving ? <FaSyncAlt className={styles.spinning} /> : <FaUserGraduate />} {curriculumSaving ? 'Saving…' : 'Save assignment'}</button>
-                <button type="button" className={styles.secondaryButton} disabled={curriculumSaving} onClick={() => { setCurriculumForm(''); setCurriculumError(''); setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: '' }); setAvailableCompetencyCategories([]); }}><FaTimes /> Cancel</button>
+                <button type="button" className={styles.secondaryButton} disabled={curriculumSaving} onClick={() => { setCurriculumForm(''); setCurriculumError(''); setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: '', weight: '10' }); setAvailableCompetencyCategories([]); }}><FaTimes /> Cancel</button>
               </div>
             </form>
           )}
@@ -1292,7 +1333,7 @@ const DeanStudiesDashboard = () => {
                     <td>
                       {(module.assignments || []).length ? (module.assignments || []).map((assignment) => (
                         <div className={styles.moduleAssignmentRow} key={assignment._id}>
-                          <span><strong>{assignment.teacher?.name || 'Teacher'}</strong><small>{assignment.className} · {assignment.competencySection || 'Specific Competencies'}</small></span>
+                          <span><strong>{assignment.teacher?.name || 'Teacher'}</strong><small>{assignment.className} · {assignment.competencySection || 'Specific Competencies'} · Max weight {formatNumber(assignment.weight ?? 10)}</small></span>
                           <button type="button" className={styles.dangerButton} onClick={() => handleRemoveModuleAssignment(module._id, assignment._id)} disabled={removingAssignmentId === assignment._id}>{removingAssignmentId === assignment._id ? 'Removing…' : 'Unassign'}</button>
                         </div>
                       )) : <span className={styles.mutedText}>Not assigned</span>}
@@ -1398,6 +1439,43 @@ const DeanStudiesDashboard = () => {
 
   const renderTeachers = () => (
     <>
+      {(teacherApprovalNotice || teacherApprovalError) && (
+        <p className={teacherApprovalError ? styles.errorNote : styles.successNote} role={teacherApprovalError ? 'alert' : 'status'}>
+          {teacherApprovalError || teacherApprovalNotice}
+        </p>
+      )}
+      {pendingTeachers.length > 0 && (
+        <Panel title={`Teacher registrations awaiting approval (${pendingTeachers.length})`} icon={<FaUserClock />}>
+          <TableWrap label="Teacher accounts awaiting Dean of Studies approval">
+            <table className={styles.table}>
+              <caption className={styles.srOnly}>Teacher accounts awaiting approval</caption>
+              <thead><tr><th scope="col">Teacher</th><th scope="col">Email</th><th scope="col">Requested</th><th scope="col">Review</th></tr></thead>
+              <tbody>
+                {pendingTeachers.map((teacher) => {
+                  const actionPending = teacherApprovalAction?.id === teacher._id;
+                  return (
+                    <tr key={teacher._id}>
+                      <td><strong>{teacher.name}</strong></td>
+                      <td>{teacher.email}</td>
+                      <td>{formatDate(teacher.createdAt)}</td>
+                      <td>
+                        <div className={styles.formActions}>
+                          <button type="button" className={styles.tableButton} onClick={() => reviewTeacherAccount(teacher, 'Approved')} disabled={Boolean(teacherApprovalAction)}>
+                            <FaCheckCircle /> {actionPending && teacherApprovalAction.approvalStatus === 'Approved' ? 'Approving…' : 'Approve'}
+                          </button>
+                          <button type="button" className={styles.dangerButton} onClick={() => reviewTeacherAccount(teacher, 'Rejected')} disabled={Boolean(teacherApprovalAction)}>
+                            <FaTimes /> {actionPending && teacherApprovalAction.approvalStatus === 'Rejected' ? 'Rejecting…' : 'Reject'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
+        </Panel>
+      )}
       <div className={styles.teacherGrid}>
         {teachers.map((teacher) => {
           const assignedClasses = [...new Set(teacher.assignments.map((assignment) => assignment.className))];

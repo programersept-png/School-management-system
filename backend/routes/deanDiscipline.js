@@ -13,6 +13,8 @@ const Student = require('../models/Student');
 const User = require('../models/User');
 const Assessment = require('../models/Assessment');
 const SchoolClass = require('../models/SchoolClass');
+const ParentSmsDraft = require('../models/ParentSmsDraft');
+const { createDeductionSmsDrafts } = require('../utils/parentSmsDrafts');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const recordActivity = require('../utils/recordActivity');
 const {
@@ -31,6 +33,43 @@ const {
 } = require('../utils/learnerAssessmentReport');
 
 router.use(protect, authorize('dean_of_discipline'));
+
+router.get('/parent-sms/drafts', async (req, res) => {
+  const className = typeof req.query.className === 'string' ? req.query.className.trim() : '';
+  try {
+    const drafts = await ParentSmsDraft.find({
+      sourceType: { $in: ['assessment-mark-deduction', 'conduct-mark-deduction'] },
+      ...(className ? { className } : {})
+    })
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+    res.set('Cache-Control', 'no-store').json({ drafts });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to load pending parent SMS drafts.' });
+  }
+});
+
+router.delete('/parent-sms/drafts/:draftId', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.draftId)) {
+    return res.status(400).json({ message: 'Choose a valid parent SMS draft.' });
+  }
+  try {
+    const draft = await ParentSmsDraft.findOneAndDelete({
+      _id: req.params.draftId,
+      sourceType: { $in: ['assessment-mark-deduction', 'conduct-mark-deduction'] }
+    });
+    if (!draft) return res.status(404).json({ message: 'Pending parent SMS draft not found.' });
+    await recordActivity(req.user, {
+      action: 'Parent SMS draft archived',
+      details: `A pending ${draft.category.toLowerCase()} SMS draft for ${draft.studentName} was archived.`,
+      targetId: draft._id
+    });
+    return res.json({ message: 'Draft removed from pending parent messages.' });
+  } catch (error) {
+    return res.status(500).json({ message: 'Unable to archive this parent SMS draft.' });
+  }
+});
 
 const isAttendanceDateOnly = (value) => (
   typeof value === 'string'
@@ -583,16 +622,17 @@ router.get('/conduct/roster', async (req, res) => {
 });
 
 router.post('/conduct/deductions', async (req, res) => {
-  const { studentId, className, term, academicYear } = req.body || {};
+  const { studentId, className, term, academicYear, language = 'en' } = req.body || {};
   const points = roundMark(Number(req.body?.points));
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
   if (!mongoose.isValidObjectId(studentId) || !className || className.length > 50
     || !['Term 1', 'Term 2', 'Term 3'].includes(term) || !/^\d{4}-\d{4}$/.test(academicYear || '')
+    || !['en', 'rw', 'fr'].includes(language)
     || !Number.isFinite(points) || points <= 0 || !reason || reason.length > 500) {
     return res.status(400).json({ message: 'Provide a student, term, academic year, positive deduction, and reason.' });
   }
   try {
-    const student = await Student.findOne({ _id: studentId, class: className }).select('_id name').lean();
+    const student = await Student.findOne({ _id: studentId, class: className }).select('_id studentId admissionNumber name class').lean();
     if (!student) return res.status(404).json({ message: 'Student not found in the selected class.' });
     let conduct = await ConductMark.findOne({ student: studentId, term, academicYear });
     if (!conduct) {
@@ -607,7 +647,36 @@ router.post('/conduct/deductions', async (req, res) => {
       adjustedBy: req.user.id, adjustedAt: new Date(), sourceMarkDeductionId: eventId });
     await conduct.save();
     await recordActivity(req.user, { action: 'Conduct mark deducted', details: `${points} conduct mark(s) deducted for ${student.name} in ${className}, ${term}. Reason: ${reason}`, targetId: studentId });
-    res.status(201).json({ message: `Conduct mark updated to ${conduct.marks} / ${conduct.maximumMarks}.`, deductionId: eventId, marks: conduct.marks, maximumMarks: conduct.maximumMarks });
+    let parentSmsDrafts = [];
+    let parentSmsDraftError = false;
+    try {
+      const kinyarwandaTerm = {
+        'Term 1': 'igihembwe cya mbere',
+        'Term 2': 'igihembwe cya kabiri',
+        'Term 3': 'igihembwe cya gatatu'
+      }[term] || term;
+      parentSmsDrafts = await createDeductionSmsDrafts({
+        students: [student],
+        records: [{ studentId, points, sourceId: eventId }],
+        sourceType: 'conduct-mark-deduction',
+        category: 'Behaviour mark deduction',
+        context: `${term} conduct score (${academicYear})`,
+        contextRw: `imyitwarire yo mu ${kinyarwandaTerm} (${academicYear})`,
+        reason,
+        language,
+        createdBy: req.user.id
+      });
+    } catch {
+      parentSmsDraftError = true;
+    }
+    res.status(201).json({
+      message: `Conduct mark updated to ${conduct.marks} / ${conduct.maximumMarks}.`,
+      deductionId: eventId,
+      marks: conduct.marks,
+      maximumMarks: conduct.maximumMarks,
+      parentSmsDrafts,
+      parentSmsDraftError
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -843,7 +912,7 @@ router.post('/mark-deductions', async (req, res) => {
     const studentIds = parsedRecords.map((record) => record.studentId);
     const academicYear = getAcademicYearForDate(assessment.createdAt || new Date());
     const [students, marks, conductRecords] = await Promise.all([
-      Student.find({ _id: { $in: studentIds }, class: assessment.className }).select('_id name').lean(),
+      Student.find({ _id: { $in: studentIds }, class: assessment.className }).select('_id studentId admissionNumber name class').lean(),
       Mark.find({ assessment: assessment._id, student: { $in: studentIds } }).lean(),
       ConductMark.find({ student: { $in: studentIds }, term: assessment.term, academicYear }).lean()
     ]);
@@ -952,10 +1021,33 @@ router.post('/mark-deductions', async (req, res) => {
       details: `${totalPoints} mark(s) deducted from ${updatedMarks.length} student(s) in ${assessment.className} for ${assessment.module}. Reason: ${normalizedReason}`,
       targetId: assessment.id
     });
+    let parentSmsDrafts = [];
+    let parentSmsDraftError = false;
+    try {
+      const kinyarwandaTerm = {
+        'Term 1': 'igihembwe cya mbere',
+        'Term 2': 'igihembwe cya kabiri',
+        'Term 3': 'igihembwe cya gatatu'
+      }[assessment.term] || assessment.term;
+      parentSmsDrafts = await createDeductionSmsDrafts({
+        students,
+        records: parsedRecords.map((record) => ({ ...record, sourceId: record.deductionId })),
+        sourceType: 'assessment-mark-deduction',
+        category: 'Behaviour mark deduction',
+        context: `${assessment.module} ${assessment.assessmentType} ${assessment.assessmentNumber} result for ${assessment.term}`,
+        contextRw: `isuzuma rya ${assessment.module} (${assessment.assessmentType} ${assessment.assessmentNumber}) ryo mu ${kinyarwandaTerm}`,
+        reason: normalizedReason,
+        createdBy: req.user.id
+      });
+    } catch {
+      parentSmsDraftError = true;
+    }
     res.status(201).json({
       message: `${totalPoints} point(s) deducted from the assessment and conduct scores for ${updatedMarks.length} student(s).`,
       totalPoints,
-      marks: updatedMarks
+      marks: updatedMarks,
+      parentSmsDrafts,
+      parentSmsDraftError
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

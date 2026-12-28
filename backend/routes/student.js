@@ -305,7 +305,7 @@ router.get('/dashboard', async (req, res) => {
       publishedAt: { $ne: null },
       status: 'Successful',
       publishable: 'Yes',
-      reportType: { $in: ['student-periodic-report', 'student-termly-report', 'reb-annual-report-card', 'rtb-report-card'] },
+      reportType: { $in: ['student-periodic-report', 'student-termly-report', 'detailed-nesa-report', 'reb-annual-report-card', 'rtb-report-card'] },
       $or: [
         { targetType: 'Student', student: student._id },
         { targetType: 'Class', className: student.class }

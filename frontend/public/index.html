@@ -7,13 +7,13 @@
     <meta name="theme-color" content="#f5f7fb" />
     <script>
       (() => {
-        let preference = 'system';
+        let preference = 'light';
         try {
           const user = JSON.parse(localStorage.getItem('userInfo') || 'null');
           const stored = localStorage.getItem('themePreference');
           preference = ['light', 'dark', 'system'].includes(user?.themePreference)
-            ? user.themePreference
-            : (['light', 'dark', 'system'].includes(stored) ? stored : 'system');
+            ? (user.themePreference === 'system' && !user.themePreferenceUpdatedAt ? 'light' : user.themePreference)
+            : (['light', 'dark', 'system'].includes(stored) ? stored : 'light');
         } catch {}
         const dark = preference === 'dark' || (
           preference === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches

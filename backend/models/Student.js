@@ -25,7 +25,8 @@ const StudentSchema = new mongoose.Schema({
       message: 'Profile picture must be a valid image URL or a PNG, JPEG, or WebP image up to 400 KB.'
     }
   },
-  themePreference: { type: String, enum: ['light', 'dark', 'system'], default: 'system' },
+  themePreference: { type: String, enum: ['light', 'dark', 'system'], default: 'light' },
+  themePreferenceUpdatedAt: { type: Date, default: null },
   behaviorStatus: { type: String, default: 'Excellent' },
   position: { type: Number, default: 1 }
 }, { timestamps: true });

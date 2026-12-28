@@ -1082,7 +1082,7 @@
 
 .conductGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr 2fr 1fr;
+  grid-template-columns: 1fr 2fr 1fr;
   margin: 0;
   border: 1px solid #374151;
 }
@@ -1442,6 +1442,16 @@
   margin: 5mm;
 }
 
+@page single-report-card {
+  size: A4 landscape;
+  margin: 0;
+}
+
+@page single-midterm-report {
+  size: A4 portrait;
+  margin: 0;
+}
+
 @page class-report {
   size: A3 landscape;
   margin: 5mm;
@@ -1508,6 +1518,18 @@
     page: student-report;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .singleReportCardPrint .compactPaper {
+    box-sizing: border-box;
+    width: 200mm;
+    max-width: 200mm;
+    margin: 5mm;
+    page: single-report-card;
+  }
+
+  .singleMidtermReportPrint .compactPaper {
+    page: single-midterm-report;
   }
 
   .compactAnnualPaper { page: annual-report; }

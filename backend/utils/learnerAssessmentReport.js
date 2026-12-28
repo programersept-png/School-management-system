@@ -196,7 +196,9 @@ const createModuleRows = (curriculumModules, marks, competencySections) => {
     section: competencySections.includes(module.section)
       ? module.section
       : getCompetencySection(module.name, module.code, competencySections),
-    weight: MODULE_WEIGHT
+    weight: Number.isFinite(Number(module.weight)) && Number(module.weight) > 0
+      ? Number(module.weight)
+      : MODULE_WEIGHT
   }));
   const moduleKeys = new Set();
   const modulesByKey = new Map();
@@ -358,8 +360,12 @@ const buildLearnerReport = ({
     });
 
     const assessedModules = moduleRows.filter((module) => Number.isFinite(module.selected?.percentage));
-    const total = assessedModules.reduce((sum, module) => sum + module.selected.percentage, 0);
-    const percentage = assessedModules.length ? roundValue(total / assessedModules.length) : null;
+    const totalWeights = assessedModules.reduce((sum, module) => sum + module.weight, 0);
+    const totalPercentagePoints = assessedModules.reduce((sum, module) => sum + module.selected.percentage, 0);
+    const total = assessedModules.reduce((sum, module) => (
+      sum + ((module.selected.percentage / 100) * module.weight)
+    ), 0);
+    const percentage = totalWeights > 0 ? roundValue((total / totalWeights) * 100) : null;
     const selectedConductTerms = selectedTerm === 'Annual' ? REPORT_TERMS : [selectedTerm];
     const conductTerms = selectedConductTerms
       .map((conductTerm) => conductByStudentTerm.get(`${String(learner._id)}|${conductTerm}`))
@@ -416,9 +422,10 @@ const buildLearnerReport = ({
       conduct,
       conductByTerm,
       summary: {
-        totalWeights: assessedModules.length * MODULE_WEIGHT,
-        total: assessedModules.length ? roundValue(total) : null,
+        totalWeights: roundValue(totalWeights),
+        total: assessedModules.length ? roundValue(totalPercentagePoints) : null,
         maximumMarks: assessedModules.length * 100,
+        weightedTotal: assessedModules.length ? roundValue(total) : null,
         percentage,
         status: Number.isFinite(percentage) ? (percentage >= PASS_PERCENTAGE ? 'Pass' : 'Fail') : 'Not assessed',
         remark: getRemark(percentage),
@@ -544,7 +551,7 @@ const loadLearnerReport = async ({
   const terms = REPORT_TERMS;
   const visibleMarkFilter = await getVisibleStudentMarkFilter();
   const [assignments, classTrades, curriculumModules, marks, conductMarks, approvedCommentRecords, school, tradeCategories] = await Promise.all([
-    ModuleAssignment.find({ className }).select('module competencySection').lean(),
+    ModuleAssignment.find({ className }).select('module competencySection weight').lean(),
     Trade.find({ classes: className, active: true }).select('name levels modules').sort({ name: 1 }).lean(),
     Module.find().select('_id name code').sort({ name: 1 }).lean(),
     studentIds.length
@@ -578,18 +585,25 @@ const loadLearnerReport = async ({
   if (!competencySections.length) competencySections.push(...COMPETENCY_SECTIONS);
   const tradeModuleIds = new Set(classTrades.flatMap((trade) => trade.modules || []).map(String));
   const assignedSections = new Map();
+  const assignedWeights = new Map();
   assignments.forEach((assignment) => {
     const moduleId = String(assignment.module);
     if (competencySections.includes(assignment.competencySection)) {
       assignedSections.set(moduleId, assignment.competencySection);
     } else if (!assignedSections.has(moduleId)) assignedSections.set(moduleId, null);
+    const weight = Number(assignment.weight);
+    if (Number.isFinite(weight) && weight > 0) assignedWeights.set(moduleId, weight);
   });
   tradeModuleIds.forEach((moduleId) => {
     if (!assignedSections.has(moduleId)) assignedSections.set(moduleId, null);
   });
   const classModules = curriculumModules
     .filter((module) => assignedSections.has(String(module._id)))
-    .map((module) => ({ ...module, section: assignedSections.get(String(module._id)) || undefined }));
+    .map((module) => ({
+      ...module,
+      section: assignedSections.get(String(module._id)) || undefined,
+      weight: assignedWeights.get(String(module._id)) || MODULE_WEIGHT
+    }));
 
   const report = buildLearnerReport({
     students,

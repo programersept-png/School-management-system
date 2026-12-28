@@ -1331,11 +1331,52 @@ router.post('/learner-reports/approval-requests', async (req, res) => {
   }
 });
 
+// @route GET /api/dean-studies/teacher-accounts/pending
+router.get('/teacher-accounts/pending', async (req, res) => {
+  try {
+    const pendingTeachers = await User.find({ role: 'teacher', approvalStatus: 'Pending' })
+      .select('name email approvalStatus createdAt')
+      .sort({ createdAt: 1 })
+      .lean();
+    res.set('Cache-Control', 'no-store').json(pendingTeachers);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @route PATCH /api/dean-studies/teacher-accounts/:id/approval
+router.patch('/teacher-accounts/:id/approval', async (req, res) => {
+  const { id } = req.params;
+  const { approvalStatus } = req.body || {};
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid teacher account ID.' });
+  if (!['Approved', 'Rejected'].includes(approvalStatus)) {
+    return res.status(400).json({ message: 'Choose Approved or Rejected.' });
+  }
+
+  try {
+    const teacher = await User.findOneAndUpdate(
+      { _id: id, role: 'teacher', approvalStatus: 'Pending' },
+      { $set: { approvalStatus, isActive: approvalStatus === 'Approved' } },
+      { new: true, runValidators: true }
+    ).select('name email role approvalStatus isActive createdAt');
+    if (!teacher) return res.status(404).json({ message: 'Pending teacher account not found.' });
+    await recordActivity(req.user, {
+      action: `Teacher account ${approvalStatus.toLowerCase()}`,
+      details: `${teacher.name}'s teacher account was ${approvalStatus.toLowerCase()} by the Dean of Studies.`,
+      targetId: teacher.id
+    });
+    res.json({ teacher });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // @route GET /api/dean-studies/teachers
 router.get('/teachers', async (req, res) => {
   try {
     const [teachers, assignments, assessmentCounts, markCounts] = await Promise.all([
-      User.find({ role: 'teacher' }).select('name email profilePic').sort({ name: 1 }).lean(),
+      User.find({ role: 'teacher', approvalStatus: { $in: ['Approved', null] }, isActive: { $ne: false } })
+        .select('name email profilePic').sort({ name: 1 }).lean(),
       ModuleAssignment.find().populate('module', 'name code').sort({ className: 1 }).lean(),
       Assessment.aggregate([{ $group: { _id: '$createdBy', count: { $sum: 1 } } }]),
       Mark.aggregate([{ $group: { _id: '$enteredBy', count: { $sum: 1 } } }])
@@ -1379,6 +1420,7 @@ router.get('/modules', async (req, res) => {
         _id: assignment._id,
         className: assignment.className,
         competencySection: assignment.competencySection || 'Specific Competencies',
+        weight: Number(assignment.weight) || 10,
         teacher: assignment.teacher
       });
       assignmentsByModule.set(key, moduleAssignments);
@@ -1458,12 +1500,14 @@ router.get('/competency-categories', async (req, res) => {
 // @route POST /api/dean-studies/modules/:id/assignments
 router.post('/modules/:id/assignments', async (req, res) => {
   const { teacherId, className, competencySection } = req.body;
+  const weight = req.body.weight === undefined ? 10 : Number(req.body.weight);
   const normalizedClass = typeof className === 'string' ? className.trim() : '';
   if (!mongoose.Types.ObjectId.isValid(req.params.id)
     || !mongoose.Types.ObjectId.isValid(teacherId)
     || !normalizedClass || normalizedClass.length > 50
-    || typeof competencySection !== 'string' || competencySection.trim().length > 100) {
-    return res.status(400).json({ message: 'Select a module, teacher, class, and competency section.' });
+    || typeof competencySection !== 'string' || competencySection.trim().length > 100
+    || !Number.isFinite(weight) || weight < 0.1 || weight > 10000) {
+    return res.status(400).json({ message: 'Select a module, teacher, class, and competency section, and enter a module max weight greater than 0 and no more than 10000.' });
   }
   try {
     const [module, teacher, schoolClasses, studentClasses] = await Promise.all([
@@ -1483,16 +1527,16 @@ router.post('/modules/:id/assignments', async (req, res) => {
     }
     const availableCategories = await getActiveCompetencyCategoriesForClass(canonicalClass);
     if (!availableCategories.some((category) => category.name === competencySection)) {
-      return res.status(400).json({ message: 'Choose an active competency category assigned to this class’s trade.' });
+      return res.status(400).json({ message: 'Choose an active competency category assigned to this class’s sector or trade.' });
     }
     const assignment = await ModuleAssignment.findOneAndUpdate(
       { module: module._id, teacher: teacher._id, className: canonicalClass },
-      { $set: { competencySection } },
+      { $set: { competencySection, weight } },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     ).populate('teacher', 'name email');
     await ModuleAssignment.updateMany(
       { module: module._id, className: canonicalClass },
-      { $set: { competencySection } }
+      { $set: { competencySection, weight } }
     );
     await recordActivity(req.user, {
       action: 'Module assigned to teacher',
@@ -1504,7 +1548,8 @@ router.post('/modules/:id/assignments', async (req, res) => {
       module: module._id,
       teacher,
       className: assignment.className,
-      competencySection: assignment.competencySection
+      competencySection: assignment.competencySection,
+      weight: assignment.weight
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
