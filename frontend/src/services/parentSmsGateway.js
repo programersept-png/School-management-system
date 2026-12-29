@@ -1,17 +1,30 @@
-/**
- * Integration point for the school bulk SMS gateway.
- *
- * Contract for the future gateway adapter:
- *   sendParentSmsBroadcast({ scope, recipients, reportTerm })
- *   recipients: [{ phone, message }]
- *
- * Keep provider credentials in backend environment variables. Replace this
- * prototype response with the authenticated backend API call when its gateway
- * endpoint and request contract are available.
- */
-export const sendParentSmsBroadcast = async ({ recipients = [] }) => ({
-  status: 'gateway-not-configured',
-  recipientCount: recipients.length,
-  sentCount: 0,
-  message: 'The bulk SMS gateway is not connected yet. This broadcast is prepared, but no messages were sent.'
-});
+import api from './api';
+
+const createBroadcastId = () => {
+  if (typeof window !== 'undefined' && typeof window.crypto?.randomUUID === 'function') return window.crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    return (character === 'x' ? random : (random & 0x3) | 0x8).toString(16);
+  });
+};
+
+const uncertainBroadcastIds = new Map();
+
+export const sendParentSmsBroadcast = async ({ scope, recipients = [], reportTerm }) => {
+  const request = { scope, reportTerm, recipients };
+  const fingerprint = JSON.stringify(request);
+  const broadcastId = uncertainBroadcastIds.get(fingerprint) || createBroadcastId();
+  try {
+    const { data } = await api.post('/parent-sms/broadcast', {
+      broadcastId,
+      ...request
+    }, { timeout: 120000 });
+    uncertainBroadcastIds.delete(fingerprint);
+    return data;
+  } catch (error) {
+    const retryWithSameId = !error.response || ['error', 'gateway_error'].includes(error.response.data?.code);
+    if (retryWithSameId) uncertainBroadcastIds.set(fingerprint, broadcastId);
+    else uncertainBroadcastIds.delete(fingerprint);
+    throw error;
+  }
+};

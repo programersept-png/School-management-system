@@ -8,7 +8,8 @@ const app = express();
 
 // Middleware
 app.use(cors());
-app.use(express.json({ limit: '2mb' }));
+// Parent SMS broadcasts can carry individualized messages for up to 1,500 recipients.
+app.use(express.json({ limit: '10mb' }));
 
 // Mount Routes
 app.use('/api/auth', require('./routes/auth'));
@@ -22,6 +23,7 @@ app.use('/api/dean-discipline', require('./routes/deanDiscipline'));
 app.use('/api/student', require('./routes/student'));
 app.use('/api/online-assessments', require('./routes/onlineAssessments'));
 app.use('/api/messages', require('./routes/messages'));
+app.use('/api/parent-sms', require('./routes/parentSms'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/reports', require('./routes/reports'));
 app.use('/api/ml', require('./routes/ml'));
