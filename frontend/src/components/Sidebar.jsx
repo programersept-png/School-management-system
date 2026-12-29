@@ -1,7 +1,6 @@
 import React, { Fragment, useEffect, useState } from 'react';
-import { FaBars, FaGraduationCap, FaHeadphones, FaSignOutAlt, FaTimes } from 'react-icons/fa';
+import { FaBars, FaGraduationCap, FaSignOutAlt, FaTimes } from 'react-icons/fa';
 import styles from './Sidebar.module.css';
-import { openSchoolAssistant } from './Chatbot';
 import ThemeSwitcher from './ThemeSwitcher';
 import { useSchoolBranding } from '../services/schoolBranding';
 
@@ -91,19 +90,6 @@ const Sidebar = ({ userName, userTitle, profilePic = '', menuItems, onNavigate, 
 
       <div className={styles.sidebarFooter}>
         <ThemeSwitcher />
-        <button
-          type="button"
-          className={styles.supportCard}
-          onClick={openSchoolAssistant}
-          aria-label="Open school assistant"
-          aria-controls="school-assistant-panel"
-        >
-          <span className={styles.supportIcon}><FaHeadphones /></span>
-          <span className={styles.supportCopy}>
-            <strong>Need assistance?</strong>
-            <span>Chat with the school assistant.</span>
-          </span>
-        </button>
         <button type="button" className={styles.logoutBtn} onClick={onLogout} aria-label="Log out">
           <FaSignOutAlt />
           <span>Log out</span>

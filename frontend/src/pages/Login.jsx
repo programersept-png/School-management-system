@@ -217,7 +217,7 @@ const Login = () => {
           </div>
         </section>
 
-        <section className={styles.formPanel}>
+        <section className={`${styles.formPanel} ${isRegistering && accountType === 'student' ? styles.studentRegistrationPanel : ''}`}>
           <div className={styles.mobileBrand}>
             <div className={styles.mobileCrest}>
               {branding.logoUrl && !logoFailed ? (
