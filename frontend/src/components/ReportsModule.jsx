@@ -591,10 +591,14 @@ const ReportsModule = ({ endpoint = '/reports', minimumLoadingMs = 0 }) => {
     setLoading(true);
     setLoadError('');
     try {
-      const [optionsResponse, historyResponse] = await Promise.all([
-        api.get(`${endpoint}/options`, signal ? { signal } : undefined),
-        api.get(endpoint, signal ? { signal } : undefined)
-      ]);
+      // Options and report history use independent database queries. Load them
+      // in parallel, and keep the workspace usable if history alone is down.
+      const optionsPromise = api.get(`${endpoint}/options`, signal ? { signal } : undefined);
+      const historyPromise = api.get(endpoint, signal ? { signal } : undefined).catch((error) => {
+        if (error.name === 'AbortError') throw error;
+        return { data: { stats: { generated: 0, successful: 0, processing: 0, failed: 0 }, generated: [], published: [] } };
+      });
+      const [optionsResponse, historyResponse] = await Promise.all([optionsPromise, historyPromise]);
       setOptions(optionsResponse.data);
       setHistory(historyResponse.data);
       setSettings(optionsResponse.data.settings);

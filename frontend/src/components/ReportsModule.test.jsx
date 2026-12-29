@@ -556,6 +556,19 @@ test('keeps report settings read-only for the Dean of Studies', async () => {
   expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument();
 });
 
+test('opens the report workspace when report history cannot be loaded', async () => {
+  api.get.mockImplementation((url) => {
+    if (url === '/reports/options') return Promise.resolve({ data: options });
+    if (url === '/reports') return Promise.reject(new Error('History request failed'));
+    return Promise.resolve({ data: {} });
+  });
+
+  render(<ReportsModule />);
+
+  expect(await screen.findByRole('heading', { name: 'Learner Reports' })).toBeInTheDocument();
+  expect(screen.queryByText('Learner Reports unavailable')).not.toBeInTheDocument();
+});
+
 test('shows row loading feedback while a saved report is opening', async () => {
   let resolveReport;
   api.get.mockImplementation((url) => {

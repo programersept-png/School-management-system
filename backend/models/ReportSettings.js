@@ -120,8 +120,16 @@ ReportSettingsSchema.statics.getSingleton = async function getSingleton() {
     try {
       settings = await this.create({ singletonKey: 'school' });
     } catch (error) {
-      if (error.code !== 11000) throw error;
-      settings = await this.findOne({ singletonKey: 'school' });
+      if (error.code === 11000) {
+        settings = await this.findOne({ singletonKey: 'school' });
+      } else if (error.name === 'ValidationError') {
+        // A pre-existing partial/invalid singleton should not prevent the
+        // reports workspace from loading. Return its current values over the
+        // schema defaults; the headmaster can save valid settings in the UI.
+        settings = await this.findOne({ singletonKey: 'school' }).setOptions({ defaults: true });
+      } else {
+        throw error;
+      }
     }
   }
   if (!settings) throw new Error('Report settings could not be initialized.');

@@ -4,6 +4,10 @@ const cors = require('cors');
 const { handleHomeworkUploadError } = require('./middleware/homeworkUpload');
 require('dotenv').config();
 
+const PORT = Number(process.env.PORT || 5001);
+const MONGO_URI = process.env.MONGO_URI?.trim();
+const JWT_SECRET = process.env.JWT_SECRET?.trim();
+
 const app = express();
 
 // Middleware
@@ -42,11 +46,30 @@ app.use((error, req, res, next) => {
 });
 
 // Database Connection & Server Start
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => {
-    console.log('✅ MongoDB Connected Successfully');
-    app.listen(process.env.PORT, () => {
-      console.log(`🚀 Server running on port ${process.env.PORT}`);
-    });
-  })
-  .catch(err => console.error('❌ MongoDB Connection Error:', err));
+const startServer = async () => {
+  const missingConfig = [];
+  if (!MONGO_URI) missingConfig.push('MONGO_URI');
+  if (!JWT_SECRET) missingConfig.push('JWT_SECRET');
+  if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    missingConfig.push('PORT (must be a number between 1 and 65535)');
+  }
+
+  if (missingConfig.length) {
+    throw new Error(`Backend configuration error: set ${missingConfig.join(', ')} in backend/.env.`);
+  }
+
+  await mongoose.connect(MONGO_URI);
+  console.log('MongoDB connected successfully');
+  return app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+};
+
+if (require.main === module) {
+  startServer().catch((error) => {
+    console.error(`Backend startup failed: ${error.message}`);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { app, startServer };

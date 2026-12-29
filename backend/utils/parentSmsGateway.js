@@ -1,5 +1,9 @@
+// Load the backend-local environment when this module is imported directly
+// (for example, by a worker or test entry point outside server.js).
+require('dotenv').config({ path: require('node:path').resolve(__dirname, '../.env') });
+
 const GATEWAY_BASE_URL = (process.env.SCHOOLHUB_GATEWAY_BASE_URL || 'https://gateway.schoolhub.rw/api/v1').replace(/\/+$/, '');
-const GATEWAY_API_KEY = process.env.SCHOOLHUB_GATEWAY_API_KEY || process.env.SCHOOLHUB_TEWAY_API_KEY || '';
+const GATEWAY_API_KEY = (process.env.SCHOOLHUB_GATEWAY_API_KEY || process.env.SCHOOLHUB_TEWAY_API_KEY || '').trim();
 const GATEWAY_SENDER = process.env.SCHOOLHUB_GATEWAY_SENDER || '';
 const MAX_RECIPIENTS_PER_REQUEST = 500;
 const MAX_RECIPIENTS_PER_BROADCAST = 1500;

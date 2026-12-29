@@ -2,86 +2,96 @@
   position: relative;
   z-index: 1;
   margin: 0 16px 12px;
-  padding: 12px 13px;
-  border: 1px solid rgba(255, 255, 255, .09);
-  border-radius: 13px;
-  background: rgba(255, 255, 255, .045);
 }
 
-.label {
+.options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 999px;
+  background: rgba(8, 17, 37, .58);
+}
+
+.options:disabled {
+  opacity: .75;
+}
+
+.option {
+  position: relative;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  margin-bottom: 9px;
-  color: #bfdbfe;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: .11em;
-  text-transform: uppercase;
-}
-
-.selectWrap {
-  display: flex;
-}
-
-.select {
-  min-width: 0;
-  width: 100%;
-  min-height: 42px;
-  padding: 9px 11px;
-  border: 1px solid rgba(191, 219, 254, .32);
-  border-radius: 9px;
-  outline: none;
-  background: #172746;
-  color: #f8fafc;
-  font: inherit;
-  font-size: 13px;
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  color: #b9c6dc;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  transition: color .18s ease, background .18s ease, box-shadow .18s ease;
 }
 
-.select:focus-visible {
-  border-color: #60a5fa;
-  box-shadow: 0 0 0 3px rgba(96, 165, 250, .18);
+.option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 
-.select:disabled {
+.option:has(input:checked) {
+  background: #f1f3f7;
+  color: #182234;
+  box-shadow: 0 2px 9px rgba(0, 0, 0, .22);
+}
+
+.option:has(input:focus-visible) {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.option:has(input:disabled) {
   cursor: wait;
-  opacity: .7;
+}
+
+.option svg {
+  font-size: 13px;
 }
 
 .status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  color: #86efac;
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.hint {
-  color: #9aa9c0;
+  justify-content: center;
+  gap: 4px;
+  min-height: 13px;
+  margin-top: 3px;
+  color: #86efac;
   font-size: 9px;
-  line-height: 1.4;
+  font-weight: 700;
 }
 
 .error {
   color: #fca5a5;
 }
 
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 @media (max-width: 1100px) {
   .control {
     margin-bottom: 8px;
-    padding: 10px;
   }
 }
