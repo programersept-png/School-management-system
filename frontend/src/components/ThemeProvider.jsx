@@ -47,6 +47,20 @@ const ThemeProvider = ({ children }) => {
   const [status, setStatus] = useState('idle');
   const requestId = useRef(0);
   const migrationAccount = useRef(null);
+  const statusTimer = useRef(null);
+
+  const showSavedStatus = useCallback(() => {
+    if (statusTimer.current) window.clearTimeout(statusTimer.current);
+    setStatus('saved');
+    statusTimer.current = window.setTimeout(() => {
+      setStatus((current) => current === 'saved' ? 'idle' : current);
+      statusTimer.current = null;
+    }, 1800);
+  }, []);
+
+  useEffect(() => () => {
+    if (statusTimer.current) window.clearTimeout(statusTimer.current);
+  }, []);
 
   useEffect(() => {
     setTheme(getInitialTheme());
@@ -78,12 +92,12 @@ const ThemeProvider = ({ children }) => {
         }));
         localStorage.setItem(THEME_KEY, data.themePreference);
         setTheme(data.themePreference);
-        setStatus('saved');
+        showSavedStatus();
       })
       .catch(() => {
         if (migrationAccount.current === accountKey) migrationAccount.current = null;
       });
-  }, [location.pathname]);
+  }, [location.pathname, showSavedStatus]);
 
   useEffect(() => {
     applyTheme(theme);
@@ -123,6 +137,10 @@ const ThemeProvider = ({ children }) => {
     const currentRequest = ++requestId.current;
 
     setTheme(nextTheme);
+    if (statusTimer.current) {
+      window.clearTimeout(statusTimer.current);
+      statusTimer.current = null;
+    }
     setStatus('idle');
     localStorage.setItem(THEME_KEY, nextTheme);
     updateUserTheme(nextTheme);
@@ -136,7 +154,7 @@ const ThemeProvider = ({ children }) => {
       updateUserTheme(data.themePreference, data.themePreferenceUpdatedAt);
       localStorage.setItem(THEME_KEY, data.themePreference);
       setTheme(data.themePreference);
-      setStatus('saved');
+      showSavedStatus();
       return true;
     } catch (error) {
       if (currentRequest !== requestId.current) return false;
@@ -146,7 +164,7 @@ const ThemeProvider = ({ children }) => {
       setStatus('error');
       return false;
     }
-  }, []);
+  }, [showSavedStatus]);
 
   const value = useMemo(() => ({
     theme,
