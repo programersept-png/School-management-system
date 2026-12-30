@@ -111,6 +111,26 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 };
 
+const getMarkAssessmentKey = (mark) => mark.assessmentId
+  ? String(mark.assessmentId)
+  : `legacy:${mark.subject || ''}:${mark.term || ''}:${mark.testName || ''}`;
+
+const getAssessmentLabel = (assessment) => {
+  const assessmentName = assessment.title?.trim()
+    || [assessment.assessmentType, assessment.assessmentNumber].filter(Boolean).join(' ')
+    || assessment.testName
+    || 'Assessment';
+  return [assessment.module || assessment.subject, assessmentName, assessment.className, assessment.term]
+    .filter(Boolean)
+    .join(' · ');
+};
+
+const getAssessmentTimestamp = (assessment) => {
+  const value = assessment.createdAt || assessment.assessmentCreatedAt || assessment.date;
+  const timestamp = Date.parse(value || '');
+  return Number.isFinite(timestamp) ? timestamp : 0;
+};
+
 const getResultsAverage = (results) => results.length
   ? Math.round((results.reduce((total, result) => total + result.percentage, 0) / results.length) * 10) / 10
   : null;
@@ -721,7 +741,10 @@ const PerformanceContent = ({ students }) => {
 const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) => {
   const [classFilter, setClassFilter] = useState('');
   const [termFilter, setTermFilter] = useState('');
+  const [assessmentFilter, setAssessmentFilter] = useState('');
   const [query, setQuery] = useState('');
+  const [availableAssessments, setAvailableAssessments] = useState([]);
+  const [assessmentOptionsError, setAssessmentOptionsError] = useState('');
   const [editingMarkId, setEditingMarkId] = useState('');
   const [editMarks, setEditMarks] = useState('');
   const [editTotalMarks, setEditTotalMarks] = useState('');
@@ -732,21 +755,60 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
   const [pendingMarkDeletion, setPendingMarkDeletion] = useState(null);
   const [generatingReport, setGeneratingReport] = useState(false);
   const studentList = Array.isArray(students) ? students : [];
+  useEffect(() => {
+    let isCurrent = true;
+    api.get('/headmaster/performance/assessments')
+      .then(({ data }) => {
+        if (isCurrent) setAvailableAssessments(Array.isArray(data?.assessments) ? data.assessments : []);
+      })
+      .catch(() => {
+        if (isCurrent) setAssessmentOptionsError('The assessment list could not be loaded. Existing mark records are still available.');
+      });
+    return () => { isCurrent = false; };
+  }, []);
   const classes = [...new Set(studentList.map((student) => student.class).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right));
   const terms = [...new Set(studentList.flatMap((student) => (
     (student.results || []).map((result) => result.term).filter(Boolean)
   )))].sort((left, right) => left.localeCompare(right));
   const search = query.trim().toLowerCase();
-  const filteredMarks = studentList.flatMap((student) => (
+  const allMarks = studentList.flatMap((student) => (
     (student.results || [])
-      .filter((result) => (
-        (!classFilter || student.class === classFilter)
-        && (!termFilter || result.term === termFilter)
-        && (!search || `${student.name} ${student.schoolStudentId || ''}`.toLowerCase().includes(search))
-      ))
       .map((result) => ({ ...result, studentName: student.name, studentId: student.schoolStudentId, className: student.class }))
   ));
+  const assessmentOptionsById = new Map(availableAssessments.map((assessment) => [String(assessment._id), assessment]));
+  allMarks.forEach((mark) => {
+    const assessmentId = getMarkAssessmentKey(mark);
+    if (!assessmentOptionsById.has(assessmentId)) {
+      assessmentOptionsById.set(assessmentId, {
+        _id: assessmentId,
+        module: mark.subject,
+        className: mark.className,
+        term: mark.term,
+        title: mark.assessmentTitle || '',
+        assessmentType: mark.assessmentType || '',
+        assessmentNumber: mark.assessmentNumber || '',
+        testName: mark.testName || '',
+        createdAt: mark.assessmentCreatedAt || mark.date
+      });
+    }
+  });
+  const assessmentOptions = [...assessmentOptionsById.values()]
+    .filter((assessment) => (!classFilter || assessment.className === classFilter)
+      && (!termFilter || assessment.term === termFilter))
+    .sort((left, right) => getAssessmentTimestamp(right) - getAssessmentTimestamp(left)
+      || getAssessmentLabel(left).localeCompare(getAssessmentLabel(right)));
+  const markedAssessmentIds = new Set(allMarks.map(getMarkAssessmentKey));
+  const filteredMarks = allMarks
+    .filter((mark) => (
+      (!classFilter || mark.className === classFilter)
+      && (!termFilter || mark.term === termFilter)
+      && (!assessmentFilter || getMarkAssessmentKey(mark) === assessmentFilter)
+      && (!search || `${mark.studentName} ${mark.studentId || ''}`.toLowerCase().includes(search))
+    ))
+    .sort((left, right) => getAssessmentTimestamp(right) - getAssessmentTimestamp(left)
+      || (Date.parse(right.date || '') || 0) - (Date.parse(left.date || '') || 0)
+      || String(left.studentName || '').localeCompare(String(right.studentName || '')));
   const editingMark = filteredMarks.find((mark) => mark._id === editingMarkId);
 
   const startEditing = (mark) => {
@@ -836,7 +898,7 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
           mark.className || '',
           mark.subject,
           mark.term,
-          mark.testName || 'Assessment',
+          mark.assessmentTitle?.trim() || mark.testName || 'Assessment',
           mark.marks,
           mark.totalMarks,
           mark.percentage,
@@ -883,19 +945,32 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
           </label>
           <label className={styles.performanceFilter}>
             Class
-            <select value={classFilter} onChange={(event) => setClassFilter(event.target.value)}>
+            <select value={classFilter} onChange={(event) => { setClassFilter(event.target.value); setAssessmentFilter(''); }}>
               <option value="">All classes</option>
               {classes.map((className) => <option key={className} value={className}>{className}</option>)}
             </select>
           </label>
           <label className={styles.performanceFilter}>
             Term
-            <select value={termFilter} onChange={(event) => setTermFilter(event.target.value)}>
+            <select value={termFilter} onChange={(event) => { setTermFilter(event.target.value); setAssessmentFilter(''); }}>
               <option value="">All terms</option>
               {terms.map((term) => <option key={term} value={term}>{term}</option>)}
             </select>
           </label>
+          <label className={styles.performanceFilter}>
+            Assessment
+            <select value={assessmentFilter} onChange={(event) => setAssessmentFilter(event.target.value)}>
+              <option value="">All assessments</option>
+              {assessmentOptions.map((assessment) => {
+                const assessmentId = String(assessment._id);
+                return <option key={assessmentId} value={assessmentId}>
+                  {getAssessmentLabel(assessment)}{markedAssessmentIds.has(assessmentId) ? '' : ' · no marks recorded'}
+                </option>;
+              })}
+            </select>
+          </label>
         </div>
+        {assessmentOptionsError && <p className={`${styles.error} ${styles.markFeedback}`} role="status">{assessmentOptionsError}</p>}
         {markError && !pendingMarkDeletion && <p className={`${styles.error} ${styles.markFeedback}`} role="alert">{markError}</p>}
         {markSuccess && <p className={`${styles.success} ${styles.markFeedback}`} role="status">{markSuccess}</p>}
         {filteredMarks.length ? (
@@ -909,7 +984,7 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
                   <td>{mark.className || '—'}</td>
                   <td>{mark.subject}</td>
                   <td>{mark.term}</td>
-                  <td>{mark.testName || 'Assessment'}</td>
+                  <td>{mark.assessmentTitle?.trim() || mark.testName || 'Assessment'}</td>
                   <td>
                     {editingMarkId === mark._id ? (
                       <div className={styles.markEditInputs}>
@@ -972,7 +1047,9 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
               ))}</tbody>
             </table>
           </div>
-        ) : <EmptyState>{studentList.length ? 'No marks match these filters.' : 'No student marks are available yet.'}</EmptyState>}
+        ) : <EmptyState>{assessmentFilter && !markedAssessmentIds.has(assessmentFilter)
+          ? 'This assessment is available, but no student marks have been recorded yet.'
+          : studentList.length ? 'No marks match these filters.' : 'No student marks are available yet.'}</EmptyState>}
       </div>
       {editingMark && <div className={styles.studentConfirmBackdrop} onMouseDown={(event) => event.target === event.currentTarget && cancelEditing()}>
         <section className={`${styles.studentConfirmDialog} ${styles.markEditDialog}`} role="dialog" aria-modal="true" aria-labelledby="mark-edit-title" onKeyDown={(event) => event.key === 'Escape' && cancelEditing()}>

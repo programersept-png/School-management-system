@@ -27,56 +27,66 @@ const createGatewayError = (message, status = 502, code = 'gateway_error') => {
 };
 
 const postMessage = async ({ recipients, message, idempotencyKey }) => {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const body = { to: recipients, message };
   if (GATEWAY_SENDER) body.sender = GATEWAY_SENDER;
 
-  try {
-    const response = await fetch(`${GATEWAY_BASE_URL}/messages`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${GATEWAY_API_KEY}`,
-        'Content-Type': 'application/json',
-        'Idempotency-Key': idempotencyKey
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal
-    });
-    let result = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
     try {
-      result = await response.json();
-    } catch {
-      result = null;
-    }
+      const response = await fetch(`${GATEWAY_BASE_URL}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${GATEWAY_API_KEY}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      let result = null;
+      try {
+        result = await response.json();
+      } catch {
+        result = null;
+      }
 
-    if (!response.ok) {
-      const providerError = result?.error || {};
-      throw createGatewayError(
-        typeof providerError.message === 'string' ? providerError.message : 'The SMS gateway rejected this request.',
-        response.status,
-        typeof providerError.code === 'string' ? providerError.code : 'gateway_error'
-      );
-    }
-    if (!result || typeof result.id !== 'string' || typeof result.status !== 'string') {
-      throw createGatewayError('The SMS gateway returned an unexpected response.');
-    }
+      if (!response.ok) {
+        const providerError = result?.error || {};
+        throw createGatewayError(
+          typeof providerError.message === 'string' ? providerError.message : 'The SMS gateway rejected this request.',
+          response.status,
+          typeof providerError.code === 'string' ? providerError.code : 'gateway_error'
+        );
+      }
+      if (!result || typeof result.id !== 'string' || typeof result.status !== 'string') {
+        throw createGatewayError('The SMS gateway returned an unexpected response.');
+      }
 
-    return {
-      id: result.id,
-      status: result.status,
-      recipients: Number.isInteger(result.recipients) ? result.recipients : recipients.length
-    };
-  } catch (error) {
-    if (error.name === 'AbortError') {
-      throw createGatewayError('The SMS gateway request timed out. Retry the same broadcast to use its idempotency key.');
+      return {
+        id: result.id,
+        status: result.status,
+        recipients: Number.isInteger(result.recipients) ? result.recipients : recipients.length
+      };
+    } catch (error) {
+      const networkCode = typeof error.cause?.code === 'string' ? error.cause.code : '';
+      const canRetryConnect = attempt === 0 && networkCode === 'UND_ERR_CONNECT_TIMEOUT';
+      if (canRetryConnect) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      if (error.name === 'AbortError') {
+        throw createGatewayError('The SMS gateway request timed out. Retry the same broadcast to use its idempotency key.');
+      }
+      if (Number.isInteger(error.status)) throw error;
+      throw createGatewayError(`Could not reach the SchoolHub SMS gateway${networkCode ? ` (${networkCode})` : ''}.`);
+    } finally {
+      clearTimeout(timeout);
     }
-    if (Number.isInteger(error.status)) throw error;
-    const networkCode = typeof error.cause?.code === 'string' ? ` (${error.cause.code})` : '';
-    throw createGatewayError(`Could not reach the SchoolHub SMS gateway${networkCode}.`);
-  } finally {
-    clearTimeout(timeout);
   }
+
+  throw createGatewayError('Could not reach the SchoolHub SMS gateway.');
 };
 
 const sendParentSmsBroadcast = async ({ recipients, broadcastId }) => {

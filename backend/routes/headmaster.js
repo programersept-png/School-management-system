@@ -7,6 +7,7 @@ const Student = require('../models/Student');
 const SchoolClass = require('../models/SchoolClass');
 const Incident = require('../models/Incident');
 const Mark = require('../models/Mark');
+const Assessment = require('../models/Assessment');
 const Attendance = require('../models/Attendance');
 const Message = require('../models/Message');
 const categorizeMessage = require('../utils/messageCategory');
@@ -233,6 +234,7 @@ router.get('/performance', async (req, res) => {
           $project: {
             _id: 1,
             student: 1,
+            assessment: 1,
             subject: 1,
             term: 1,
             testName: 1,
@@ -245,14 +247,36 @@ router.get('/performance', async (req, res) => {
             percentage: percentageExpression
           }
         },
+        {
+          $lookup: {
+            from: Assessment.collection.name,
+            localField: 'assessment',
+            foreignField: '_id',
+            as: 'assessmentInfo'
+          }
+        },
+        { $unwind: { path: '$assessmentInfo', preserveNullAndEmptyArrays: true } },
+        {
+          $addFields: {
+            assessmentCreatedAt: '$assessmentInfo.createdAt',
+            assessmentTitle: '$assessmentInfo.title',
+            assessmentType: '$assessmentInfo.assessmentType',
+            assessmentNumber: '$assessmentInfo.assessmentNumber'
+          }
+        },
         { $match: { percentage: { $ne: null } } },
-        { $sort: { subject: 1, term: 1 } },
+        { $sort: { assessmentCreatedAt: -1, date: -1, subject: 1, term: 1 } },
         {
           $group: {
             _id: '$student',
             results: {
               $push: {
                 _id: '$_id',
+                assessmentId: '$assessment',
+                assessmentCreatedAt: '$assessmentCreatedAt',
+                assessmentTitle: '$assessmentTitle',
+                assessmentType: '$assessmentType',
+                assessmentNumber: '$assessmentNumber',
                 subject: '$subject',
                 term: '$term',
                 testName: '$testName',
@@ -292,6 +316,18 @@ router.get('/performance', async (req, res) => {
     }));
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/performance/assessments', async (req, res) => {
+  try {
+    const assessments = await Assessment.find({ deletedAt: null })
+      .select('_id module className assessmentType assessmentNumber title term createdAt')
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
+    res.set('Cache-Control', 'no-store').json({ assessments });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to load the assessment filter.' });
   }
 });
 

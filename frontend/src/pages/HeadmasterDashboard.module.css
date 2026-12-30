@@ -884,7 +884,7 @@
 
 .performanceFilters {
   display: grid;
-  grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(140px, 1fr));
+  grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(140px, 1fr));
   gap: 12px;
   align-items: end;
   margin-bottom: 16px;

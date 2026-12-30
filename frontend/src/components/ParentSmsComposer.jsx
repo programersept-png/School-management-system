@@ -451,8 +451,8 @@ const ParentSmsComposer = ({
       </header>
 
       <div className={styles.infoNote} role="note"><FaInfoCircle /><span>{disciplineMode
-        ? 'Send a parent notice through SchoolHub Gateway or open it in your device SMS app. Review each pending message before sending.'
-        : 'Broadcasts and report messages are sent through SchoolHub Gateway. The result confirms which messages the gateway accepted for delivery.'}</span></div>
+        ? 'Compose sends to one selected parent. Use Broadcast to parents for a class broadcast. Each pending card sends only that card’s parent.'
+        : 'Send this parent SMS sends only that card’s parent. Broadcast this class sends to each unique parent phone number. The pending list stays visible while unsent drafts remain.'}</span></div>
       {reportShareActive && <div className={styles.shareLinkNote} role="status"><FaInfoCircle /><span>Secure report links are included for the selected class and expire in 30 days. Each parent receives only the report links for their child or children. Anyone with a link can view that report, so ask parents to keep it private.</span></div>}
       {error && <p className={styles.error} role="alert"><FaExclamationTriangle /> {error}</p>}
 
@@ -500,7 +500,7 @@ const ParentSmsComposer = ({
                 onClick={() => handlePendingBroadcast(filteredDrafts, pendingClassName
                   ? { type: 'class', className: pendingClassName }
                   : { type: 'school' })}
-              ><FaPaperPlane /> Send visible reports ({getUniquePhoneCount(filteredDrafts)})</button>}
+              ><FaPaperPlane /> Send visible reports to {getUniquePhoneCount(filteredDrafts)} parents</button>}
             </div>
           </div>
           {focusedDraftIds.length > 0 && <div className={styles.focusedDraftNote}><FaInfoCircle /><span>{disciplineMode ? 'Showing messages from the latest mark deduction.' : 'Showing the report messages just generated.'}</span><button type="button" onClick={() => setFocusedDraftIds([])}>Show all pending</button></div>}
@@ -515,7 +515,7 @@ const ParentSmsComposer = ({
                     <span><FaUsers /> {groupName}</span>
                     <strong>{drafts.length} message{drafts.length === 1 ? '' : 's'}</strong>
                     {!disciplineMode && <button type="button" className={styles.primaryButton} disabled={!getUniquePhoneCount(drafts) || broadcastStatus?.type === 'pending'} onClick={() => handlePendingBroadcast(drafts, { type: 'class', className: groupName })}>
-                      <FaPaperPlane /> Broadcast this class ({getUniquePhoneCount(drafts)})
+                      <FaPaperPlane /> Broadcast to {getUniquePhoneCount(drafts)} parent{getUniquePhoneCount(drafts) === 1 ? '' : 's'}
                     </button>}
                   </header>
                   <div className={styles.pendingList}>
