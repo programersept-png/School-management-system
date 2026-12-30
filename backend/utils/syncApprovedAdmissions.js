@@ -5,23 +5,30 @@ const Student = require('../models/Student');
 const User = require('../models/User');
 
 const syncApprovedAdmission = async (admission) => {
+  const parentGuardianEmail = String(admission.parentGuardianEmail || '').trim().toLowerCase();
+  const hasUsableParentEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentGuardianEmail);
   const escapedName = String(admission.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const clauses = [];
   if (admission.admissionNumber) clauses.push({ admissionNumber: admission.admissionNumber });
   if (escapedName) clauses.push({ name: new RegExp(`^${escapedName}$`, 'i') });
-  if (admission.parentGuardianEmail) clauses.push({ email: admission.parentGuardianEmail });
+  if (hasUsableParentEmail) clauses.push({ email: parentGuardianEmail });
 
   let student = clauses.length ? await Student.findOne({ $or: clauses }) : null;
   if (student) {
     student.class = admission.class;
     student.admissionNumber = admission.admissionNumber;
     student.admissionStatus = 'Approved';
+    student.dateOfBirth = admission.dateOfBirth || student.dateOfBirth;
+    if (admission.studentPhone) student.studentPhone = admission.studentPhone;
+    for (const field of ['province', 'district', 'sector', 'cell', 'village']) {
+      if (admission[field]) student[field] = admission[field];
+    }
     if (!student.phone && admission.parentGuardianPhone) student.phone = admission.parentGuardianPhone;
     await student.save();
     return student;
   }
 
-  let email = admission.parentGuardianEmail;
+  let email = hasUsableParentEmail ? parentGuardianEmail : '';
   if (!email || await Student.exists({ email }) || await User.exists({ email })) {
     email = `student.${String(admission.admissionNumber).toLowerCase()}@mubuga.edu`;
   }
@@ -31,6 +38,12 @@ const syncApprovedAdmission = async (admission) => {
     if (!student) return null;
     student.class = admission.class;
     student.admissionStatus = 'Approved';
+    student.dateOfBirth = admission.dateOfBirth || student.dateOfBirth;
+    if (admission.studentPhone) student.studentPhone = admission.studentPhone;
+    for (const field of ['province', 'district', 'sector', 'cell', 'village']) {
+      if (admission[field]) student[field] = admission[field];
+    }
+    if (!student.phone && admission.parentGuardianPhone) student.phone = admission.parentGuardianPhone;
     await student.save();
     return student;
   }
@@ -42,6 +55,13 @@ const syncApprovedAdmission = async (admission) => {
       email,
       password: await bcrypt.hash(temporaryPassword, 12),
       class: admission.class,
+      dateOfBirth: admission.dateOfBirth,
+      ...(admission.studentPhone ? { studentPhone: admission.studentPhone } : {}),
+      province: admission.province,
+      district: admission.district,
+      sector: admission.sector,
+      cell: admission.cell,
+      village: admission.village,
       phone: admission.parentGuardianPhone,
       registrationSource: 'school',
       registeredAt: new Date(),
@@ -54,6 +74,12 @@ const syncApprovedAdmission = async (admission) => {
     if (!student) throw error;
     student.class = admission.class;
     student.admissionStatus = 'Approved';
+    student.dateOfBirth = admission.dateOfBirth || student.dateOfBirth;
+    if (admission.studentPhone) student.studentPhone = admission.studentPhone;
+    for (const field of ['province', 'district', 'sector', 'cell', 'village']) {
+      if (admission[field]) student[field] = admission[field];
+    }
+    if (!student.phone && admission.parentGuardianPhone) student.phone = admission.parentGuardianPhone;
     await student.save();
     return student;
   }

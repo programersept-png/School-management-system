@@ -36,6 +36,9 @@ const today = () => {
 const getErrorMessage = (error, fallback) => (
   error.response?.data?.message || fallback
 );
+const compareStudentNames = (left, right) => (
+  String(left?.name || '').localeCompare(String(right?.name || ''), undefined, { numeric: true, sensitivity: 'base' })
+);
 
 const ASSESSMENT_CATEGORIES = [
   { value: 'Formative Assessment', purpose: 'Continuous Assessment / FA; used for ongoing classroom activities, exercises, and tests.' },
@@ -45,6 +48,15 @@ const ASSESSMENT_CATEGORIES = [
 ];
 const ASSESSMENT_TERMS = ['Term 1', 'Term 2', 'Term 3'];
 const ASSESSMENT_NUMBERS = Array.from({ length: 10 }, (_, index) => `Assessment ${index + 1}`);
+const isAssessmentNumberUsed = (form, assessmentNumber, assessments) => assessments.some((assessment) => (
+  assessment.module === form.module.trim()
+  && assessment.className === form.className.trim()
+  && assessment.assessmentType === form.assessmentType
+  && (assessment.assessmentCategory || 'Formative Assessment') === form.assessmentCategory
+  && assessment.term === form.term
+  && assessment.assessmentNumber === assessmentNumber
+  && !assessment.deletedAt
+));
 const ATTENDANCE_STATUSES = ['Present', 'Absent', 'Late'];
 const PERFORMANCE_TERMS = ['Term 1', 'Term 2', 'Term 3'];
 const REPORT_COMMENT_LABELS = {
@@ -127,7 +139,7 @@ const scoresMatch = (left, right) => (
   right !== undefined && Number(left) === Number(right)
 );
 
-const validateAssessmentForm = (form, moduleAssignments) => {
+const validateAssessmentForm = (form, moduleAssignments, assessments = []) => {
   const errors = {};
   const module = typeof form.module === 'string' ? form.module.trim() : '';
   const className = typeof form.className === 'string' ? form.className.trim() : '';
@@ -153,6 +165,9 @@ const validateAssessmentForm = (form, moduleAssignments) => {
 
   if (!assessmentNumber) errors.assessmentNumber = 'Select an assessment number.';
   else if (!ASSESSMENT_NUMBERS.includes(assessmentNumber)) errors.assessmentNumber = 'Select an assessment number from 1 to 10.';
+  else if (isAssessmentNumberUsed(form, assessmentNumber, assessments)) {
+    errors.assessmentNumber = 'This number is already used for this module, class, category, and term. Choose another number.';
+  }
 
   if (!description) errors.description = 'Enter an assessment description.';
   else if (description.length > 5000) errors.description = 'Description must be 5,000 characters or fewer.';
@@ -187,6 +202,7 @@ const TeacherDashboard = () => {
   const [user, setUser] = useState(null);
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
+  const [classTeacherClasses, setClassTeacherClasses] = useState([]);
   const [moduleAssignments, setModuleAssignments] = useState([]);
   const [marks, setMarks] = useState([]);
   const [attendance, setAttendance] = useState([]);
@@ -298,7 +314,7 @@ const TeacherDashboard = () => {
   }, [user]);
 
   const assessmentStudents = useMemo(
-    () => activeAssessmentId ? activeAssessmentStudents : [],
+    () => activeAssessmentId ? [...activeAssessmentStudents].sort(compareStudentNames) : [],
     [activeAssessmentId, activeAssessmentStudents]
   );
   const assessmentMarkByStudent = useMemo(
@@ -306,8 +322,11 @@ const TeacherDashboard = () => {
     [activeAssessment]
   );
   const assignedConductClasses = useMemo(
-    () => [...new Set(moduleAssignments.map((assignment) => assignment.className).filter(Boolean))].sort(),
-    [moduleAssignments]
+    () => [...new Set([
+      ...moduleAssignments.map((assignment) => assignment.className),
+      ...classTeacherClasses
+    ].filter(Boolean))].sort(),
+    [classTeacherClasses, moduleAssignments]
   );
   const currentConductYear = Number(conductAcademicYear.slice(0, 4));
   const conductYearOptions = Number.isFinite(currentConductYear)
@@ -327,15 +346,17 @@ const TeacherDashboard = () => {
   const updateAssessmentField = (field, value) => {
     setNewAssessmentForm((current) => ({ ...current, [field]: value }));
     setAssessmentFieldErrors((current) => {
-      if (!current[field]) return current;
+      const dependentFields = ['module', 'className', 'assessmentType', 'assessmentCategory', 'term'];
+      if (!current[field] && !(dependentFields.includes(field) && current.assessmentNumber)) return current;
       const next = { ...current };
       delete next[field];
+      if (dependentFields.includes(field)) delete next.assessmentNumber;
       return next;
     });
   };
 
   const validateAssessmentField = (field) => {
-    const errors = validateAssessmentForm(newAssessmentForm, moduleAssignments);
+    const errors = validateAssessmentForm(newAssessmentForm, moduleAssignments, assessments);
     setAssessmentFieldErrors((current) => ({ ...current, [field]: errors[field] }));
   };
 
@@ -597,11 +618,12 @@ const TeacherDashboard = () => {
       .then(([dashboardResponse, modulesResponse]) => {
         if (!active) return;
         const dashboard = dashboardResponse.data || {};
-        const studentRows = Array.isArray(dashboard.students) ? dashboard.students : [];
+        const studentRows = Array.isArray(dashboard.students) ? [...dashboard.students].sort(compareStudentNames) : [];
         const assignments = Array.isArray(modulesResponse.data) ? modulesResponse.data : [];
         const initialAssignment = assignments[0];
         setStudents(studentRows);
         setClasses(Array.isArray(dashboard.classes) ? dashboard.classes : []);
+        setClassTeacherClasses(Array.isArray(dashboard.classTeacherClasses) ? dashboard.classTeacherClasses : []);
         setModuleAssignments(assignments);
         setMarks(Array.isArray(dashboard.marks) ? dashboard.marks : []);
         setSelectedStudentId(studentRows[0]?._id || '');
@@ -762,7 +784,7 @@ const TeacherDashboard = () => {
           ...student,
           status: student.attendance.status,
           remarks: student.attendance.remarks
-        })));
+        })).sort(compareStudentNames));
       })
       .catch((loadError) => {
         if (active) setError(getErrorMessage(loadError, 'Unable to load attendance.'));
@@ -991,7 +1013,7 @@ const TeacherDashboard = () => {
         ...student,
         status: student.attendance.status,
         remarks: student.attendance.remarks
-      })));
+      })).sort(compareStudentNames));
       setNotice('Attendance changes were reset.');
     } catch (loadError) {
       setError(getErrorMessage(loadError, 'Unable to reset attendance.'));
@@ -1002,7 +1024,7 @@ const TeacherDashboard = () => {
     event.preventDefault();
     setError('');
     setNotice('');
-    const fieldErrors = validateAssessmentForm(newAssessmentForm, moduleAssignments);
+    const fieldErrors = validateAssessmentForm(newAssessmentForm, moduleAssignments, assessments);
     setAssessmentFieldErrors(fieldErrors);
     const firstInvalidField = Object.keys(fieldErrors).find((field) => fieldErrors[field]);
     if (firstInvalidField) {
@@ -1022,9 +1044,10 @@ const TeacherDashboard = () => {
         maximumMarks: Number(newAssessmentForm.maximumMarks)
       };
       const { data } = await api.post('/teacher/assessments', payload);
+      const assessmentRoster = Array.isArray(data.students) ? [...data.students].sort(compareStudentNames) : [];
       const createdAssessment = {
         ...data.assessment,
-        students: data.students,
+        students: assessmentRoster,
         marks: [],
         savedCount: 0
       };
@@ -1032,7 +1055,7 @@ const TeacherDashboard = () => {
       setIsAssessmentEntryOpen(true);
       setIsEditingAssessment(false);
       setActiveAssessmentId(createdAssessment._id);
-      setActiveAssessmentStudents(data.students);
+      setActiveAssessmentStudents(assessmentRoster);
       setAssessments((current) => [createdAssessment, ...current.filter((assessment) => assessment._id !== createdAssessment._id)]);
       setAssessmentForm({
         className: payload.className,
@@ -1073,7 +1096,7 @@ const TeacherDashboard = () => {
   const handleOpenAssessment = useCallback((assessment) => {
     if (isSavingMark || markAdjustmentSavingId || dirtyValidAssessmentScores.length) return;
 
-    const studentsForAssessment = assessment.students || [];
+    const studentsForAssessment = [...(assessment.students || [])].sort(compareStudentNames);
     const markByStudent = new Map((assessment.marks || []).map((mark) => [
       String(mark.student?._id || mark.student),
       mark
@@ -1371,7 +1394,7 @@ const TeacherDashboard = () => {
       const { data } = await api.get('/teacher/conduct', {
         params: { className, term: conductTerm, academicYear: conductAcademicYear }
       });
-      const roster = Array.isArray(data.students) ? data.students : [];
+      const roster = Array.isArray(data.students) ? [...data.students].sort(compareStudentNames) : [];
       const drafts = {};
       roster.forEach((student) => {
         drafts[student._id] = {
@@ -1577,7 +1600,7 @@ const TeacherDashboard = () => {
     Assessments: 'Create CAT and COCA assessments, enter marks, and correct saved scores with a short reason.',
     Conduct: 'Record conduct separately with original marks, reasoned adjustments, and report-card remarks.',
     Assignments: 'Assign homework to a whole class or an individual student, with instructions or attachments.',
-    'My Classes': 'Review your assigned modules and open a class register.',
+    'My Classes': 'Review your assigned modules and class teacher classes, and open a class register.',
     'Registration Codes': 'Create and share the code students use to register for your class.',
     Messages: 'Communicate with staff and students across your school.',
     'Student Records': 'Review the most recent marks you have entered.',
@@ -2630,7 +2653,10 @@ const TeacherDashboard = () => {
                 <tr><th>Student</th><th>Class</th><th>Subject</th><th>Assessment</th><th>Term</th><th>Score</th><th>Date entered</th></tr>
               </thead>
               <tbody>
-                {marks.length ? marks.slice(0, 10).map((mark) => (
+                {marks.length ? marks.slice(0, 10).sort((left, right) => compareStudentNames(
+                  { name: left.student?.name || 'Student unavailable' },
+                  { name: right.student?.name || 'Student unavailable' }
+                )).map((mark) => (
                   <tr key={mark._id}>
                     <td>{mark.student?.name || 'Student unavailable'}</td>
                     <td>{mark.student?.class || '—'}</td>
@@ -2980,7 +3006,11 @@ const TeacherDashboard = () => {
                       >
                         <option value="" disabled>Select assessment number</option>
                         {ASSESSMENT_NUMBERS.map((assessmentNumber) => (
-                          <option key={assessmentNumber} value={assessmentNumber}>{assessmentNumber}</option>
+                          <option
+                            key={assessmentNumber}
+                            value={assessmentNumber}
+                            disabled={isAssessmentNumberUsed(newAssessmentForm, assessmentNumber, assessments)}
+                          >{assessmentNumber}{isAssessmentNumberUsed(newAssessmentForm, assessmentNumber, assessments) ? ' (already used)' : ''}</option>
                         ))}
                       </select>
                       <FieldError id="new-assessment-number-error" message={assessmentFieldErrors.assessmentNumber} />
@@ -3300,13 +3330,13 @@ const TeacherDashboard = () => {
               <div className={styles.classCardTitle}>
                 <span className={styles.classCardIcon}><FaUsers /></span>
                 <div>
-                  <h2>My Assigned Modules</h2>
-                  <p>Review your modules and open attendance for a class.</p>
+                  <h2>My Classes &amp; Modules</h2>
+                  <p>Review your module assignments and class teacher responsibilities.</p>
                 </div>
               </div>
-              <span className={styles.moduleCount}>{moduleAssignments.length} {moduleAssignments.length === 1 ? 'module' : 'modules'}</span>
+              <span className={styles.moduleCount}>{moduleAssignments.length} {moduleAssignments.length === 1 ? 'module' : 'modules'} · {classTeacherClasses.length} class teacher assignment{classTeacherClasses.length === 1 ? '' : 's'}</span>
             </div>
-            {moduleAssignments.length ? (
+            {moduleAssignments.length > 0 && (
               <div className={styles.tableContainer}>
                 <table className={`${styles.table} ${styles.classesTable}`}>
                   <thead><tr><th>Module</th><th>Code</th><th>Class</th><th>Students</th><th>Attendance</th></tr></thead>
@@ -3339,10 +3369,43 @@ const TeacherDashboard = () => {
                   </tbody>
                 </table>
               </div>
-            ) : <div className={styles.classesEmptyState}>
+            )}
+            {classTeacherClasses.length > 0 && (
+              <div className={styles.tableContainer}>
+                <table className={`${styles.table} ${styles.classesTable}`}>
+                  <thead><tr><th>Class teacher class</th><th>Students</th><th>Attendance</th></tr></thead>
+                  <tbody>
+                    {classTeacherClasses.map((className) => (
+                      <tr key={className}>
+                        <td><span className={styles.classBadge}>{className}</span></td>
+                        <td>
+                          <span className={styles.studentCount}>
+                            <FaUsers />
+                            {students.filter((student) => student.class === className).length}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={styles.classAttendanceButton}
+                            onClick={() => {
+                              setSelectedClass(className);
+                              selectSection('Take Attendance');
+                            }}
+                          >
+                            <FaCalendarCheck /> Take attendance
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {!moduleAssignments.length && !classTeacherClasses.length && <div className={styles.classesEmptyState}>
               <span className={styles.classCardIcon}><FaUsers /></span>
-              <strong>No modules assigned yet</strong>
-              <span>Contact the Dean of Studies to get your classes and modules assigned.</span>
+              <strong>No classes assigned yet</strong>
+              <span>Contact the Dean of Studies to get a class teacher or module assignment.</span>
             </div>}
           </article>}
 

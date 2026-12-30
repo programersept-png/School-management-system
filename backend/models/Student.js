@@ -7,6 +7,13 @@ const StudentSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true },
   password: { type: String, required: true },
   class: { type: String, default: 'Unassigned' }, // e.g., "S1A"
+  dateOfBirth: { type: Date, default: null },
+  studentPhone: { type: String, trim: true, match: [/^\d{10}$/, 'Enter a phone number with exactly 10 digits.'] },
+  province: { type: String, trim: true, maxlength: 120, default: '' },
+  district: { type: String, trim: true, maxlength: 120, default: '' },
+  sector: { type: String, trim: true, maxlength: 120, default: '' },
+  cell: { type: String, trim: true, maxlength: 120, default: '' },
+  village: { type: String, trim: true, maxlength: 120, default: '' },
   registrationSource: { type: String, enum: ['school', 'teacher_code'], default: 'school' },
   admissionNumber: { type: String, unique: true, sparse: true, default: undefined },
   admissionStatus: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Approved' },

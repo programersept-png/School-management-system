@@ -68,9 +68,9 @@ const SECTION_DETAILS = {
   'Assessment Completion': 'Find missing assessment submissions from assigned learner rosters.',
   'Performance Analysis': 'Compare normalized subject, term, and class performance.',
   'Student Support': 'Create and track focused academic support plans for learners.',
-  'Curriculum & Subjects': 'Manage curriculum modules and teacher assignments.',
+  'Curriculum & Subjects': 'Assign multiple teachers to modules in each class. Assessment marks from those teachers feed the learner report cards.',
   'Student Records': 'Search students and maintain their current class assignments.',
-  Classes: 'Review registered classes and student enrollment.',
+  Classes: 'Assign one class teacher as the class leader. Module teacher assignments are managed separately.',
   'Teachers Overview': 'Review new teacher account requests, assign teachers, and see recorded academic activity.',
   'Class Performance': 'Compare current class performance from valid mark records.',
   'Alerts & Notifications': 'Review academic attention items and account notifications.',
@@ -387,6 +387,8 @@ const DeanStudiesDashboard = () => {
   const [directoryClassFilter, setDirectoryClassFilter] = useState('');
   const [assigningStudentId, setAssigningStudentId] = useState('');
   const [studentFeedback, setStudentFeedback] = useState(null);
+  const [classTeacherSavingName, setClassTeacherSavingName] = useState('');
+  const [classTeacherFeedback, setClassTeacherFeedback] = useState(null);
   const [supportRequest, setSupportRequest] = useState({ studentId: '', requestId: 0 });
   const [teachers, setTeachers] = useState([]);
   const [pendingTeachers, setPendingTeachers] = useState([]);
@@ -593,8 +595,14 @@ const DeanStudiesDashboard = () => {
           break;
         }
         case 'Classes': {
-          const { data } = await api.get('/dean-studies/classes', config);
-          if (active) setClasses(Array.isArray(data) ? data : []);
+          const [classResponse, optionsResponse] = await Promise.all([
+            api.get('/dean-studies/classes', config),
+            api.get('/dean-studies/module-options', config)
+          ]);
+          if (active) {
+            setClasses(Array.isArray(classResponse.data) ? classResponse.data : []);
+            setModuleOptions(optionsResponse.data);
+          }
           break;
         }
         case 'Student Records': {
@@ -818,6 +826,24 @@ const DeanStudiesDashboard = () => {
       setClassError(handleApiError(error, 'Unable to create the class.'));
     } finally {
       setClassSaving(false);
+    }
+  };
+
+  const handleAssignClassTeacher = async (className, teacherId) => {
+    setClassTeacherFeedback(null);
+    setClassTeacherSavingName(className);
+    try {
+      const { data } = await api.patch('/dean-studies/classes/class-teacher', { className, teacherId });
+      setClasses((current) => current.map((schoolClass) => (
+        schoolClass.name.toLowerCase() === data.name.toLowerCase()
+          ? { ...schoolClass, _id: data._id, classTeacher: data.classTeacher }
+          : schoolClass
+      )));
+      setClassTeacherFeedback({ className, type: 'success', message: teacherId ? 'Class teacher saved' : 'Class teacher removed' });
+    } catch (error) {
+      setClassTeacherFeedback({ className, type: 'error', message: handleApiError(error, 'Unable to save the class teacher.') });
+    } finally {
+      setClassTeacherSavingName('');
     }
   };
 
@@ -1344,6 +1370,7 @@ const DeanStudiesDashboard = () => {
               </tbody>
             </table>
           </TableWrap>
+          <div className={styles.infoCallout}><FaInfoCircle /><p>Module assignments are independent of the class teacher. Multiple teachers can be assigned to the same class through its modules, and their marks are used in learner report cards.</p></div>
         </Panel>
       </>
     );
@@ -1361,7 +1388,7 @@ const DeanStudiesDashboard = () => {
             </div>
           </form>
           {classError && <p className={styles.errorNote} role="alert">{classError}</p>}
-          <div className={styles.infoCallout}><FaInfoCircle /><p>Student-only classes already present in the database are also shown in the class list.</p></div>
+          <div className={styles.infoCallout}><FaInfoCircle /><p>The assigned class teacher is the class leader. You can assign other teachers to this class’s modules under Curriculum &amp; Subjects; their assessment marks are included in learner report cards. Student-only classes already present in the database are also shown here.</p></div>
         </Panel>
       );
     }
@@ -1376,20 +1403,35 @@ const DeanStudiesDashboard = () => {
           <TableWrap label="Registered classes">
             <table className={styles.table}>
               <caption className={styles.srOnly}>Registered classes and enrolled student counts</caption>
-              <thead><tr><th scope="col">Class</th><th scope="col">Students</th><th scope="col"><span className={styles.srOnly}>Actions</span></th></tr></thead>
+              <thead><tr><th scope="col">Class</th><th scope="col">Students</th><th scope="col">Class teacher</th><th scope="col"><span className={styles.srOnly}>Actions</span></th></tr></thead>
               <tbody>
                 {classes.map((schoolClass) => (
                   <tr key={schoolClass._id || schoolClass.name}>
                     <td><strong>{schoolClass.name}</strong></td>
                     <td>{formatNumber(schoolClass.studentCount)}</td>
+                    <td>
+                      <label className={styles.srOnly} htmlFor={`class-teacher-${schoolClass.name}`}>Class teacher for {schoolClass.name}</label>
+                      <select
+                        id={`class-teacher-${schoolClass.name}`}
+                        className={styles.assignmentSelect}
+                        value={schoolClass.classTeacher?._id || ''}
+                        disabled={classTeacherSavingName === schoolClass.name || (!moduleOptions.teachers.length && !schoolClass.classTeacher)}
+                        onChange={(event) => handleAssignClassTeacher(schoolClass.name, event.target.value)}
+                      >
+                        <option value="">{schoolClass.classTeacher ? 'Unassign class teacher' : moduleOptions.teachers.length ? 'Unassigned' : 'No approved teachers'}</option>
+                        {schoolClass.classTeacher && !moduleOptions.teachers.some((teacher) => teacher._id === schoolClass.classTeacher._id) && <option value={schoolClass.classTeacher._id}>{schoolClass.classTeacher.name} (currently assigned)</option>}
+                        {moduleOptions.teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.name}</option>)}
+                      </select>
+                      {classTeacherFeedback?.className === schoolClass.name && <small className={classTeacherFeedback.type === 'error' ? styles.errorNote : styles.cellSubtext} role={classTeacherFeedback.type === 'error' ? 'alert' : 'status'}>{classTeacherFeedback.message}</small>}
+                    </td>
                     <td><button type="button" className={styles.tableButton} onClick={() => { setDirectoryClassFilter(schoolClass.name); navigateTo('Student Records'); }}>Manage students <FaArrowRight /></button></td>
                   </tr>
                 ))}
-                {!classes.length && <tr><td colSpan="3"><div className={styles.inlineEmpty}>No classes have been created.</div></td></tr>}
+                {!classes.length && <tr><td colSpan="4"><div className={styles.inlineEmpty}>No classes have been created.</div></td></tr>}
               </tbody>
             </table>
           </TableWrap>
-          <div className={styles.infoCallout}><FaInfoCircle /><p>Student-only classes already present in the database are also shown in the class list.</p></div>
+          <div className={styles.infoCallout}><FaInfoCircle /><p>Each class has one class teacher who leads the class. Assign as many other teachers as needed to its modules under Curriculum &amp; Subjects. Assessment marks from those module teachers are included in learner report cards. Student-only classes already present in the database are also shown here.</p></div>
         </Panel>
       </>
     );

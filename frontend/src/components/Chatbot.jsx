@@ -117,7 +117,7 @@ const getAssistantResponse = (input, user) => {
 
   if (includesAny(text, ['module', 'subject', 'curriculum', 'assign teacher'])) {
     if (role === 'dean_of_studies') {
-      return 'Open Curriculum & Subjects to create a module, assign it to a teacher, and choose a registered class. You can also review existing module assignments there.';
+      return 'Open Classes to assign a class teacher to a class. Use Curriculum & Subjects to assign teachers to modules and classes.';
     }
     if (role === 'teacher') {
       return 'Open My Classes to review the classes and modules assigned to you. If an assignment is missing, contact the Dean of Studies.';

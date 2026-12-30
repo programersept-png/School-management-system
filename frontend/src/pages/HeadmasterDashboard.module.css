@@ -281,6 +281,28 @@
   font-weight: 600;
 }
 
+.studentPlaceDetails {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #dbe3ed;
+  border-radius: 8px;
+}
+
+.studentPlaceDetails legend {
+  padding: 0 6px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.studentPlaceDetails label {
+  min-width: 0;
+}
+
 .formGrid input,
 .formGrid select,
 .formGrid textarea,
@@ -884,7 +906,7 @@
 
 .performanceFilters {
   display: grid;
-  grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(140px, 1fr));
+  grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(140px, 1fr));
   gap: 12px;
   align-items: end;
   margin-bottom: 16px;
@@ -1780,6 +1802,10 @@
 }
 
 @media (max-width: 600px) {
+  .studentPlaceDetails {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .classRosterHeading {
     flex-wrap: wrap;
   }
@@ -1813,6 +1839,14 @@
   border-color: var(--border-subtle);
   background-color: var(--surface);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .18);
+}
+
+:global(html[data-theme='dark']) .studentPlaceDetails {
+  border-color: var(--border-subtle);
+}
+
+:global(html[data-theme='dark']) .studentPlaceDetails legend {
+  color: var(--text-primary);
 }
 
 :global(html[data-theme='dark']) .classFormCardOpen,

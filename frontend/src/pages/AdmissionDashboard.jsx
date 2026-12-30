@@ -23,11 +23,16 @@ const tabs = [
   { name: 'Profile & Preferences', icon: <FaCog /> }
 ];
 
-const emptyForm = () => ({
+export const createEmptyAdmissionForm = () => ({
   name: '',
   dateOfBirth: '',
   gender: '',
   address: '',
+  province: '',
+  district: '',
+  sector: '',
+  cell: '',
+  village: '',
   parentGuardianName: '',
   parentGuardianPhone: '',
   parentGuardianEmail: '',
@@ -57,7 +62,7 @@ const isValidPhone = (value) => {
   return typeof value === 'string' && /^\d{10}$/.test(value);
 };
 
-const validateAdmissionRecord = (value) => {
+const validateAdmissionRecord = (value, { requirePlace = true } = {}) => {
   const errors = {};
   const dateOfBirth = typeof value.dateOfBirth === 'string' ? new Date(value.dateOfBirth) : new Date('invalid');
   if (!isValidPersonName(value.name)) errors.name = 'Enter a full name using letters, spaces, apostrophes, periods, or hyphens.';
@@ -66,11 +71,13 @@ const validateAdmissionRecord = (value) => {
   }
   if (!['Female', 'Male', 'Other'].includes(value.gender)) errors.gender = 'Select a gender.';
   if (!isValidAcademicYear(value.academicYear)) errors.academicYear = 'Use YYYY or a consecutive range such as 2026-2027.';
+  ['province', 'district', 'sector', 'cell', 'village'].forEach((field) => {
+    const placeValue = typeof value[field] === 'string' ? value[field].trim() : '';
+    if (placeValue.length > 120) errors[field] = 'Use 120 characters or fewer.';
+    else if (requirePlace && !placeValue) errors[field] = `Enter the ${field}.`;
+  });
   if (!isValidPersonName(value.parentGuardianName)) errors.parentGuardianName = 'Enter a valid parent or guardian name.';
   if (!isValidPhone(value.parentGuardianPhone)) errors.parentGuardianPhone = 'Enter a phone number with exactly 10 digits.';
-  if (value.parentGuardianEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.parentGuardianEmail.trim())) {
-    errors.parentGuardianEmail = 'Enter a valid email address or leave this field blank.';
-  }
   const address = typeof value.address === 'string' ? value.address.trim() : '';
   if (address.length < 3 || address.length > 500) errors.address = 'Enter a home address between 3 and 500 characters.';
   if (typeof value.academicRecords !== 'string' || value.academicRecords.length > 4000) {
@@ -95,10 +102,11 @@ const readStoredUser = () => {
 };
 
 const exportCsv = (records) => {
-  const columns = ['Admission number', 'Student', 'Date of birth', 'Gender', 'Class', 'Academic year', 'Guardian', 'Guardian phone', 'Status'];
+  const columns = ['Admission number', 'Student', 'Date of birth', 'Gender', 'Class', 'Academic year', 'Student phone', 'Province', 'District', 'Sector', 'Cell', 'Village', 'Guardian', 'Guardian phone', 'Status'];
   const rows = records.map((record) => [
     record.admissionNumber, record.name, formatDate(record.dateOfBirth), record.gender,
-    record.class, record.academicYear, record.parentGuardianName, record.parentGuardianPhone,
+    record.class, record.academicYear, record.studentPhone, record.province, record.district,
+    record.sector, record.cell, record.village, record.parentGuardianName, record.parentGuardianPhone,
     record.admissionStatus
   ]);
   const csv = [columns, ...rows].map((row) => row.map((value) => `"${String(value || '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
@@ -109,7 +117,7 @@ const exportCsv = (records) => {
   URL.revokeObjectURL(link.href);
 };
 
-const RecordForm = ({ value, onChange, classes, onSubmit, submitLabel, submitting, onCancel, editMode = false }) => {
+export const AdmissionRecordForm = ({ value, onChange, classes, onSubmit, submitLabel, submitting, onCancel, editMode = false }) => {
   const [fieldErrors, setFieldErrors] = useState({});
   const setField = (field, fieldValue) => onChange((current) => ({ ...current, [field]: fieldValue }));
   const updateField = (field, fieldValue) => {
@@ -129,7 +137,7 @@ const RecordForm = ({ value, onChange, classes, onSubmit, submitLabel, submittin
     'aria-describedby': fieldErrors[field] ? `admission-${field}-error` : undefined
   });
   const handleFormSubmit = (event) => {
-    const nextErrors = validateAdmissionRecord(value);
+    const nextErrors = validateAdmissionRecord(value, { requirePlace: !editMode });
     setFieldErrors(nextErrors);
     const firstInvalidField = Object.keys(nextErrors)[0];
     if (firstInvalidField) {
@@ -173,8 +181,7 @@ const RecordForm = ({ value, onChange, classes, onSubmit, submitLabel, submittin
           {fieldError('parentGuardianPhone')}
         </label>
         <label>Parent / guardian email <span className={styles.optional}>Optional</span>
-          <input data-admission-field="parentGuardianEmail" type="email" maxLength="254" value={value.parentGuardianEmail} onChange={(event) => updateField('parentGuardianEmail', event.target.value)} {...fieldValidationProps('parentGuardianEmail')} />
-          {fieldError('parentGuardianEmail')}
+          <input data-admission-field="parentGuardianEmail" type="text" inputMode="email" autoComplete="email" maxLength="254" value={value.parentGuardianEmail} onChange={(event) => updateField('parentGuardianEmail', event.target.value)} />
         </label>
         <label>Class <span className={styles.optional}>Can assign later</span>
           <select value={value.class} onChange={(event) => setField('class', event.target.value)}>
@@ -186,6 +193,24 @@ const RecordForm = ({ value, onChange, classes, onSubmit, submitLabel, submittin
           <textarea data-admission-field="address" required maxLength="500" rows="2" value={value.address} onChange={(event) => updateField('address', event.target.value)} {...fieldValidationProps('address')} />
           {fieldError('address')}
         </label>
+        <fieldset className={`${styles.placeDetails} ${styles.fullWidth}`}>
+          <legend>Place details</legend>
+          <div>
+            {['province', 'district', 'sector', 'cell', 'village'].map((field) => (
+              <label key={field}>{field[0].toUpperCase() + field.slice(1)}
+                <input
+                  data-admission-field={field}
+                  required={!editMode}
+                  maxLength="120"
+                  value={value[field] || ''}
+                  onChange={(event) => updateField(field, event.target.value)}
+                  {...fieldValidationProps(field)}
+                />
+                {fieldError(field)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <label className={styles.fullWidth}>Previous academic records / notes
           <textarea data-admission-field="academicRecords" maxLength="4000" rows="3" value={value.academicRecords} onChange={(event) => updateField('academicRecords', event.target.value)} {...fieldValidationProps('academicRecords')} />
           {fieldError('academicRecords')}
@@ -238,7 +263,7 @@ const AdmissionDashboard = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(createEmptyAdmissionForm);
   const [editing, setEditing] = useState(null);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -331,7 +356,7 @@ const AdmissionDashboard = () => {
     try {
       const { data } = await api.post('/admission/records', form);
       setRecords((current) => [data, ...current]);
-      setForm(emptyForm());
+      setForm(createEmptyAdmissionForm());
       setSuccess(`${data.name} registered with admission number ${data.admissionNumber}.`);
       setActiveTab('Student Records');
     } catch (requestError) {
@@ -435,13 +460,15 @@ const AdmissionDashboard = () => {
   const studentTable = (rows, includeActions = false) => (
     <div className={styles.tableWrap}>
       <table>
-        <thead><tr><th>Admission no.</th><th>Student</th><th>Class</th><th>Academic year</th><th>Guardian contact</th><th>Status</th>{includeActions && <><th>Decision</th><th>Action</th></>}</tr></thead>
+        <thead><tr><th>Admission no.</th><th>Student</th><th>Class</th><th>Academic year</th><th>Student phone</th><th>Place details</th><th>Guardian contact</th><th>Status</th>{includeActions && <><th>Decision</th><th>Action</th></>}</tr></thead>
         <tbody>{rows.map((record) => (
           <tr key={record._id}>
             <td><strong>{record.admissionNumber}</strong><small>{formatDate(record.createdAt)}</small></td>
             <td><strong>{record.name}</strong><small>{record.gender} · Born {formatDate(record.dateOfBirth)}</small></td>
             <td>{record.class || 'Unassigned'}</td>
             <td>{record.academicYear}</td>
+            <td>{record.studentPhone || '—'}</td>
+            <td>{[record.province, record.district, record.sector, record.cell, record.village].filter(Boolean).join(', ') || '—'}</td>
             <td>{record.parentGuardianName}<small>{record.parentGuardianPhone}</small></td>
             <td><span className={`${styles.status} ${styles[`status${record.admissionStatus}`]}`}>{record.admissionStatus}</span></td>
             {includeActions && <>
@@ -481,7 +508,7 @@ const AdmissionDashboard = () => {
                 <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Recent admissions</h2><p>Latest student records added to the system.</p></div><button type="button" className={styles.textButton} onClick={() => setActiveTab('Student Records')}>View records</button></div>{studentTable(records.slice(0, 6))}</section>
               </>
             )}
-            {activeTab === 'Register Student' && <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Register a new student</h2><p>A unique admission number is generated when the record is saved.</p></div></div><RecordForm value={form} onChange={setForm} classes={classes} onSubmit={registerStudent} submitLabel="Register student" submitting={submitting} /></section>}
+            {activeTab === 'Register Student' && <section className={styles.panel}><div className={styles.panelHeading}><div><h2>Register a new student</h2><p>A unique admission number is generated when the record is saved.</p></div></div><AdmissionRecordForm value={form} onChange={setForm} classes={classes} onSubmit={registerStudent} submitLabel="Register student" submitting={submitting} /></section>}
             {activeTab === 'Current Students' && (
               <section className={styles.panel}>
                 <div className={styles.panelHeading}><div><h2>Current students</h2><p>Students with active accounts in the school system.</p></div></div>
@@ -582,7 +609,7 @@ const AdmissionDashboard = () => {
         )}
       </main>
       {logoutDialogOpen && <div className={styles.modalBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) setLogoutDialogOpen(false); }}><section className={styles.logoutDialog} role="dialog" aria-modal="true" aria-labelledby="logout-title" onKeyDown={(event) => { if (event.key === 'Escape') setLogoutDialogOpen(false); }}><h2 id="logout-title">Log out of your account?</h2><p>Are you sure you want to log out?</p><div className={styles.logoutActions}><button type="button" className={styles.secondaryButton} autoFocus onClick={() => setLogoutDialogOpen(false)}>Cancel</button><button type="button" className={styles.primaryButton} onClick={confirmLogout}>Log out</button></div></section></div>}
-      {editing && <div className={styles.modalBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setEditing(null); }}><section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="edit-title"><div className={styles.panelHeading}><div><h2 id="edit-title">Update student record</h2><p>{editing.admissionNumber}</p></div><button type="button" className={styles.closeButton} aria-label="Close" onClick={() => setEditing(null)}>×</button></div><RecordForm value={editing} onChange={setEditing} classes={classes} onSubmit={saveRecord} submitLabel="Save changes" submitting={submitting} onCancel={() => setEditing(null)} editMode /></section></div>}
+      {editing && <div className={styles.modalBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setEditing(null); }}><section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="edit-title"><div className={styles.panelHeading}><div><h2 id="edit-title">Update student record</h2><p>{editing.admissionNumber}</p></div><button type="button" className={styles.closeButton} aria-label="Close" onClick={() => setEditing(null)}>×</button></div><AdmissionRecordForm value={editing} onChange={setEditing} classes={classes} onSubmit={saveRecord} submitLabel="Save changes" submitting={submitting} onCancel={() => setEditing(null)} editMode /></section></div>}
     </div>
   );
 };

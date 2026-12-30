@@ -4,7 +4,7 @@
   --sms-border: #dce6f2;
   --sms-surface: #fff;
   display: grid;
-  gap: 16px;
+  gap: 15px;
   min-width: 0;
   color: var(--sms-ink);
 }
@@ -15,10 +15,11 @@
   align-items: center;
   gap: 14px;
   min-width: 0;
-  padding: 20px 22px;
+  min-height: 86px;
+  padding: 19px 24px;
   overflow: hidden;
   border: 1px solid var(--sms-border);
-  border-radius: 16px;
+  border-radius: 17px;
   background:
     radial-gradient(circle at 100% 0, rgba(96, 165, 250, .13), transparent 18rem),
     linear-gradient(145deg, #fff, #f8fbff);
@@ -36,9 +37,9 @@
 }
 
 .headerIcon {
-  width: 46px;
-  height: 46px;
-  flex: 0 0 46px;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
   display: grid;
   place-items: center;
   border: 1px solid #d8e8ff;
@@ -141,11 +142,18 @@
   transform: translateY(-1px);
 }
 
+.primaryButton:disabled {
+  opacity: .58;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
 .infoNote {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 11px;
+  padding: 12px 15px;
   border: 1px solid #c9defc;
   border-radius: 11px;
   background: linear-gradient(100deg, #eff6ff, #f6faff);
@@ -204,9 +212,9 @@
 .preview,
 .broadcastControls {
   display: grid;
-  gap: 13px;
+  gap: 14px;
   min-width: 0;
-  padding: 18px;
+  padding: 20px;
   border: 1px solid var(--sms-border);
   border-radius: 14px;
   background: var(--sms-surface);
@@ -230,6 +238,49 @@
   color: #334b6b;
   font-size: 11px;
   font-weight: 750;
+}
+
+.disciplineComposer {
+  border-top: 3px solid #3b82f6;
+  box-shadow: 0 10px 28px rgba(25, 58, 101, .075);
+}
+
+.disciplineLanguageField {
+  padding: 12px;
+  border: 1px solid #cfe0f8;
+  border-radius: 10px;
+  background: linear-gradient(110deg, #f1f6ff, #f8fbff);
+}
+
+.disciplineLanguageField > span,
+.disciplineLanguageField small {
+  color: #6580a4;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.languageNote {
+  padding: 9px 11px;
+  border: 1px solid #dce8f8;
+  border-radius: 9px;
+  background: #f5f8fd;
+  color: #5b7393;
+  line-height: 1.5;
+}
+
+.disciplineLanguageField > span {
+  width: fit-content;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #e4efff;
+  color: #2158a5;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.disciplinePreview {
+  border-top: 3px solid #c8dcf8;
 }
 
 .studentSearchField {
@@ -428,7 +479,7 @@
   gap: 5px;
   width: fit-content;
   max-width: 100%;
-  padding: 4px;
+  padding: 5px;
   border: 1px solid var(--sms-border);
   border-radius: 12px;
   background: #e9eff7;
@@ -439,8 +490,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 38px;
-  padding: 8px 13px;
+  min-height: 40px;
+  padding: 9px 14px;
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
@@ -454,6 +505,11 @@
 
 .disciplineTabs button:hover {
   color: #1d4ed8;
+}
+
+.disciplineTabs button:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, .22);
+  outline-offset: 2px;
 }
 
 .disciplineTabs .activeDisciplineTab {
@@ -563,6 +619,12 @@
   color: #334b6b;
   font-size: 10px;
   font-weight: 750;
+}
+
+.requiredLanguage {
+  color: #7388a5;
+  font-size: 9px;
+  font-weight: 600;
 }
 
 .pendingClassFilter select,
@@ -687,16 +749,24 @@
 .pendingList {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 11px;
+  gap: 12px;
+  padding: 13px;
+}
+
+.disciplineWorkspace .pendingList {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.disciplineWorkspace .pendingDraft {
+  border-left: 3px solid #74a5eb;
 }
 
 .pendingDraft {
   display: grid;
   align-content: start;
-  gap: 11px;
+  gap: 12px;
   min-width: 0;
-  padding: 13px;
+  padding: 15px;
   border: 1px solid #e0e8f2;
   border-radius: 11px;
   background: #fff;
@@ -718,13 +788,13 @@
 
 .pendingDraftTop strong {
   color: #253f63;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .pendingDraftTop span,
 .pendingDraftTop time {
   color: #7a8aa0;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.45;
 }
 
@@ -736,12 +806,12 @@
 .pendingGuardian {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 8px;
-  padding: 9px 10px;
+  gap: 5px 10px;
+  padding: 10px 12px;
   border: 1px solid #e7edf5;
   border-radius: 9px;
   background: #f8fafd;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .pendingGuardian span:first-child {
@@ -829,13 +899,13 @@
 
 .pendingMessage {
   margin: 0;
-  padding: 11px;
+  padding: 12px;
   border-left: 3px solid #76a7eb;
   border-radius: 7px;
   background: #f4f8ff;
   color: #334b6b;
-  font-size: 10px;
-  line-height: 1.6;
+  font-size: 11px;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 
@@ -845,7 +915,7 @@
   gap: 7px;
   margin: 0;
   color: #a35408;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -857,8 +927,8 @@
 .pendingActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 2px;
+  gap: 9px;
+  padding-top: 3px;
 }
 
 .pendingActions .primaryButton,
@@ -869,13 +939,13 @@
 }
 
 .broadcastControls {
-  grid-template-columns: minmax(190px, .72fr) minmax(0, 1.5fr);
+  grid-template-columns: minmax(210px, .78fr) minmax(0, 1.62fr);
   grid-template-areas:
     'recipient message'
     'hint message'
     'action counter';
   align-items: start;
-  gap: 10px 16px;
+  gap: 11px 18px;
 }
 
 .recipientField { grid-area: recipient; }
@@ -900,6 +970,10 @@
 
 .broadcastControls > small {
   grid-area: counter;
+}
+
+.broadcastControls .messageField textarea {
+  min-height: 138px;
 }
 
 .recipientHeading {
@@ -978,7 +1052,7 @@
 .recipientList {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 11px;
   max-height: 560px;
   overflow: auto;
   padding: 1px 3px 2px 1px;
@@ -992,7 +1066,9 @@
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 13px 14px;
+  min-height: 82px;
+  box-sizing: border-box;
+  padding: 14px 16px;
   border: 1px solid #e0e8f2;
   border-radius: 11px;
   background: linear-gradient(145deg, #fff, #fbfdff);
@@ -1015,7 +1091,7 @@
 .recipient strong {
   overflow: hidden;
   color: #253f63;
-  font-size: 12px;
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1037,6 +1113,13 @@
 
 .recipient .secondaryButton {
   flex: 0 0 auto;
+}
+
+.recipient .secondaryButton:disabled {
+  opacity: .62;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
 }
 
 .secondaryButton[aria-disabled='true'] {
@@ -1072,7 +1155,7 @@
   to { transform: rotate(360deg); }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .pendingGroup > header {
     flex-wrap: wrap;
   }
@@ -1172,6 +1255,7 @@
   .recipient {
     align-items: flex-start;
     flex-wrap: wrap;
+    min-height: 0;
   }
 
   .recipient .secondaryButton {
@@ -1268,6 +1352,10 @@
 
 :global(html[data-theme='dark']) .disciplineTabs button {
   color: #a7b7cc;
+}
+
+:global(html[data-theme='dark']) .disciplineTabs button:focus-visible {
+  outline-color: rgba(147, 197, 253, .55);
 }
 
 :global(html[data-theme='dark']) .disciplineTabs .activeDisciplineTab {
@@ -1406,6 +1494,31 @@
 :global(html[data-theme='dark']) .composer label,
 :global(html[data-theme='dark']) .broadcastControls label {
   color: #c5d3e5;
+}
+
+:global(html[data-theme='dark']) .disciplineLanguageField {
+  border-color: #344c6d;
+  background: linear-gradient(110deg, #14243a, #172438);
+}
+
+:global(html[data-theme='dark']) .disciplineLanguageField > span {
+  background: #1d3658;
+  color: #a8ceff;
+}
+
+:global(html[data-theme='dark']) .disciplineLanguageField small,
+:global(html[data-theme='dark']) .requiredLanguage {
+  color: #9fb0c7;
+}
+
+:global(html[data-theme='dark']) .languageNote {
+  border-color: #35465e;
+  background: #172438;
+  color: #a9bad0;
+}
+
+:global(html[data-theme='dark']) .disciplinePreview {
+  border-top-color: #40618a;
 }
 
 :global(html[data-theme='dark']) .composer select,

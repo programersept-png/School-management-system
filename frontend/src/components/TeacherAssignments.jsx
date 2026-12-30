@@ -195,6 +195,7 @@ const TeacherAssignments = ({ moduleAssignments = [], students = [] }) => {
         name: asText(student.name) || 'Student',
         studentId: asText(student.studentId)
       }))
+      .sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: 'base' }))
   ), [students, form.className]);
 
   const gradingAssessmentOptions = useMemo(() => {

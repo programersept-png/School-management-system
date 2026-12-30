@@ -18,7 +18,6 @@ const phoneKey = (value) => {
   const digits = normalizePhone(value).replace(/\D/g, '');
   return digits.startsWith('2507') ? '0' + digits.slice(3) : digits;
 };
-const makeSmsHref = (phone, body) => 'sms:' + normalizePhone(phone) + '?body=' + encodeURIComponent(body);
 const compareNames = (left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
 const formatSmsValue = (value) => (Number.isFinite(value) ? String(Number(value.toFixed(1))) : '—');
 
@@ -157,7 +156,7 @@ const buildManualDisciplineSms = ({ student, category, details, language }) => {
     + ' Please contact the school if you need more information.';
 };
 
-const getSmsLanguageLabel = (language) => ({ en: 'English', rw: 'Kinyarwanda', fr: 'French' }[language] || 'English');
+const getSmsLanguageLabel = (language) => ({ en: 'English', rw: 'Kinyarwanda', fr: 'French' }[language] || 'Choose language');
 
 const getParentRecipients = (students) => {
   const recipients = new Map();
@@ -205,7 +204,7 @@ const ParentSmsComposer = ({
   const [message, setMessage] = useState('');
   const [details, setDetails] = useState('');
   const [broadcastStatus, setBroadcastStatus] = useState(null);
-  const [pendingSmsLanguage, setPendingSmsLanguage] = useState('rw');
+  const [pendingSmsLanguage, setPendingSmsLanguage] = useState(() => (mode === 'discipline' ? '' : 'en'));
   const [pendingReasonOverrides, setPendingReasonOverrides] = useState({});
   const [pendingReasonEdits, setPendingReasonEdits] = useState({});
   const sendInProgress = useRef(false);
@@ -289,8 +288,8 @@ const ParentSmsComposer = ({
     ));
   }, [studentSearch, studentsInSelectedClass]);
   const selectedPhone = normalizePhone(selectedStudent?.parentGuardianPhone);
-  const studentMessage = selectedStudent && details.trim()
-    ? buildManualDisciplineSms({ student: selectedStudent, category, details: details.trim(), language: 'en' })
+  const studentMessage = selectedStudent && details.trim() && pendingSmsLanguage
+    ? buildManualDisciplineSms({ student: selectedStudent, category, details: details.trim(), language: pendingSmsLanguage })
     : '';
 
   const messageForRecipient = (recipient) => {
@@ -347,6 +346,17 @@ const ParentSmsComposer = ({
 
   const hasUnappliedPendingReasonEdit = (draft) => getPendingReasonEdit(draft) !== getPendingReason(draft);
 
+  const pendingReasonNeedsTranslation = (draft) => {
+    const details = getLegacyDeductionDetails(draft);
+    if (!disciplineMode || !pendingSmsLanguage || !details) return false;
+    const sourceLanguage = draft.language || 'en';
+    const translatedReason = pendingReasonOverrides[String(draft._id)]?.[pendingSmsLanguage];
+    return sourceLanguage !== pendingSmsLanguage
+      && (typeof translatedReason !== 'string'
+        || !translatedReason.trim()
+        || translatedReason.trim() === String(details.reason || '').trim());
+  };
+
   const applyPendingReasonEdit = (draft) => {
     const draftId = String(draft._id);
     const reason = getPendingReasonEdit(draft);
@@ -357,6 +367,7 @@ const ParentSmsComposer = ({
   };
 
   const getPendingMessage = (draft) => {
+    if (!pendingSmsLanguage) return '';
     if (draft.sourceType === 'generated-report' || draft.reportSharePath) {
       return buildReportSms(draft, pendingSmsLanguage);
     }
@@ -369,6 +380,10 @@ const ParentSmsComposer = ({
   };
 
   const handlePendingBroadcast = async (drafts, scope) => {
+    if (!pendingSmsLanguage) {
+      setBroadcastStatus({ type: 'error', message: 'Choose the SMS language before sending.' });
+      return;
+    }
     const recipientsByPhone = new Map();
     drafts.forEach((draft) => {
       const phone = normalizePhone(draft.parentGuardianPhone);
@@ -415,7 +430,12 @@ const ParentSmsComposer = ({
       group.push(draft);
       groups.set(name, group);
     });
-    return [...groups.entries()].sort(([left], [right]) => compareNames(left, right));
+    return [...groups.entries()]
+      .sort(([left], [right]) => compareNames(left, right))
+      .map(([name, drafts]) => [
+        name,
+        [...drafts].sort((left, right) => compareNames(left.studentName || '', right.studentName || ''))
+      ]);
   }, [filteredDrafts]);
 
   const markDraftHandled = async (draft) => {
@@ -435,7 +455,7 @@ const ParentSmsComposer = ({
   };
 
   return (
-    <section className={styles.workspace} aria-labelledby="parent-sms-title">
+    <section className={`${styles.workspace} ${disciplineMode ? styles.disciplineWorkspace : ''}`} aria-labelledby="parent-sms-title">
       <header className={styles.header}>
         <span className={styles.headerIcon}><FaMobileAlt /></span>
         <div>
@@ -451,8 +471,8 @@ const ParentSmsComposer = ({
       </header>
 
       <div className={styles.infoNote} role="note"><FaInfoCircle /><span>{disciplineMode
-        ? 'Compose sends to one selected parent. Use Broadcast to parents for a class broadcast. Each pending card sends only that card’s parent.'
-        : 'Send this parent SMS sends only that card’s parent. Broadcast this class sends to each unique parent phone number. The pending list stays visible while unsent drafts remain.'}</span></div>
+        ? 'Choose one student and an SMS language. Messages send only to that student’s parent; pending notices stay private to each student.'
+        : 'Send message contacts only that card’s parent. Broadcast this class sends to each unique parent phone number. The pending list stays visible while unsent drafts remain.'}</span></div>
       {reportShareActive && <div className={styles.shareLinkNote} role="status"><FaInfoCircle /><span>Secure report links are included for the selected class and expire in 30 days. Each parent receives only the report links for their child or children. Anyone with a link can view that report, so ask parents to keep it private.</span></div>}
       {error && <p className={styles.error} role="alert"><FaExclamationTriangle /> {error}</p>}
 
@@ -461,9 +481,6 @@ const ParentSmsComposer = ({
           <button type="button" role="tab" aria-selected={activeTab === 'compose'} className={activeTab === 'compose' ? styles.activeDisciplineTab : ''} onClick={() => setActiveTab('compose')}>
             <FaMobileAlt /> {disciplineMode ? 'Compose message' : 'Broadcast message'}
           </button>
-          {disciplineMode && <button type="button" role="tab" aria-selected={activeTab === 'broadcast'} className={activeTab === 'broadcast' ? styles.activeDisciplineTab : ''} onClick={() => setActiveTab('broadcast')}>
-            <FaUsers /> Broadcast to parents
-          </button>}
           <button type="button" role="tab" aria-selected={activeTab === 'pending'} className={activeTab === 'pending' ? styles.activeDisciplineTab : ''} onClick={() => setActiveTab('pending')}>
             <FaClipboardList /> Pending {pendingDrafts.length > 0 && <span>{pendingDrafts.length}</span>}
           </button>
@@ -477,11 +494,12 @@ const ParentSmsComposer = ({
           <div className={styles.pendingHeader}>
             <div className={styles.panelHeading}>
               <span><FaUsers /></span>
-              <div><h3>Pending parent messages</h3><p>{disciplineMode ? 'Choose a language, review each saved message, then send it through the gateway or open it in the parent’s SMS app.' : 'Generated report messages are grouped by class. Send reports to a class or an individual parent.'}</p></div>
+              <div><h3>Pending parent messages</h3><p>{disciplineMode ? 'Choose a language, review each saved message, then send it directly to that student’s parent.' : 'Generated report messages are grouped by class. Send reports to a class or an individual parent.'}</p></div>
             </div>
             <div className={styles.pendingControls}>
-              <label className={styles.pendingLanguageFilter}>SMS language
-                <select value={pendingSmsLanguage} onChange={(event) => setPendingSmsLanguage(event.target.value)}>
+              <label className={styles.pendingLanguageFilter}>SMS language <span className={styles.requiredLanguage}>Required before sending</span>
+                <select value={pendingSmsLanguage} onChange={(event) => { setPendingSmsLanguage(event.target.value); setBroadcastStatus(null); }}>
+                  <option value="">Choose a language</option>
                   <option value="en">English</option>
                   <option value="rw">Kinyarwanda</option>
                   <option value="fr">French</option>
@@ -496,7 +514,7 @@ const ParentSmsComposer = ({
               {!disciplineMode && <button
                 type="button"
                 className={styles.primaryButton}
-                disabled={!getUniquePhoneCount(filteredDrafts) || broadcastStatus?.type === 'pending'}
+                disabled={!pendingSmsLanguage || !getUniquePhoneCount(filteredDrafts) || broadcastStatus?.type === 'pending'}
                 onClick={() => handlePendingBroadcast(filteredDrafts, pendingClassName
                   ? { type: 'class', className: pendingClassName }
                   : { type: 'school' })}
@@ -514,7 +532,7 @@ const ParentSmsComposer = ({
                   <header>
                     <span><FaUsers /> {groupName}</span>
                     <strong>{drafts.length} message{drafts.length === 1 ? '' : 's'}</strong>
-                    {!disciplineMode && <button type="button" className={styles.primaryButton} disabled={!getUniquePhoneCount(drafts) || broadcastStatus?.type === 'pending'} onClick={() => handlePendingBroadcast(drafts, { type: 'class', className: groupName })}>
+                    {!disciplineMode && <button type="button" className={styles.primaryButton} disabled={!pendingSmsLanguage || !getUniquePhoneCount(drafts) || broadcastStatus?.type === 'pending'} onClick={() => handlePendingBroadcast(drafts, { type: 'class', className: groupName })}>
                       <FaPaperPlane /> Broadcast to {getUniquePhoneCount(drafts)} parent{getUniquePhoneCount(drafts) === 1 ? '' : 's'}
                     </button>}
                   </header>
@@ -523,10 +541,12 @@ const ParentSmsComposer = ({
                       const phone = normalizePhone(draft.parentGuardianPhone);
                       const savedDetails = disciplineMode ? getLegacyDeductionDetails(draft) : null;
                       const reasonLanguage = pendingSmsLanguage === 'rw' ? 'Kinyarwanda' : pendingSmsLanguage === 'fr' ? 'French' : 'English';
+                      const reasonNeedsTranslation = pendingReasonNeedsTranslation(draft);
+                      const reasonEditNeedsApply = hasUnappliedPendingReasonEdit(draft);
                       return <article className={styles.pendingDraft} key={draft._id}>
                         <div className={styles.pendingDraftTop}><div><strong>{draft.studentName}</strong><span>{draft.studentId || 'Student ID not recorded'} · {draft.category} · {getSmsLanguageLabel(pendingSmsLanguage)}</span></div><time dateTime={draft.createdAt}>{new Date(draft.createdAt).toLocaleDateString()}</time></div>
                         <div className={styles.pendingGuardian}><span>Parent / guardian</span><strong>{draft.parentGuardianName || 'Name not recorded'}</strong><span>{draft.parentGuardianPhone || 'Phone number not recorded'}</span></div>
-                        {savedDetails && <div className={styles.pendingReasonEditor}>
+                        {savedDetails && pendingSmsLanguage && <div className={styles.pendingReasonEditor}>
                           <label htmlFor={`pending-reason-${draft._id}`}>Reason for parent ({reasonLanguage})</label>
                           <textarea
                             id={`pending-reason-${draft._id}`}
@@ -548,9 +568,9 @@ const ParentSmsComposer = ({
                             disabled={!hasUnappliedPendingReasonEdit(draft)}
                             onClick={() => applyPendingReasonEdit(draft)}
                           >Apply edit to SMS</button>
-                          <small>{pendingSmsLanguage === 'rw' ? 'Rewrite the English reason in Kinyarwanda, then apply it. Only the outgoing SMS changes; the behaviour record stays the same.' : 'Apply this edit to the outgoing SMS only; the saved behaviour record stays the same.'}</small>
+                          <small>{reasonNeedsTranslation ? `Rewrite the reason in ${reasonLanguage} and apply it before sending. Only the outgoing SMS changes; the behaviour record stays the same.` : 'Apply this edit to the outgoing SMS only; the saved behaviour record stays the same.'}</small>
                         </div>}
-                        <p className={styles.pendingMessage}>{getPendingMessage(draft)}</p>
+                        <p className={styles.pendingMessage}>{getPendingMessage(draft) || 'Choose an SMS language to preview this message.'}</p>
                         {!phone && <p className={styles.pendingWarning}><FaExclamationTriangle /> Add a parent or guardian phone number before sending this message.</p>}
                         <div className={styles.pendingActions}>
                           {phone && (disciplineMode
@@ -558,12 +578,11 @@ const ParentSmsComposer = ({
                               <button
                                 type="button"
                                 className={styles.primaryButton}
-                                disabled={hasUnappliedPendingReasonEdit(draft) || broadcastStatus?.type === 'pending'}
+                                disabled={!pendingSmsLanguage || reasonNeedsTranslation || reasonEditNeedsApply || broadcastStatus?.type === 'pending'}
                                 onClick={() => handlePendingBroadcast([draft], { type: 'student', studentId: String(draft.student || draft._id), className: draft.className })}
-                              ><FaPaperPlane /> {hasUnappliedPendingReasonEdit(draft) ? 'Apply reason edit first' : 'Send via gateway'}</button>
-                              <a className={styles.secondaryButton} href={makeSmsHref(phone, getPendingMessage(draft))}><FaMobileAlt /> Open in SMS app</a>
+                              ><FaPaperPlane /> {!pendingSmsLanguage ? 'Choose language first' : reasonNeedsTranslation ? 'Translate reason first' : reasonEditNeedsApply ? 'Apply reason edit first' : 'Send message'}</button>
                             </>
-                            : <button type="button" className={styles.primaryButton} disabled={broadcastStatus?.type === 'pending'} onClick={() => handlePendingBroadcast([draft], { type: 'student', studentId: String(draft.student || draft._id), className: draft.className })}><FaPaperPlane /> Send this parent SMS</button>)}
+                            : <button type="button" className={styles.primaryButton} disabled={!pendingSmsLanguage || broadcastStatus?.type === 'pending'} onClick={() => handlePendingBroadcast([draft], { type: 'student', studentId: String(draft.student || draft._id), className: draft.className })}><FaPaperPlane /> {!pendingSmsLanguage ? 'Choose language first' : 'Send message'}</button>)}
                           <button type="button" className={styles.secondaryButton} onClick={() => markDraftHandled(draft)}><FaTrashAlt /> Remove from Pending</button>
                         </div>
                       </article>;
@@ -575,10 +594,19 @@ const ParentSmsComposer = ({
               ? 'Those messages are no longer pending. Refresh the list to check for newer messages.'
               : pendingClassName ? 'There are no pending messages for this class.' : 'There are no pending parent messages.'}</div>}
         </section>
-      ) : disciplineMode && activeTab !== 'broadcast' ? (
+      ) : disciplineMode ? (
         <div className={styles.contentGrid}>
-          <form className={styles.composer} onSubmit={(event) => event.preventDefault()}>
+          <form className={`${styles.composer} ${styles.disciplineComposer}`} onSubmit={(event) => event.preventDefault()}>
             <h3>Notification details</h3>
+            <label className={styles.disciplineLanguageField}>SMS language <span>Choose before sending</span>
+              <select value={pendingSmsLanguage} onChange={(event) => { setPendingSmsLanguage(event.target.value); setBroadcastStatus(null); }} required>
+                <option value="">Choose a language</option>
+                <option value="rw">Kinyarwanda</option>
+                <option value="en">English</option>
+                <option value="fr">French</option>
+              </select>
+              <small>The preview and outgoing message will use this language.</small>
+            </label>
             <label>Class<select value={studentClassName} onChange={(event) => { setStudentClassName(event.target.value); setStudentSearch(''); setStudentId(''); }}>
               <option value="">Choose a class</option>
               {classes.map((name) => <option key={name} value={name}>{name}</option>)}
@@ -618,25 +646,25 @@ const ParentSmsComposer = ({
             </div>
             <label>Notification type<select value={category} onChange={(event) => setCategory(event.target.value)}><option>Behaviour</option><option>Discipline</option></select></label>
             <label>Short message to the parent<textarea rows="6" maxLength="1200" required value={details} onChange={(event) => setDetails(event.target.value)} placeholder="Briefly explain the behaviour or discipline matter and any follow-up needed." /></label>
+            <small className={styles.languageNote}>{pendingSmsLanguage ? `Write the reason in ${getSmsLanguageLabel(pendingSmsLanguage)}. The message template will use the selected language.` : 'Choose a language first, then write the parent-facing reason in that language.'}</small>
             <small>{details.length} / 1,200 characters</small>
             {studentId && !selectedPhone && <p className={styles.error} role="status">No parent or guardian phone number is recorded for this student.</p>}
-            {studentMessage && selectedPhone && <div className={styles.pendingActions}>
+            {selectedStudent && details.trim() && selectedPhone && <div className={styles.pendingActions}>
               <button
                 type="button"
                 className={styles.primaryButton}
-                disabled={broadcastStatus?.type === 'pending'}
+                disabled={!pendingSmsLanguage || broadcastStatus?.type === 'pending'}
                 onClick={() => sendGatewayMessages({
                   recipientsToSend: [{ phone: selectedPhone, message: studentMessage }],
                   scope: { type: 'student', studentId: String(selectedStudent._id), className: selectedStudent.className }
                 })}
-              ><FaPaperPlane /> Send via gateway</button>
-              <a className={styles.secondaryButton} href={makeSmsHref(selectedPhone, studentMessage)}><FaMobileAlt /> Open in SMS app</a>
+              ><FaPaperPlane /> {!pendingSmsLanguage ? 'Choose language first' : 'Send message'}</button>
             </div>}
             {broadcastStatus && <p className={`${styles.broadcastStatus} ${broadcastStatus.type === 'error' ? styles.broadcastStatusError : ''}`} role={broadcastStatus.type === 'error' ? 'alert' : 'status'}><FaInfoCircle /> {broadcastStatus.message}</p>}
           </form>
-          <aside className={styles.preview}>
+          <aside className={`${styles.preview} ${styles.disciplinePreview}`}>
             <h3>Message preview</h3>
-            {studentMessage ? <p>{studentMessage}</p> : <p className={styles.muted}>Choose a student and enter a short notification to preview the SMS.</p>}
+            {studentMessage ? <p>{studentMessage}</p> : <p className={styles.muted}>{selectedStudent && details.trim() ? 'Select an SMS language to preview the message.' : 'Choose a student and enter a short notification to preview the SMS.'}</p>}
             {selectedStudent && <dl><div><dt>Student</dt><dd>{selectedStudent.studentName}</dd></div><div><dt>Parent / guardian</dt><dd>{selectedStudent.parentGuardianName || 'Not recorded'}</dd></div><div><dt>Phone</dt><dd>{selectedStudent.parentGuardianPhone || 'Not recorded'}</dd></div></dl>}
           </aside>
         </div>
@@ -671,7 +699,7 @@ const ParentSmsComposer = ({
                     recipientsToSend: [{ phone: recipient.phone, message: smsMessage }],
                     scope: { type: 'student', studentId: recipient.studentIds[0], className }
                   })}
-                ><FaPaperPlane /> Send via gateway</button>
+                ><FaPaperPlane /> Send message</button>
               </article>;
             })}
           </div> : <div className={styles.emptyState}>{students.length

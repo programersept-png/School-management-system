@@ -12,6 +12,7 @@ const Notification = require('../models/Notification');
 const categorizeMessage = require('../utils/messageCategory');
 const Module = require('../models/Module');
 const ModuleAssignment = require('../models/ModuleAssignment');
+const SchoolClass = require('../models/SchoolClass');
 const Student = require('../models/Student');
 const User = require('../models/User');
 const RegistrationCode = require('../models/RegistrationCode');
@@ -34,6 +35,7 @@ const {
   roundMark
 } = require('../utils/markCalculations');
 const { suggestReportComments } = require('../utils/mlService');
+const { hasAssessmentNumberConflict, assessmentNumberConflictMessage } = require('../utils/assessmentNumber');
 const {
   buildCommentContext,
   buildFallbackComments,
@@ -436,8 +438,12 @@ const isModuleAssigned = async (teacherId, moduleName, className) => {
 };
 
 const getAssignedClassNames = async (teacherId) => {
-  const classNames = await ModuleAssignment.distinct('className', { teacher: teacherId });
-  return classNames.sort((left, right) => left.localeCompare(right));
+  const [moduleClasses, classTeacherClasses] = await Promise.all([
+    ModuleAssignment.distinct('className', { teacher: teacherId }),
+    SchoolClass.distinct('name', { classTeacher: teacherId })
+  ]);
+  return [...new Set([...moduleClasses, ...classTeacherClasses])]
+    .sort((left, right) => left.localeCompare(right));
 };
 
 const commentSuggestionRequests = new Map();
@@ -719,7 +725,10 @@ router.get('/dashboard', async (req, res) => {
   }
 
   try {
-    const assignedClasses = await getAssignedClassNames(req.user.id);
+    const [assignedClasses, classTeacherClasses] = await Promise.all([
+      getAssignedClassNames(req.user.id),
+      SchoolClass.distinct('name', { classTeacher: req.user.id })
+    ]);
     await syncApprovedAdmissionsForClasses(assignedClasses);
     const [students, marks, attendance, classAverage] = await Promise.all([
       assignedClasses.length
@@ -748,6 +757,7 @@ router.get('/dashboard', async (req, res) => {
       marks,
       totalStudents: students.length,
       classes: assignedClasses,
+      classTeacherClasses: classTeacherClasses.sort((left, right) => left.localeCompare(right)),
       attendanceToday: {
         present,
         total: attendance.length,
@@ -1091,6 +1101,14 @@ router.post('/assessments', authorize('teacher', 'headmaster'), async (req, res)
       return res.status(403).json({
         message: 'You must be assigned this module for the selected class before creating an assessment.',
         fields: { module: 'Select a module assigned to you.', className: 'Select a class assigned to this module.' }
+      });
+    }
+    if (await hasAssessmentNumberConflict(Assessment, {
+      module, className, assessmentType, assessmentCategory, term, assessmentNumber
+    })) {
+      return res.status(409).json({
+        message: assessmentNumberConflictMessage,
+        fields: { assessmentNumber: assessmentNumberConflictMessage }
       });
     }
     await syncApprovedAdmissionsForClasses([className.trim()]);

@@ -33,6 +33,7 @@ const {
   validateAssessmentInput
 } = require('../utils/onlineAssessment');
 const { refreshRankingsForMarks } = require('../utils/learnerAssessmentReport');
+const { hasAssessmentNumberConflict, assessmentNumberConflictMessage } = require('../utils/assessmentNumber');
 
 const ASSESSMENT_UPLOAD_DIRECTORY = path.join(__dirname, '..', 'uploads', 'assessments');
 const aiReviewRequests = new Map();
@@ -322,6 +323,12 @@ router.post('/teacher/assessments', authorize('teacher', 'headmaster'), async (r
         fields: { module: 'Select an assigned module.', className: 'Select a class assigned to this module.' }
       });
     }
+    if (await hasAssessmentNumberConflict(Assessment, values)) {
+      return res.status(409).json({
+        message: assessmentNumberConflictMessage,
+        fields: { assessmentNumber: assessmentNumberConflictMessage }
+      });
+    }
     const students = await Student.find({ class: values.className }).select('_id').sort({ name: 1 }).lean();
     if (!students.length) return res.status(400).json({ message: 'No students are enrolled in the selected class.' });
     const assessment = await Assessment.create({
@@ -352,6 +359,12 @@ router.put('/teacher/assessments/:id', authorize('teacher', 'headmaster'), async
       className: validation.value.className
     });
     if (!assigned) return res.status(403).json({ message: 'You are not assigned to the selected module and class.' });
+    if (await hasAssessmentNumberConflict(Assessment, validation.value, assessment._id)) {
+      return res.status(409).json({
+        message: assessmentNumberConflictMessage,
+        fields: { assessmentNumber: assessmentNumberConflictMessage }
+      });
+    }
     const students = await Student.find({ class: validation.value.className }).select('_id').lean();
     if (!students.length) return res.status(400).json({ message: 'No students are enrolled in the selected class.' });
     assessment.set({

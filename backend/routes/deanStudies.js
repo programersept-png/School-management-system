@@ -1499,7 +1499,7 @@ router.post('/modules', async (req, res) => {
 router.get('/module-options', async (req, res) => {
   try {
     const [teachers, schoolClasses, studentClasses] = await Promise.all([
-      User.find({ role: 'teacher' }).select('name email').sort({ name: 1 }).lean(),
+      User.find({ role: 'teacher', approvalStatus: { $in: ['Approved', null] }, isActive: { $ne: false } }).select('name email').sort({ name: 1 }).lean(),
       SchoolClass.find().select('name').sort({ name: 1 }).lean(),
       Student.distinct('class')
     ]);
@@ -1543,7 +1543,7 @@ router.post('/modules/:id/assignments', async (req, res) => {
   try {
     const [module, teacher, schoolClasses, studentClasses] = await Promise.all([
       Module.findById(req.params.id).select('name'),
-      User.findOne({ _id: teacherId, role: 'teacher' }).select('name email'),
+      User.findOne({ _id: teacherId, role: 'teacher', approvalStatus: { $in: ['Approved', null] }, isActive: { $ne: false } }).select('name email'),
       SchoolClass.find().select('name').lean(),
       Student.distinct('class')
     ]);
@@ -1615,7 +1615,7 @@ router.delete('/modules/:moduleId/assignments/:assignmentId', async (req, res) =
 router.get('/classes', async (req, res) => {
   try {
     const [schoolClasses, students] = await Promise.all([
-      SchoolClass.find().sort({ name: 1 }).lean(),
+      SchoolClass.find().populate('classTeacher', 'name email').sort({ name: 1 }).lean(),
       Student.find().select('_id name studentId class').sort({ class: 1, name: 1 }).lean()
     ]);
     const studentCounts = students.reduce((counts, student) => {
@@ -1628,7 +1628,8 @@ router.get('/classes', async (req, res) => {
       classesByName.set(schoolClass.name.toLowerCase(), {
         _id: schoolClass._id,
         name: schoolClass.name,
-        studentCount: studentCounts[schoolClass.name.toLowerCase()] || 0
+        studentCount: studentCounts[schoolClass.name.toLowerCase()] || 0,
+        classTeacher: schoolClass.classTeacher || null
       });
     });
     [...new Set(students.map((student) => student.class).filter(Boolean))]
@@ -1638,13 +1639,62 @@ router.get('/classes', async (req, res) => {
           classesByName.set(key, {
             _id: null,
             name: className,
-            studentCount: studentCounts[key] || 0
+            studentCount: studentCounts[key] || 0,
+            classTeacher: null
           });
         }
       });
 
     res.json([...classesByName.values()].sort((left, right) => left.name.localeCompare(right.name)));
   } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @route PATCH /api/dean-studies/classes/class-teacher
+// Assign or remove the class teacher for one registered class.
+router.patch('/classes/class-teacher', async (req, res) => {
+  const className = typeof req.body.className === 'string' ? req.body.className.trim() : '';
+  const teacherId = typeof req.body.teacherId === 'string' ? req.body.teacherId.trim() : '';
+  if (!className || className.length > 40) {
+    return res.status(400).json({ message: 'Choose a valid class.' });
+  }
+  if (teacherId && !mongoose.Types.ObjectId.isValid(teacherId)) {
+    return res.status(400).json({ message: 'Choose a valid teacher.' });
+  }
+  try {
+    const [existingClass, teacher] = await Promise.all([
+      SchoolClass.findOne({ nameKey: className.toLowerCase() }),
+      teacherId
+        ? User.findOne({ _id: teacherId, role: 'teacher', approvalStatus: { $in: ['Approved', null] }, isActive: { $ne: false } }).select('name email')
+        : Promise.resolve(null)
+    ]);
+    if (teacherId && !teacher) {
+      return res.status(404).json({ message: 'That teacher account is not available for assignment.' });
+    }
+
+    const canonicalClass = existingClass?.name || className;
+    const schoolClass = existingClass || new SchoolClass({
+      name: canonicalClass,
+      nameKey: canonicalClass.toLowerCase()
+    });
+    schoolClass.classTeacher = teacher?._id || null;
+    await schoolClass.save();
+
+    await recordActivity(req.user, {
+      action: teacher ? 'Class teacher assigned' : 'Class teacher removed',
+      details: teacher
+        ? `${teacher.name} was assigned as class teacher for ${schoolClass.name}.`
+        : `The class teacher assignment was removed from ${schoolClass.name}.`,
+      targetId: schoolClass.id
+    });
+    res.json({
+      _id: schoolClass._id,
+      name: schoolClass.name,
+      classTeacher: teacher ? { _id: teacher._id, name: teacher.name, email: teacher.email } : null
+    });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'This class changed while the assignment was being saved. Refresh and try again.' });
     res.status(500).json({ message: error.message });
   }
 });

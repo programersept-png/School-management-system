@@ -17,6 +17,7 @@ const SchoolClass = require('../models/SchoolClass');
 const ModuleAssignment = require('../models/ModuleAssignment');
 const ParentSmsDraft = require('../models/ParentSmsDraft');
 const { createDeductionSmsDrafts } = require('../utils/parentSmsDrafts');
+const { hasAssessmentNumberConflict, assessmentNumberConflictMessage } = require('../utils/assessmentNumber');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const recordActivity = require('../utils/recordActivity');
 const {
@@ -775,6 +776,19 @@ router.post('/mark-deductions/assessments', async (req, res) => {
     ]);
     if (!schoolClass && !hasStudents) {
       return res.status(400).json({ message: 'The selected class does not exist.', fields: { className: 'Select an existing class.' } });
+    }
+    if (await hasAssessmentNumberConflict(Assessment, {
+      module: normalizedModule,
+      className: normalizedClassName,
+      assessmentType,
+      assessmentCategory,
+      term,
+      assessmentNumber
+    })) {
+      return res.status(409).json({
+        message: assessmentNumberConflictMessage,
+        fields: { assessmentNumber: assessmentNumberConflictMessage }
+      });
     }
     const assignedStudents = await Student.find({ class: normalizedClassName }).select('_id').lean();
     if (!assignedStudents.length) {

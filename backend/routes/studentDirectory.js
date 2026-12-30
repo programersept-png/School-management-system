@@ -79,9 +79,9 @@ router.get('/records', async (req, res) => {
     if (assignedClasses && !assignedClasses.length) return res.json([]);
     const studentQuery = assignedClasses ? { class: { $in: assignedClasses } } : {};
     const [students, admissions] = await Promise.all([
-      Student.find(studentQuery).select('_id studentId name email class stream registeredAt isActive').lean(),
+      Student.find(studentQuery).select('_id studentId name email class stream registeredAt isActive dateOfBirth studentPhone province district sector cell village').lean(),
       Admission.find(assignedClasses ? { class: { $in: assignedClasses } } : {})
-        .select('admissionNumber name dateOfBirth gender address parentGuardianName parentGuardianPhone parentGuardianEmail class academicYear admissionStatus academicRecords')
+        .select('admissionNumber name dateOfBirth gender studentPhone address province district sector cell village parentGuardianName parentGuardianPhone parentGuardianEmail class academicYear admissionStatus academicRecords')
         .lean()
     ]);
 
@@ -107,8 +107,14 @@ router.get('/records', async (req, res) => {
         stream: student.stream,
         registeredAt: student.registeredAt,
         isActive: student.isActive !== false,
+        dateOfBirth: student.dateOfBirth || admission?.dateOfBirth || null,
+        studentPhone: student.studentPhone || admission?.studentPhone || '',
+        province: student.province || admission?.province || '',
+        district: student.district || admission?.district || '',
+        sector: student.sector || admission?.sector || '',
+        cell: student.cell || admission?.cell || '',
+        village: student.village || admission?.village || '',
         admissionNumber: admission?.admissionNumber || '',
-        dateOfBirth: admission?.dateOfBirth || null,
         gender: admission?.gender || '',
         address: admission?.address || '',
         parentGuardianName: admission?.parentGuardianName || '',
@@ -132,8 +138,14 @@ router.get('/records', async (req, res) => {
         class: admission.class,
         stream: '',
         registeredAt: admission.createdAt || null,
-        admissionNumber: admission.admissionNumber,
         dateOfBirth: admission.dateOfBirth,
+        studentPhone: admission.studentPhone || '',
+        province: admission.province || '',
+        district: admission.district || '',
+        sector: admission.sector || '',
+        cell: admission.cell || '',
+        village: admission.village || '',
+        admissionNumber: admission.admissionNumber,
         gender: admission.gender,
         address: admission.address,
         parentGuardianName: admission.parentGuardianName,

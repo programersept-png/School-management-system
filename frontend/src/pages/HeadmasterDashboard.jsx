@@ -11,11 +11,12 @@ import { downloadClassPerformance, printAllClassPerformance, printClassPerforman
 import PortalMessages from '../components/PortalMessages';
 import ParentSmsComposer from '../components/ParentSmsComposer';
 import NotificationBell from '../components/NotificationBell';
+import { AdmissionRecordForm, createEmptyAdmissionForm } from './AdmissionDashboard';
 import styles from './HeadmasterDashboard.module.css';
 import {
   FaBell, FaChartBar, FaClipboardList, FaCog, FaEnvelope, FaExclamationTriangle,
   FaFileAlt, FaInfoCircle, FaPlus, FaShieldAlt, FaUsers, FaCalendarCheck,
-  FaUserTie, FaUserCheck, FaTrophy, FaStar, FaPowerOff, FaTrash, FaEdit, FaSpinner, FaMobileAlt
+  FaUserTie, FaUserCheck, FaTrophy, FaStar, FaPowerOff, FaTrash, FaEdit, FaSpinner, FaMobileAlt, FaUserPlus
 } from 'react-icons/fa';
 
 const tabs = [
@@ -26,6 +27,7 @@ const tabs = [
   { name: 'Student Performance', icon: <FaChartBar /> },
   { name: 'Student Marks Report', icon: <FaFileAlt /> },
   { name: 'Student Directory', icon: <FaUsers /> },
+  { name: 'Register Student', icon: <FaUserPlus /> },
   { name: 'Staff Management', icon: <FaUsers /> },
   { name: 'Classes', icon: <FaClipboardList /> },
   { name: 'Academic Overview', icon: <FaClipboardList /> },
@@ -47,6 +49,7 @@ const endpoints = {
   'Student Performance': '/headmaster/performance',
   'Student Marks Report': '/headmaster/performance',
   'Student Directory': '/student-directory/records',
+  'Register Student': '/admission/headmaster-classes',
   'Staff Management': '/headmaster/staff',
   Classes: '/headmaster/classes/roster',
   'Academic Overview': '/headmaster/academic-overview',
@@ -64,6 +67,7 @@ const arrayTabs = new Set([
   'Student Performance',
   'Student Marks Report',
   'Student Directory',
+  'Register Student',
   'Staff Management',
   'Classes',
   'Academic Overview',
@@ -81,6 +85,7 @@ const tabStyleNames = {
   'Student Performance': 'performanceTab',
   'Student Marks Report': 'performanceTab',
   'Student Directory': 'performanceTab',
+  'Register Student': 'staffManagementTab',
   'Staff Management': 'staffManagementTab',
   Classes: 'classesTab',
   'Academic Overview': 'academicOverviewTab',
@@ -110,6 +115,10 @@ const formatDate = (value) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 };
+
+const compareStudentNames = (left, right) => (
+  String(left?.name || '').localeCompare(String(right?.name || ''), undefined, { numeric: true, sensitivity: 'base' })
+);
 
 const getMarkAssessmentKey = (mark) => mark.assessmentId
   ? String(mark.assessmentId)
@@ -386,7 +395,7 @@ const StudentDirectoryContent = ({ students, onRefresh }) => {
   const [pendingStudentAction, setPendingStudentAction] = useState(null);
   const directory = Array.isArray(students) ? students : [];
   const filtered = directory.filter((student) => (
-    `${student.name || ''} ${student.studentId || ''} ${student.parentGuardianName || ''} ${student.parentGuardianPhone || ''} ${student.class || ''}`
+    `${student.name || ''} ${student.studentId || ''} ${student.studentPhone || ''} ${student.province || ''} ${student.district || ''} ${student.sector || ''} ${student.cell || ''} ${student.village || ''} ${student.parentGuardianName || ''} ${student.parentGuardianPhone || ''} ${student.class || ''}`
       .toLowerCase()
       .includes(search.trim().toLowerCase())
   ));
@@ -432,13 +441,16 @@ const StudentDirectoryContent = ({ students, onRefresh }) => {
       {actionNotice && <p className={styles.studentActionNotice} role="status">{actionNotice}</p>}
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Parent / guardian</th><th>Phone</th><th>Email</th><th>Admission</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Student ID</th><th>Student</th><th>Date of birth</th><th>Student phone</th><th>Class</th><th>Place details</th><th>Parent / guardian</th><th>Guardian phone</th><th>Email</th><th>Admission</th><th>Actions</th></tr></thead>
           <tbody>
             {filtered.map((student) => (
               <tr key={student._id}>
                 <td>{student.studentId || '—'}</td>
                 <td><strong>{student.name}</strong>{student.source === 'Student account' && <small>{student.isActive === false ? 'Inactive' : 'Active'}</small>}</td>
+                <td>{student.dateOfBirth && !Number.isNaN(new Date(student.dateOfBirth).getTime()) ? new Date(student.dateOfBirth).toLocaleDateString() : '—'}</td>
+                <td>{student.studentPhone || '—'}</td>
                 <td>{student.class || 'Unassigned'}</td>
+                <td>{[student.province, student.district, student.sector, student.cell, student.village].filter(Boolean).join(', ') || student.address || '—'}</td>
                 <td>{student.parentGuardianName || '—'}</td>
                 <td>{student.parentGuardianPhone || '—'}</td>
                 <td>{student.parentGuardianEmail || '—'}</td>
@@ -806,9 +818,12 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
       && (!assessmentFilter || getMarkAssessmentKey(mark) === assessmentFilter)
       && (!search || `${mark.studentName} ${mark.studentId || ''}`.toLowerCase().includes(search))
     ))
-    .sort((left, right) => getAssessmentTimestamp(right) - getAssessmentTimestamp(left)
-      || (Date.parse(right.date || '') || 0) - (Date.parse(left.date || '') || 0)
-      || String(left.studentName || '').localeCompare(String(right.studentName || '')));
+    .sort((left, right) => compareStudentNames(
+      { name: left.studentName },
+      { name: right.studentName }
+    )
+      || getAssessmentTimestamp(right) - getAssessmentTimestamp(left)
+      || (Date.parse(right.date || '') || 0) - (Date.parse(left.date || '') || 0));
   const editingMark = filteredMarks.find((mark) => mark._id === editingMarkId);
 
   const startEditing = (mark) => {
@@ -1087,13 +1102,21 @@ const StudentMarksReportContent = ({ students, onMarkUpdated, onMarkDeleted }) =
   );
 };
 
-const AccountForm = ({ onCreated, onClose }) => {
+const AccountForm = ({ onCreated, onClose, initialRole = 'teacher' }) => {
   const [form, setForm] = useState({
     name: '',
     email: '',
     password: '',
-    role: 'teacher',
-    class: ''
+    role: initialRole,
+    class: '',
+    dateOfBirth: '',
+    studentPhone: '',
+    phoneNumber: '',
+    province: '',
+    district: '',
+    sector: '',
+    cell: '',
+    village: ''
   });
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -1147,7 +1170,10 @@ const AccountForm = ({ onCreated, onClose }) => {
         ? ' It is pending Dean of Studies approval.'
         : data.role === 'student' ? '' : ' It is pending Super Admin approval.';
       setSuccess(`${roleLabel} account created for ${data.name}.${generatedIdMessage}${approvalMessage} Share the initial password securely.`);
-      setForm({ name: '', email: '', password: '', role: 'teacher', class: '' });
+      setForm({
+        name: '', email: '', password: '', role: initialRole, class: '', dateOfBirth: '', studentPhone: '', phoneNumber: '',
+        province: '', district: '', sector: '', cell: '', village: ''
+      });
       if (data.role !== 'student') onCreated(data);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to create the account.');
@@ -1170,44 +1196,76 @@ const AccountForm = ({ onCreated, onClose }) => {
         }}
       >
         <div className={styles.accountDialogHeader}>
-          <h2 id="account-dialog-title">Add Staff</h2>
-          <p id="account-dialog-description">Teacher accounts require Dean of Studies approval. Other staff accounts require Super Admin approval; student accounts can sign in after registration.</p>
+          <h2 id="account-dialog-title">{form.role === 'student' ? 'Register Student' : 'Add Staff'}</h2>
+          <p id="account-dialog-description">{form.role === 'student'
+            ? 'Create a student account and assign the student to a class. The student can sign in after registration.'
+            : 'Teacher accounts require Dean of Studies approval. Other staff accounts require Super Admin approval.'}</p>
         </div>
         <form className={styles.formGrid} onSubmit={submit}>
-          <label>Account type
+          {initialRole !== 'student' && <label>Account type
             <select autoFocus value={form.role} onChange={(event) => setField('role', event.target.value)}>
               <option value="teacher">Teacher</option>
               <option value="dean_of_discipline">Dean of Discipline</option>
               <option value="dean_of_studies">Dean of Studies</option>
               <option value="admission_officer">Admission Officer</option>
-              <option value="student">Student</option>
             </select>
-          </label>
+          </label>}
           <label>Full name<input value={form.name} onChange={(event) => setField('name', event.target.value)} autoComplete="name" required /></label>
           <label>Email address<input type="email" value={form.email} onChange={(event) => setField('email', event.target.value)} autoComplete="email" required /></label>
           <label>Initial password<input type="password" minLength="8" value={form.password} onChange={(event) => setField('password', event.target.value)} autoComplete="new-password" required /><small>At least 8 characters.</small></label>
-          {form.role === 'student' && (
-            <>
-              <label>Assign to class
-                <select
-                  value={form.class}
-                  onChange={(event) => setField('class', event.target.value)}
+          {form.role === 'student' && <label>Assign to class
+            <select
+              value={form.class}
+              onChange={(event) => setField('class', event.target.value)}
+              required
+              disabled={classOptionsLoading || !classOptions.length}
+            >
+              <option value="">{classOptionsLoading ? 'Loading classes…' : 'Select a class'}</option>
+              {classOptions.map((className) => <option key={className} value={className}>{className}</option>)}
+            </select>
+            <small>{classOptions.length ? 'Choose a class created in the Classes tab.' : 'Add a class in the Classes tab before creating a student.'}</small>
+          </label>}
+          <label>Date of birth
+            <input
+              type="date"
+              max={new Date().toISOString().slice(0, 10)}
+              value={form.dateOfBirth}
+              onChange={(event) => setField('dateOfBirth', event.target.value)}
+              required
+            />
+          </label>
+          <label>{form.role === 'student' ? 'Student phone number' : 'Phone number'}
+            <input
+              type="tel"
+              inputMode="numeric"
+              pattern="[0-9]{10}"
+              minLength="10"
+              maxLength="10"
+              placeholder="10-digit phone number"
+              value={form.role === 'student' ? form.studentPhone : form.phoneNumber}
+              onChange={(event) => setField(form.role === 'student' ? 'studentPhone' : 'phoneNumber', event.target.value.replace(/\D/g, '').slice(0, 10))}
+              required
+            />
+          </label>
+          <fieldset className={styles.studentPlaceDetails}>
+            <legend>Place details</legend>
+            {['province', 'district', 'sector', 'cell', 'village'].map((field) => (
+              <label key={field}>{field[0].toUpperCase() + field.slice(1)}
+                <input
+                  value={form[field]}
+                  maxLength="120"
+                  onChange={(event) => setField(field, event.target.value)}
                   required
-                  disabled={classOptionsLoading || !classOptions.length}
-                >
-                  <option value="">{classOptionsLoading ? 'Loading classes…' : 'Select a class'}</option>
-                  {classOptions.map((className) => <option key={className} value={className}>{className}</option>)}
-                </select>
-                <small>{classOptions.length ? 'Choose a class created in the Classes tab.' : 'Add a class in the Classes tab before creating a student.'}</small>
+                />
               </label>
-              {classOptionsError && <p className={styles.error} role="alert">{classOptionsError}</p>}
-            </>
-          )}
+            ))}
+          </fieldset>
+          {form.role === 'student' && classOptionsError && <p className={styles.error} role="alert">{classOptionsError}</p>}
           {error && <p className={styles.error} role="alert">{error}</p>}
           {success && <p className={styles.success} role="status">{success}</p>}
           <div className={styles.dialogActions}>
             <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={submitting}>Cancel</button>
-            <button type="submit" className={styles.primaryButton} disabled={submitting}>{submitting ? 'Adding…' : 'Add Staff'}</button>
+            <button type="submit" className={styles.primaryButton} disabled={submitting}>{submitting ? (form.role === 'student' ? 'Registering…' : 'Adding…') : form.role === 'student' ? 'Register student' : 'Add staff'}</button>
           </div>
         </form>
       </section>
@@ -1348,32 +1406,79 @@ const MarksInsightsContent = ({ data }) => {
   );
 };
 
+const RegisterStudentContent = ({ classes }) => {
+  const [form, setForm] = useState(createEmptyAdmissionForm);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const registerStudent = async (event) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError('');
+    setSuccess('');
+    try {
+      const { data } = await api.post('/admission/headmaster-records', form);
+      setForm(createEmptyAdmissionForm());
+      setSuccess(`${data.name} was registered with admission number ${data.admissionNumber}. The admission is pending review.`);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to register this student.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      <SectionHeading title="Register Student" description="Enter the student and guardian details using the school admission form." />
+      <div className={styles.card}>
+        <SectionHeading title="Student admission details" description="A unique admission number is generated when the record is saved. New registrations are marked pending review." />
+        <AdmissionRecordForm
+          value={form}
+          onChange={setForm}
+          classes={classes}
+          onSubmit={registerStudent}
+          submitLabel="Register student"
+          submitting={submitting}
+        />
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        {success && <p className={styles.success} role="status">{success}</p>}
+      </div>
+    </>
+  );
+};
+
 const StaffContent = ({ staff, onAccountCreated }) => {
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formInitialRole, setFormInitialRole] = useState('teacher');
   const [staffQuery, setStaffQuery] = useState('');
   const search = staffQuery.trim().toLowerCase();
   const filteredStaff = staff.filter((member) => (
-    `${member.name} ${member.email} ${displayRole(member.role)}`.toLowerCase().includes(search)
+    `${member.name} ${member.email} ${member.phoneNumber || ''} ${member.province || ''} ${member.district || ''} ${member.sector || ''} ${member.cell || ''} ${member.village || ''} ${displayRole(member.role)}`.toLowerCase().includes(search)
   ));
+  const openAccountForm = (role) => {
+    setFormInitialRole(role);
+    setIsFormOpen(true);
+  };
 
   return (
     <>
       <SectionHeading
         title="Staff Management"
-        description="Create teacher accounts for Dean of Studies approval, other staff accounts for Super Admin approval, or register students."
+        description="Create staff accounts. Teacher and other staff accounts follow their normal approval process."
         actions={(
-          <button
-            type="button"
-            className={styles.primaryButton}
-            aria-expanded={isFormOpen}
-            aria-controls="account-form"
-            onClick={() => setIsFormOpen(true)}
-          >
-            Add Staff
-          </button>
+          <div className={styles.reportActions}>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              aria-expanded={isFormOpen && formInitialRole !== 'student'}
+              aria-controls="account-form"
+              onClick={() => openAccountForm('teacher')}
+            >Add Staff</button>
+          </div>
         )}
       />
-      {isFormOpen && <AccountForm onCreated={onAccountCreated} onClose={() => setIsFormOpen(false)} />}
+      {isFormOpen && <AccountForm initialRole={formInitialRole} onCreated={onAccountCreated} onClose={() => setIsFormOpen(false)} />}
       <div className={styles.card}>
         <SectionHeading
           title="Staff accounts"
@@ -1389,11 +1494,14 @@ const StaffContent = ({ staff, onAccountCreated }) => {
         </label>
         {filteredStaff.length ? (
           <div className={styles.tableWrap}>
-            <table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Approval</th><th>Account status</th><th>Registered</th></tr></thead><tbody>
+            <table><thead><tr><th>Name</th><th>Email</th><th>Date of birth</th><th>Phone number</th><th>Place details</th><th>Role</th><th>Approval</th><th>Account status</th><th>Registered</th></tr></thead><tbody>
               {filteredStaff.map((member) => (
                 <tr key={member._id}>
                   <td><div className={styles.staffIdentity}><span className={styles.staffAvatar}>{member.profilePic ? <img src={member.profilePic} alt="" /> : member.name.split(/\s+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span><strong>{member.name}</strong></div></td>
                   <td>{member.email}</td>
+                  <td>{member.dateOfBirth && !Number.isNaN(new Date(member.dateOfBirth).getTime()) ? new Date(member.dateOfBirth).toLocaleDateString() : '—'}</td>
+                  <td>{member.phoneNumber || '—'}</td>
+                  <td>{[member.province, member.district, member.sector, member.cell, member.village].filter(Boolean).join(', ') || '—'}</td>
                   <td>{displayRole(member.role)}</td>
                   <td>{member.approvalStatus || 'Approved'}</td>
                   <td>{member.isActive === false ? 'Inactive' : 'Active'}</td>
@@ -1510,7 +1618,7 @@ export const ClassesContent = ({ classes, onClassCreated }) => {
                       <table>
                         <thead><tr><th>Student ID</th><th>Student name</th><th>Stream</th></tr></thead>
                         <tbody>
-                          {classGroup.students.map((student) => (
+                          {[...classGroup.students].sort(compareStudentNames).map((student) => (
                             <tr key={student._id}>
                               <td>{student.studentId || '—'}</td>
                               <td>{student.name}</td>
@@ -1918,6 +2026,7 @@ const HeadmasterDashboard = () => {
       case 'Student Performance': return <PerformanceContent students={data} />;
       case 'Student Marks Report': return <StudentMarksReportContent students={data} onMarkUpdated={updateStudentMark} onMarkDeleted={deleteStudentMark} />;
       case 'Student Directory': return <StudentDirectoryContent students={data} onRefresh={refresh} />;
+      case 'Register Student': return <RegisterStudentContent classes={data} />;
       case 'Staff Management': return <StaffContent staff={data} onAccountCreated={addStaffMember} />;
       case 'Classes': return <ClassesContent classes={data} onClassCreated={(schoolClass) => setData((current) => [...current, { ...schoolClass, students: [] }].sort((left, right) => left.name.localeCompare(right.name)))} />;
       case 'Academic Overview': return <AcademicContent subjects={data} />;

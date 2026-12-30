@@ -39,8 +39,10 @@ const Login = () => {
   const [registrationNotice, setRegistrationNotice] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [registrationCodeStatus, setRegistrationCodeStatus] = useState({ state: 'idle', className: '', message: '' });
   const nameRef = useRef(null);
   const registrationCodeRef = useRef(null);
+  const registrationCodeRequestRef = useRef(0);
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
   const confirmPasswordRef = useRef(null);
@@ -58,6 +60,10 @@ const Login = () => {
 
   const updateField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }));
+    if (field === 'registrationCode') {
+      registrationCodeRequestRef.current += 1;
+      setRegistrationCodeStatus({ state: 'idle', className: '', message: '' });
+    }
     setError('');
     setFieldErrors((current) => {
       if (!current[field]) return current;
@@ -73,8 +79,36 @@ const Login = () => {
     setError('');
     setRegistrationNotice('');
     setFieldErrors({});
+    registrationCodeRequestRef.current += 1;
+    setRegistrationCodeStatus({ state: 'idle', className: '', message: '' });
     setShowPassword(false);
     setShowConfirmPassword(false);
+  };
+
+  const validateRegistrationCode = async () => {
+    const code = form.registrationCode.trim();
+    const requestId = registrationCodeRequestRef.current + 1;
+    registrationCodeRequestRef.current = requestId;
+    if (accountType !== 'student' || !code) {
+      setRegistrationCodeStatus({ state: 'idle', className: '', message: '' });
+      return;
+    }
+
+    setRegistrationCodeStatus({ state: 'checking', className: '', message: 'Checking code…' });
+    try {
+      const { data } = await api.post('/auth/validate-registration-code', { registrationCode: code });
+      if (registrationCodeRequestRef.current === requestId) {
+        setRegistrationCodeStatus({ state: 'valid', className: data.className || '', message: '' });
+      }
+    } catch (validationError) {
+      if (registrationCodeRequestRef.current === requestId) {
+        setRegistrationCodeStatus({
+          state: 'invalid',
+          className: '',
+          message: validationError.response?.data?.message || 'Could not verify this code. Check your connection and try again.'
+        });
+      }
+    }
   };
 
   const validateLogin = () => {
@@ -284,7 +318,7 @@ const Login = () => {
                     type="button"
                     className={`${styles.accountTypeButton} ${accountType === 'teacher' ? styles.accountTypeButtonActive : ''}`}
                     aria-pressed={accountType === 'teacher'}
-                    onClick={() => { setAccountType('teacher'); setFieldErrors((current) => ({ ...current, registrationCode: undefined })); setError(''); setRegistrationNotice(''); }}
+                    onClick={() => { setAccountType('teacher'); registrationCodeRequestRef.current += 1; setRegistrationCodeStatus({ state: 'idle', className: '', message: '' }); setFieldErrors((current) => ({ ...current, registrationCode: undefined })); setError(''); setRegistrationNotice(''); }}
                     disabled={isSubmitting}
                   >Teacher</button>
                   <button
@@ -337,8 +371,9 @@ const Login = () => {
                         spellCheck={false}
                         value={form.registrationCode}
                         onChange={(event) => updateField('registrationCode', event.target.value)}
-                        aria-invalid={Boolean(fieldErrors.registrationCode)}
-                        aria-describedby={fieldErrors.registrationCode ? 'registration-code-error' : 'registration-code-hint'}
+                        onBlur={validateRegistrationCode}
+                        aria-invalid={Boolean(fieldErrors.registrationCode || registrationCodeStatus.state === 'invalid')}
+                        aria-describedby={fieldErrors.registrationCode ? 'registration-code-error' : 'registration-code-status'}
                         disabled={isSubmitting}
                         maxLength={20}
                         required
@@ -346,7 +381,15 @@ const Login = () => {
                     </div>
                     {fieldErrors.registrationCode
                       ? <p id="registration-code-error" className={styles.fieldError}>{fieldErrors.registrationCode}</p>
-                      : <p id="registration-code-hint" className={styles.fieldHint}>Ask your teacher for the code for your class.</p>}
+                      : <p id="registration-code-status" className={registrationCodeStatus.state === 'invalid' ? styles.fieldError : styles.fieldHint} role={registrationCodeStatus.state === 'invalid' ? 'alert' : 'status'}>
+                        {registrationCodeStatus.state === 'checking'
+                          ? registrationCodeStatus.message
+                          : registrationCodeStatus.state === 'valid'
+                            ? `Code verified for ${registrationCodeStatus.className}.`
+                            : registrationCodeStatus.state === 'invalid'
+                              ? registrationCodeStatus.message
+                              : 'Ask your teacher for the code for your class.'}
+                      </p>}
                   </div>}
                 </>
               )}

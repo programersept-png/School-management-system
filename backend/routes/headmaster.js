@@ -657,7 +657,7 @@ router.get('/attendance-history', async (req, res) => {
 // @route GET /api/headmaster/staff
 router.get('/staff', async (req, res) => {
   try {
-    const staff = await User.find({ role: { $ne: 'super_admin' } }).select('name email role profilePic approvalStatus isActive createdAt').sort({ role: 1, name: 1 }).lean();
+    const staff = await User.find({ role: { $ne: 'super_admin' } }).select('name email role profilePic dateOfBirth phoneNumber province district sector cell village approvalStatus isActive createdAt').sort({ role: 1, name: 1 }).lean();
     res.json(staff);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -729,11 +729,31 @@ router.post('/classes', async (req, res) => {
 });
 
 const createSchoolAccount = async (req, res, fixedRole) => {
-  const { name, email, password, class: studentClass } = req.body;
+  const {
+    name,
+    email,
+    password,
+    class: studentClass,
+    dateOfBirth,
+    studentPhone,
+    phoneNumber,
+    province,
+    district,
+    sector,
+    cell,
+    village
+  } = req.body;
   const role = fixedRole || req.body.role;
   const normalizedName = typeof name === 'string' ? name.trim() : '';
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const normalizedClass = typeof studentClass === 'string' ? studentClass.trim() : '';
+  const normalizedDateOfBirth = typeof dateOfBirth === 'string' ? dateOfBirth.trim() : '';
+  const normalizedStudentPhone = typeof studentPhone === 'string' ? studentPhone.trim() : '';
+  const normalizedPhoneNumber = typeof phoneNumber === 'string' ? phoneNumber.trim() : '';
+  const placeDetails = Object.fromEntries(Object.entries({ province, district, sector, cell, village }).map(([field, value]) => [
+    field,
+    typeof value === 'string' ? value.trim() : ''
+  ]));
   const allowedRoles = ['teacher', 'dean_of_discipline', 'dean_of_studies', 'admission_officer', 'student'];
 
   if (!normalizedName || !normalizedEmail || typeof password !== 'string'
@@ -748,6 +768,23 @@ const createSchoolAccount = async (req, res, fixedRole) => {
   }
   if (role === 'student' && !normalizedClass) {
     return res.status(400).json({ message: 'Class is required for student accounts' });
+  }
+  const parsedDateOfBirth = /^\d{4}-\d{2}-\d{2}$/.test(normalizedDateOfBirth)
+    ? new Date(`${normalizedDateOfBirth}T00:00:00.000Z`)
+    : null;
+  if (!parsedDateOfBirth || Number.isNaN(parsedDateOfBirth.getTime())
+    || parsedDateOfBirth.toISOString().slice(0, 10) !== normalizedDateOfBirth
+    || normalizedDateOfBirth > new Date().toISOString().slice(0, 10)) {
+    return res.status(400).json({ message: 'Enter a valid date of birth that is not in the future.' });
+  }
+  if (Object.values(placeDetails).some((value) => !value || value.length > 120)) {
+    return res.status(400).json({ message: 'Enter a province, district, sector, cell, and village using 120 characters or fewer each.' });
+  }
+  if (role === 'student' && !/^\d{10}$/.test(normalizedStudentPhone)) {
+    return res.status(400).json({ message: 'Enter a student phone number with exactly 10 digits.' });
+  }
+  if (role !== 'student' && !/^\d{10}$/.test(normalizedPhoneNumber)) {
+    return res.status(400).json({ message: 'Enter a phone number with exactly 10 digits.' });
   }
 
   try {
@@ -776,13 +813,19 @@ const createSchoolAccount = async (req, res, fixedRole) => {
         name: normalizedName,
         email: normalizedEmail,
         password: hashedPassword,
-        class: assignedClass
+        class: assignedClass,
+        dateOfBirth: new Date(`${normalizedDateOfBirth}T00:00:00.000Z`),
+        studentPhone: normalizedStudentPhone,
+        ...placeDetails
       })
       : await User.create({
         name: normalizedName,
         email: normalizedEmail,
         password: hashedPassword,
         role,
+        dateOfBirth: parsedDateOfBirth,
+        phoneNumber: normalizedPhoneNumber,
+        ...placeDetails,
         approvalStatus: 'Pending',
         isActive: false
       });
@@ -809,6 +852,15 @@ const createSchoolAccount = async (req, res, fixedRole) => {
         isActive: account.isActive
       }),
       ...(role === 'student' ? { studentId: account.studentId, class: account.class } : {}),
+      ...(role === 'student' ? {} : {
+        dateOfBirth: account.dateOfBirth,
+        phoneNumber: account.phoneNumber,
+        province: account.province,
+        district: account.district,
+        sector: account.sector,
+        cell: account.cell,
+        village: account.village
+      }),
       createdAt: account.createdAt
     });
   } catch (error) {

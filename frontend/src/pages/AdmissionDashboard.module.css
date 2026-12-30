@@ -113,6 +113,9 @@
 .fieldError { color: #b4232f; font-size: 10px; font-weight: 600; line-height: 1.4; }
 .fullWidth { grid-column: 1 / -1; }
 .optional { color: #94a3b8; font-size: 10px; font-weight: 500; }
+.placeDetails { min-width: 0; margin: 0; padding: 14px; border: 1px solid #e3eaf3; border-radius: 11px; }
+.placeDetails legend { padding: 0 5px; color: #35445c; font-size: 12px; font-weight: 750; }
+.placeDetails > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .documents { margin: 0; padding: 14px; border: 1px solid #e3eaf3; border-radius: 11px; }
 .documents legend { padding: 0 5px; color: #35445c; font-size: 12px; font-weight: 750; }
 .documents p { margin: 0 0 12px; color: #78869b; font-size: 11px; }
@@ -177,6 +180,7 @@
 @media (max-width: 1050px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settingsGrid { grid-template-columns: 1fr; }
+  .placeDetails > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 700px) {
@@ -191,6 +195,7 @@
   .panelHeading { align-items: flex-start; }
   .formGrid { grid-template-columns: 1fr; }
   .fullWidth { grid-column: auto; }
+  .placeDetails > div { grid-template-columns: 1fr; }
   .filters { align-items: stretch; flex-direction: column; }
   .filters input { min-width: 0; }
   .documentList { flex-direction: column; }

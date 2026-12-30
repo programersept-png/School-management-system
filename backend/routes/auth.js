@@ -16,6 +16,31 @@ const generateToken = (id, role, name) => jwt.sign({ id, role, name }, process.e
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const normalizedText = (value) => typeof value === 'string' ? value.trim() : '';
 
+// @route POST /api/auth/validate-registration-code
+router.post('/validate-registration-code', async (req, res) => {
+  const normalizedRegistrationCode = normalizeRegistrationCode(req.body?.registrationCode);
+  res.set('Cache-Control', 'no-store');
+
+  if (!normalizedRegistrationCode) {
+    return res.status(400).json({ message: 'Enter a valid registration code from your teacher.' });
+  }
+
+  try {
+    const codeRecord = await RegistrationCode.findOne({
+      codeHash: hashRegistrationCode(normalizedRegistrationCode),
+      expiresAt: { $gt: new Date() }
+    }).select('className').lean();
+
+    if (!codeRecord) {
+      return res.status(400).json({ message: 'This registration code is invalid or has expired. Ask your teacher for a new code.' });
+    }
+
+    return res.json({ valid: true, className: codeRecord.className });
+  } catch {
+    return res.status(503).json({ message: 'Unable to verify this code right now. Please try again.' });
+  }
+});
+
 const accountResponse = (account) => ({
   _id: account.id,
   name: account.name,
