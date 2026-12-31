@@ -157,7 +157,7 @@ const buildManualDisciplineSms = ({ student, category, details, language }) => {
     + ' Please contact the school if you need more information.';
 };
 
-const getSmsLanguageLabel = (language) => ({ en: 'English', rw: 'Kinyarwanda', fr: 'French' }[language] || 'Choose language');
+const getSmsLanguageLabel = (language) => ({ en: 'English', rw: 'Kinyarwanda', fr: 'French', custom: 'Custom message' }[language] || 'Choose language');
 
 const getParentRecipients = (students) => {
   const recipients = new Map();
@@ -508,8 +508,8 @@ const ParentSmsComposer = ({
             ? 'Send a private parent notice or review messages saved after mark deductions.'
             : 'Send a message to all parents or choose a class for a bulk broadcast.'}</p>
         </div>
-        <button type="button" className={styles.refreshButton} onClick={() => { loadContacts(); loadPendingDrafts(); }} disabled={loading || pendingLoading}>
-          <FaSyncAlt className={loading || pendingLoading ? styles.spin : ''} /> Refresh
+        <button type="button" className={styles.refreshButton} onClick={() => { loadContacts(); loadPendingDrafts(); loadSentHistory(); }} disabled={loading || pendingLoading || historyLoading}>
+          <FaSyncAlt className={loading || pendingLoading || historyLoading ? styles.spin : ''} /> Refresh
         </button>
       </header>
 
@@ -527,11 +527,41 @@ const ParentSmsComposer = ({
           <button type="button" role="tab" aria-selected={activeTab === 'pending'} className={activeTab === 'pending' ? styles.activeDisciplineTab : ''} onClick={() => setActiveTab('pending')}>
             <FaClipboardList /> Pending {pendingDrafts.length > 0 && <span>{pendingDrafts.length}</span>}
           </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? styles.activeDisciplineTab : ''} onClick={() => setActiveTab('history')}>
+            <FaHistory /> Sent history {sentHistory.length > 0 && <span>{sentHistory.length}</span>}
+          </button>
         </div>
       )}
 
       {loading ? (
         <div className={styles.emptyState} role="status"><FaSyncAlt className={styles.spin} /> Loading parent contacts…</div>
+      ) : activeTab === 'history' ? (
+        <section className={styles.pendingPanel} aria-label="Sent parent SMS history">
+          <div className={styles.pendingHeader}>
+            <div className={styles.panelHeading}>
+              <span><FaHistory /></span>
+              <div><h3>Sent message history</h3><p>Messages accepted by the SchoolHub SMS gateway, newest first.</p></div>
+            </div>
+          </div>
+          {historyError && <p className={styles.error} role="alert"><FaExclamationTriangle /> {historyError}</p>}
+          {historyLoading ? <div className={styles.emptyState} role="status"><FaSyncAlt className={styles.spin} /> Loading sent message history…</div>
+            : sentHistory.length ? <div className={styles.pendingList}>
+              {sentHistory.map((item) => (
+                <article className={styles.pendingDraft} key={item._id}>
+                  <div className={styles.pendingDraftTop}>
+                    <div>
+                      <strong>{item.studentNames?.join(', ') || item.parentGuardianName || 'Parent message'}</strong>
+                      <span>{[item.className, item.category, getSmsLanguageLabel(item.language)].filter(Boolean).join(' · ')}</span>
+                    </div>
+                    <time dateTime={item.sentAt}>{new Date(item.sentAt).toLocaleString()}</time>
+                  </div>
+                  <div className={styles.pendingGuardian}><span>Parent / guardian</span><strong>{item.parentGuardianName || 'Name not recorded'}</strong><span>{item.recipientPhone}</span></div>
+                  <p className={styles.pendingMessage}>{item.message}</p>
+                  <span className={styles.sentHistoryStatus}>Accepted and queued by SMS gateway</span>
+                </article>
+              ))}
+            </div> : <div className={styles.emptyState}>No parent messages have been accepted by the SMS gateway yet.</div>}
+        </section>
       ) : activeTab === 'pending' ? (
         <section className={styles.pendingPanel} aria-label="Pending parent messages">
           <div className={styles.pendingHeader}>

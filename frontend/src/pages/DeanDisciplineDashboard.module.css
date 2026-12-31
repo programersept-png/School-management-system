@@ -395,6 +395,18 @@
 .tableWrap { overflow-x: auto; width: 100%; }
 .attendanceStatus, .attendanceRemark { box-sizing: border-box; width: 100%; min-width: 120px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #334155; font: inherit; }
 .attendanceRemark { min-width: 180px; }
+.attendanceDeductionButton { min-height: 34px; padding: 7px 10px; border: 1px solid #bfd2f7; border-radius: 8px; background: #f3f7ff; color: #1d4ed8; font: inherit; font-size: 11px; font-weight: 750; white-space: nowrap; cursor: pointer; }
+.attendanceDeductionButton:hover { background: #e7efff; }
+.attendanceDeductionButton:disabled { cursor: wait; opacity: .6; }
+.attendanceDeductionCell { background: #f8fbff; }
+.attendanceDeductionForm { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 12px; padding: 10px; }
+.attendanceDeductionForm > strong, .attendanceDeductionForm > .errorBanner, .attendanceDeductionReason, .attendanceDeductionActions { grid-column: 1 / -1; }
+.attendanceDeductionForm > strong { color: #183b70; font-size: 13px; }
+.attendanceDeductionForm label { display: grid; min-width: 0; gap: 6px; color: #334155; font-size: 11px; font-weight: 700; }
+.attendanceDeductionForm input, .attendanceDeductionForm select, .attendanceDeductionForm textarea { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #334155; font: inherit; }
+.attendanceDeductionForm textarea { resize: vertical; }
+.attendanceDeductionForm .errorBanner { margin: 0; }
+.attendanceDeductionActions { display: flex; justify-content: flex-end; gap: 8px; }
 .attendanceBulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 11px 13px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; color: #475569; font-size: 12px; font-weight: 700; }
 .attendanceBulkButton { min-height: 32px; padding: 5px 12px; border: 1px solid #d8e2ef; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .attendanceBulkButton:hover { background: #eff6ff; }
@@ -813,6 +825,9 @@
   .filters { align-items: stretch; flex-direction: column; }
   .filters input, .filters select { width: 100%; box-sizing: border-box; }
   .attendanceFooter { align-items: stretch; flex-direction: column; }
+  .attendanceDeductionForm { grid-template-columns: minmax(0, 1fr); }
+  .attendanceDeductionForm > strong, .attendanceDeductionForm > .errorBanner, .attendanceDeductionReason, .attendanceDeductionActions { grid-column: auto; }
+  .attendanceDeductionActions { flex-wrap: wrap; }
   .messageMeta { flex-direction: column; }
 }
 

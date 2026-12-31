@@ -227,7 +227,7 @@ router.patch('/records/:id', async (req, res) => {
 
   const updates = {};
   const body = req.body || {};
-  for (const field of ['name', 'address', 'province', 'district', 'sector', 'cell', 'village', 'parentGuardianName', 'parentGuardianPhone', 'parentGuardianEmail', 'academicYear', 'academicRecords']) {
+  for (const field of ['name', 'address', 'province', 'district', 'sector', 'cell', 'village', 'studentPhone', 'parentGuardianName', 'parentGuardianPhone', 'parentGuardianEmail', 'academicYear', 'academicRecords']) {
     if (body[field] !== undefined) updates[field] = normalize(body[field]);
   }
   if (body.dateOfBirth !== undefined) {
@@ -256,6 +256,7 @@ router.patch('/records/:id', async (req, res) => {
   }
   if (updates.parentGuardianName !== undefined && !isValidPersonName(updates.parentGuardianName)) fields.parentGuardianName = 'Enter a valid parent or guardian name.';
   if (updates.parentGuardianPhone !== undefined && !isValidPhone(updates.parentGuardianPhone)) fields.parentGuardianPhone = 'Enter a phone number with exactly 10 digits.';
+  if (updates.studentPhone !== undefined && updates.studentPhone && !isValidPhone(updates.studentPhone)) fields.studentPhone = 'Enter a student phone number with exactly 10 digits or leave it blank.';
   if (updates.academicYear !== undefined && !isValidAcademicYear(updates.academicYear)) fields.academicYear = 'Use YYYY or a consecutive range such as 2026-2027.';
   if (updates.academicRecords !== undefined && updates.academicRecords.length > 4000) fields.academicRecords = 'Use at most 4,000 characters for academic records or notes.';
   if (Object.keys(fields).length) return res.status(400).json({ message: 'Correct the highlighted student admission details.', fields });
@@ -276,7 +277,7 @@ router.patch('/records/:id', async (req, res) => {
     // Keep the teacher-facing Student roster in sync when an admission is
     // approved or its class assignment changes. Without this, the admission
     // record can show a class while no Student record exists in that class.
-    if (admission.admissionStatus === 'Approved' && admission.class) {
+    if (admission.admissionStatus === 'Approved') {
       const syncedStudent = await syncApprovedAdmission(admission);
       if (!syncedStudent) {
         return res.status(409).json({
@@ -288,6 +289,12 @@ router.patch('/records/:id', async (req, res) => {
       await recordActivity(req.user, {
         action: 'Admission status updated',
         details: `${admission.admissionNumber} was marked ${admission.admissionStatus.toLowerCase()}.`,
+        targetId: admission.id
+      });
+    } else {
+      await recordActivity(req.user, {
+        action: 'Admission record updated',
+        details: `${admission.name} (${admission.admissionNumber}) student details were updated.`,
         targetId: admission.id
       });
     }

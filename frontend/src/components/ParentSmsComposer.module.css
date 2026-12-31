@@ -690,6 +690,18 @@
   font-weight: 700;
 }
 
+.sentHistoryStatus {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 5px 8px;
+  border: 1px solid #b9ead2;
+  border-radius: 999px;
+  background: #effcf5;
+  color: #087b58;
+  font-size: 9px;
+  font-weight: 750;
+}
+
 .pendingGroups {
   display: grid;
   gap: 17px;
@@ -1455,6 +1467,12 @@
 }
 
 :global(html[data-theme='dark']) .draftNotice {
+  border-color: #24553f;
+  background: #11271f;
+  color: #86efac;
+}
+
+:global(html[data-theme='dark']) .sentHistoryStatus {
   border-color: #24553f;
   background: #11271f;
   color: #86efac;

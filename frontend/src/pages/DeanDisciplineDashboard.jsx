@@ -715,7 +715,7 @@ const DeanDisciplineDashboard = () => {
         );
       }
       case 'Take Attendance':
-        return <DeanDisciplineAttendance />;
+        return <DeanDisciplineAttendance onParentSmsPrepared={openPendingParentSms} />;
       case 'Behaviour Marks':
         return <DeanConductMarks onParentSmsPrepared={openPendingParentSms} />;
       case 'Behaviour Reports':
@@ -1006,7 +1006,7 @@ const disciplineAttendanceTypes = [
   { value: 'evening_prep', label: 'Evening prep (étude)', subject: 'Evening prep (étude)' }
 ];
 
-const DeanDisciplineAttendance = () => {
+const DeanDisciplineAttendance = ({ onParentSmsPrepared }) => {
   const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [sessionOpen, setSessionOpen] = useState(false);
@@ -1021,6 +1021,15 @@ const DeanDisciplineAttendance = () => {
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [behaviorDeductionStudentId, setBehaviorDeductionStudentId] = useState('');
+  const [behaviorDeductionPoints, setBehaviorDeductionPoints] = useState('');
+  const [behaviorDeductionReason, setBehaviorDeductionReason] = useState('');
+  const [behaviorDeductionTerm, setBehaviorDeductionTerm] = useState('Term 1');
+  const [behaviorDeductionYear, setBehaviorDeductionYear] = useState(getCurrentAcademicYear);
+  const [behaviorDeductionSaving, setBehaviorDeductionSaving] = useState(false);
+  const [behaviorDeductionError, setBehaviorDeductionError] = useState('');
+  const [behaviorDeductionNotice, setBehaviorDeductionNotice] = useState('');
+  const [parentSmsPrompt, setParentSmsPrompt] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -1072,6 +1081,68 @@ const DeanDisciplineAttendance = () => {
     })));
   };
 
+  const openBehaviorDeduction = (student) => {
+    setBehaviorDeductionError('');
+    setBehaviorDeductionNotice('');
+    setBehaviorDeductionStudentId(String(student._id));
+    setBehaviorDeductionPoints('');
+    setBehaviorDeductionReason(`${student.attendance?.status || 'Attendance'} during ${session?.subject || 'class attendance'}`);
+  };
+
+  const applyBehaviorDeduction = async (student) => {
+    const points = Number(behaviorDeductionPoints);
+    const reason = behaviorDeductionReason.trim();
+    if (!Number.isFinite(points) || points <= 0 || points > 40 || !reason || reason.length > 500
+      || !/^\d{4}-\d{4}$/.test(behaviorDeductionYear)) {
+      setBehaviorDeductionError('Enter a valid academic year, a positive deduction of 40 marks or fewer, and a reason of 500 characters or fewer.');
+      return;
+    }
+    setBehaviorDeductionSaving(true);
+    setBehaviorDeductionError('');
+    setBehaviorDeductionNotice('');
+    let attendanceSaved = false;
+    try {
+      await api.post('/dean-discipline/attendance', {
+        className,
+        date,
+        subject: session?.subject || '',
+        records: [{
+          studentId: student._id,
+          status: student.attendance?.status || 'Present',
+          remarks: student.attendance?.remarks || ''
+        }]
+      });
+      attendanceSaved = true;
+      const { data } = await api.post('/dean-discipline/conduct/deductions', {
+        studentId: student._id,
+        className,
+        term: behaviorDeductionTerm,
+        academicYear: behaviorDeductionYear,
+        points,
+        reason
+      });
+      const drafts = Array.isArray(data.parentSmsDrafts) ? data.parentSmsDrafts : [];
+      setBehaviorDeductionNotice(data.parentSmsDraftError
+        ? `${data.message} The deduction is in Behaviour Marks history, but its parent SMS draft could not be saved.`
+        : drafts.length
+          ? `${data.message} It is now in Behaviour Marks history and Parent SMS Pending.`
+          : data.message);
+      setParentSmsPrompt(drafts.length ? {
+        className,
+        draftIds: drafts.map((draft) => String(draft._id)),
+        count: drafts.length
+      } : null);
+      setBehaviorDeductionStudentId('');
+      setBehaviorDeductionPoints('');
+      setBehaviorDeductionReason('');
+    } catch (requestError) {
+      const message = requestError.response?.data?.message || 'Unable to deduct behaviour marks.';
+      setBehaviorDeductionError(attendanceSaved ? `Attendance was saved. ${message}` : message);
+    } finally {
+      setBehaviorDeductionSaving(false);
+    }
+  };
+
   const saveAttendance = async (event) => {
     event.preventDefault();
     if (!className || !date || !roster.length || saving) return;
@@ -1101,6 +1172,15 @@ const DeanDisciplineAttendance = () => {
     <article className={styles.whiteCard}>
       <AttendanceSessionPicker endpoint="/dean-discipline/attendance/history" classes={classes} subjects={subjects} sessionTypes={disciplineAttendanceTypes} active={sessionOpen} activeSession={session} refreshKey={historyRefreshKey} onSelect={(nextSession) => { setNotice(''); setSession(nextSession); setClassName(nextSession.className); setDate(nextSession.date); setSessionOpen(true); setError(''); }} onBack={() => { setSessionOpen(false); setRoster([]); }} />
       {notice && <p className={styles.successBanner} role="status">{notice}</p>}
+      {behaviorDeductionNotice && <p className={styles.successBanner} role="status">{behaviorDeductionNotice}</p>}
+      {parentSmsPrompt && <aside className={styles.parentSmsFollowup} role="status">
+        <span className={styles.parentSmsFollowupIcon}><FaMobileAlt /></span>
+        <div><strong>Parent notification draft is ready</strong><p>{parentSmsPrompt.count} message{parentSmsPrompt.count === 1 ? '' : 's'} were saved to Pending.</p></div>
+        <div className={styles.parentSmsFollowupActions}>
+          <button type="button" className={styles.primaryButton} onClick={() => onParentSmsPrepared?.(parentSmsPrompt)}><FaMobileAlt /> Open pending messages</button>
+          <button type="button" className={styles.linkButton} onClick={() => setParentSmsPrompt(null)}>Later</button>
+        </div>
+      </aside>}
       {sessionOpen && <>
       <CardHeading icon={<FaCalendarCheck />} title={`Take attendance${session?.subject ? ` · ${session.subject}` : ''}`} />
       <p className={styles.sectionDescription}>Choose a class and date, then record each student as present, absent, or late.</p>
@@ -1119,16 +1199,33 @@ const DeanDisciplineAttendance = () => {
       {loadingRoster ? <p className={styles.loading}>Loading class attendance…</p> : roster.length ? (
         <form onSubmit={saveAttendance}>
           <div className={styles.tableWrap}><table className={styles.table}>
-            <thead><tr><th>Student ID</th><th>Student</th><th>Attendance</th><th>Remarks</th></tr></thead>
+            <thead><tr><th>Student ID</th><th>Student</th><th>Attendance</th><th>Remarks</th><th>Behaviour marks</th></tr></thead>
             <tbody>{roster.map((student) => (
-              <tr key={student._id}>
-                <td>{student.studentId}</td>
-                <td>{student.name}</td>
-                <td><select className={styles.attendanceStatus} aria-label={`Attendance status for ${student.name}`} value={student.attendance?.status || 'Present'} onChange={(event) => updateStudent(student._id, 'status', event.target.value)}>
-                  {['Present', 'Absent', 'Late'].map((status) => <option key={status} value={status}>{status}</option>)}
-                </select></td>
-                <td><input className={styles.attendanceRemark} aria-label={`Remarks for ${student.name}`} maxLength="250" value={student.attendance?.remarks || ''} onChange={(event) => updateStudent(student._id, 'remarks', event.target.value)} placeholder="Optional remark" /></td>
-              </tr>
+              <React.Fragment key={student._id}>
+                <tr>
+                  <td>{student.studentId}</td>
+                  <td>{student.name}</td>
+                  <td><select className={styles.attendanceStatus} aria-label={`Attendance status for ${student.name}`} value={student.attendance?.status || 'Present'} onChange={(event) => updateStudent(student._id, 'status', event.target.value)}>
+                    {['Present', 'Absent', 'Late'].map((status) => <option key={status} value={status}>{status}</option>)}
+                  </select></td>
+                  <td><input className={styles.attendanceRemark} aria-label={`Remarks for ${student.name}`} maxLength="250" value={student.attendance?.remarks || ''} onChange={(event) => updateStudent(student._id, 'remarks', event.target.value)} placeholder="Optional remark" /></td>
+                  <td><button type="button" className={styles.attendanceDeductionButton} aria-expanded={behaviorDeductionStudentId === String(student._id)} onClick={() => behaviorDeductionStudentId === String(student._id) ? setBehaviorDeductionStudentId('') : openBehaviorDeduction(student)} disabled={behaviorDeductionSaving}>Deduct behaviour marks</button></td>
+                </tr>
+                {behaviorDeductionStudentId === String(student._id) && <tr><td colSpan="5" className={styles.attendanceDeductionCell}>
+                  <div className={styles.attendanceDeductionForm}>
+                    <strong>Deduct from {student.name}&apos;s conduct score</strong>
+                    <label>Term<select value={behaviorDeductionTerm} onChange={(event) => setBehaviorDeductionTerm(event.target.value)} disabled={behaviorDeductionSaving}>{['Term 1', 'Term 2', 'Term 3'].map((termName) => <option key={termName}>{termName}</option>)}</select></label>
+                    <label>Academic year<input maxLength="9" pattern="\\d{4}-\\d{4}" placeholder="2026-2027" value={behaviorDeductionYear} onChange={(event) => setBehaviorDeductionYear(event.target.value)} disabled={behaviorDeductionSaving} /></label>
+                    <label>Marks to deduct<input type="number" min="0.01" max="40" step="0.01" value={behaviorDeductionPoints} onChange={(event) => setBehaviorDeductionPoints(event.target.value)} disabled={behaviorDeductionSaving} /></label>
+                    <label className={styles.attendanceDeductionReason}>Reason<textarea maxLength="500" rows="2" value={behaviorDeductionReason} onChange={(event) => setBehaviorDeductionReason(event.target.value)} disabled={behaviorDeductionSaving} /></label>
+                    {behaviorDeductionError && <p className={styles.errorBanner} role="alert">{behaviorDeductionError}</p>}
+                    <div className={styles.attendanceDeductionActions}>
+                      <button type="button" className={styles.secondaryButton} onClick={() => { setBehaviorDeductionStudentId(''); setBehaviorDeductionError(''); }} disabled={behaviorDeductionSaving}>Cancel</button>
+                      <button type="button" className={styles.primaryButton} onClick={() => applyBehaviorDeduction(student)} disabled={behaviorDeductionSaving}>{behaviorDeductionSaving ? 'Saving…' : 'Deduct marks and queue parent SMS'}</button>
+                    </div>
+                  </div>
+                </td></tr>}
+              </React.Fragment>
             ))}</tbody>
           </table></div>
           <div className={styles.attendanceFooter}>

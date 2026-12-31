@@ -595,7 +595,7 @@ const emptyTradeForm = () => ({ name: '', department: '', levels: [] });
 
 const TradeManagement = () => {
   const [trades, setTrades] = useState([]);
-  const [form, setForm] = useState({ ...emptyTradeForm(), customDepartment: '' });
+  const [form, setForm] = useState(emptyTradeForm());
   const [levelDraft, setLevelDraft] = useState('');
   const [editingId, setEditingId] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -652,7 +652,6 @@ const TradeManagement = () => {
     setForm({
       name: trade.name,
       department: trade.department,
-      customDepartment: '',
       levels: trade.levels || []
     });
     setLevelDraft('');
@@ -662,19 +661,14 @@ const TradeManagement = () => {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (!form.name.trim() || (form.department === '__new__' ? !form.customDepartment.trim() : !form.department)
-      || !form.levels.length) {
+    if (!form.name.trim() || !form.department.trim() || !form.levels.length) {
       setError('Enter a trade name, department, and at least one level.');
       return;
     }
     setSaving(true);
     setError('');
     setNotice('');
-    const payload = {
-      ...form,
-      department: form.department === '__new__' ? form.customDepartment.trim() : form.department
-    };
-    delete payload.customDepartment;
+    const payload = { ...form, name: form.name.trim(), department: form.department.trim() };
     try {
       const response = editingId
         ? await api.patch(`/super-admin/trades/${editingId}`, payload)
@@ -683,7 +677,7 @@ const TradeManagement = () => {
       setTrades((current) => editingId
         ? current.map((item) => item._id === editingId ? trade : item).sort((a, b) => a.name.localeCompare(b.name))
         : [...current, trade].sort((a, b) => a.name.localeCompare(b.name)));
-      setForm({ ...emptyTradeForm(), customDepartment: '' });
+      setForm(emptyTradeForm());
       setLevelDraft('');
       setEditingId('');
       setFormOpen(false);
@@ -714,22 +708,21 @@ const TradeManagement = () => {
         <div><span className={styles.sectionEyebrow}>Academic structure</span><h2>Trade Management</h2><p>Create a trade with its department and levels. DOS assigns classes and modules in Module Assignments.</p></div>
         <button type="button" className={styles.refreshButton} onClick={load} disabled={loading}><FaRedo className={loading ? styles.spin : ''} /> Refresh</button>
       </div>
-      {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
+      {!formOpen && error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
       {notice && <p className={styles.tradeNotice} role="status">{notice}</p>}
       {!formOpen ? (
         <div className={styles.tradeFormLaunch}>
-          <button type="button" className={styles.tradeLaunchButton} onClick={() => { setForm({ ...emptyTradeForm(), customDepartment: '' }); setLevelDraft(''); setFormOpen(true); setHistoryOpen(false); setError(''); setNotice(''); }}>＋ Add Trade</button>
+          <button type="button" className={styles.tradeLaunchButton} onClick={() => { setForm(emptyTradeForm()); setLevelDraft(''); setEditingId(''); setFormOpen(true); setHistoryOpen(false); setError(''); setNotice(''); }}>＋ Add Trade</button>
         </div>
-      ) : <form className={styles.tradeForm} onSubmit={submit}>
-        <div className={styles.tradeFormHeader}>
-          <span className={styles.tradeHeaderIcon}><FaCog /></span>
-          <h3>{editingId ? 'Edit Trade Information' : 'New Trade Information'}</h3>
-          <button type="button" className={styles.tradeCollapseButton} aria-label="Close trade form" onClick={() => { setLevelDraft(''); setFormOpen(false); setError(''); }}><FaChevronUp /></button>
-        </div>
+      ) : <div className={styles.dialogBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) { setFormOpen(false); setHistoryOpen(true); setLevelDraft(''); setEditingId(''); setError(''); } }}>
+        <section className={styles.staffDialog} role="dialog" aria-modal="true" aria-labelledby="trade-form-title" onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { setFormOpen(false); setHistoryOpen(true); setLevelDraft(''); setEditingId(''); setError(''); } }}>
+          <h2 id="trade-form-title">{editingId ? 'Edit Trade' : 'Add Trade'}</h2>
+          <p className={styles.staffDialogIntro}>Enter the trade name, department, and levels. DOS assigns classes and modules in Module Assignments.</p>
+          {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
+          <form className={`${styles.staffForm} ${styles.tradeDialogForm}`} onSubmit={submit}>
         <div className={styles.tradeFields}>
           <label><span><FaTag /> Trade Name <b>*</b></span><input value={form.name} onChange={(event) => setField('name', event.target.value)} maxLength="120" required placeholder="e.g. Software Development" /></label>
-          <label><span><FaBuilding /> Department <b>*</b></span><select value={form.department} onChange={(event) => setField('department', event.target.value)} required><option value="">Select Department</option>{departmentOptions.map((department) => <option key={department} value={department}>{department}</option>)}<option value="__new__">Add new department…</option></select></label>
-          {form.department === '__new__' && <label><span><FaBuilding /> New Department <b>*</b></span><input value={form.customDepartment} onChange={(event) => setField('customDepartment', event.target.value)} maxLength="120" required placeholder="Enter department name" /></label>}
+          <label><span><FaBuilding /> Department <b>*</b></span><input list="trade-department-suggestions" value={form.department} onChange={(event) => setField('department', event.target.value)} maxLength="120" required placeholder="Enter or choose a department" /><datalist id="trade-department-suggestions">{departmentOptions.map((department) => <option key={department} value={department} />)}</datalist><small>Choose an existing department or enter a new one.</small></label>
           <div className={styles.tradeLevelField}>
             <label htmlFor="trade-level-input"><span><FaLayerGroup /> Levels <b>*</b></span></label>
             <div className={styles.tradeLevelControl}>
@@ -751,9 +744,13 @@ const TradeManagement = () => {
             <small>Choose a suggestion or enter a new level, then add it.</small>
           </div>
         </div>
-        <p className={styles.tradeReportHelp}>DOS assigns classes and curriculum modules to each trade through Module Assignments. Those assignments feed teacher access and learner report cards.</p>
-        <div className={styles.tradeFormActions}><button type="button" className={styles.tradeCancelButton} onClick={() => { setForm({ ...emptyTradeForm(), customDepartment: '' }); setEditingId(''); setFormOpen(false); setHistoryOpen(true); setError(''); }}>✕ Cancel</button><button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : '＋ Add New Trade'}</button></div>
-      </form>}
+            <div className={styles.dialogActions}>
+              <button type="button" className={styles.cancelButton} onClick={() => { setForm(emptyTradeForm()); setLevelDraft(''); setEditingId(''); setFormOpen(false); setHistoryOpen(true); setError(''); }} disabled={saving}>Cancel</button>
+              <button type="submit" className={styles.createStaffSubmit} disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add Trade'}</button>
+            </div>
+          </form>
+        </section>
+      </div>}
       {!formOpen && <section className={styles.tradeHistorySection}>
         <button type="button" className={styles.tradeHistoryToggle} aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
           <span><strong>Trade History</strong><small>{trades.length} configured trade{trades.length === 1 ? '' : 's'}</small></span>{historyOpen ? <FaChevronUp /> : <FaChevronDown />}
@@ -762,7 +759,7 @@ const TradeManagement = () => {
         <article className={styles.tradeCard} key={trade._id}>
           <div className={styles.tradeCardHeading}><div><strong>{trade.name}</strong><span>{trade.department} · {(trade.levels || []).join(', ') || 'No levels configured'}</span></div><span className={`${styles.tradeStatus} ${trade.active ? styles.tradeStatusActive : ''}`}>{trade.active ? 'Active' : 'Inactive'}</span></div>
           <p>DOS assigns classes and modules for this trade through Module Assignments.</p>
-          <div className={styles.tradeCardActions}><button type="button" className={styles.textAction} onClick={() => startEdit(trade)}>Edit</button><button type="button" className={styles.textAction} onClick={() => toggleActive(trade)}>{trade.active ? 'Deactivate' : 'Activate'}</button></div>
+          <div className={styles.tradeCardActions}><button type="button" className={styles.textAction} onClick={() => startEdit(trade)}>Edit trade</button><button type="button" className={styles.textAction} onClick={() => toggleActive(trade)}>{trade.active ? 'Deactivate' : 'Activate'}</button></div>
         </article>
         ))}</div> : <p className={styles.emptyState}>No trades have been added yet.</p>)}
       </section>}

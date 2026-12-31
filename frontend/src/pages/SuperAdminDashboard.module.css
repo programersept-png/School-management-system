@@ -240,6 +240,25 @@
 .staffForm input:focus, .staffForm select:focus { outline: 3px solid rgba(37, 99, 235, .22); border-color: #2563eb; }
 .staffForm small { color: #64748b; font-size: 13px; font-weight: 400; }
 .staffForm .dialogActions { margin-top: 18px; }
+.tradeDialogForm { gap: 14px; }
+.tradeDialogForm .tradeFields { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.tradeDialogForm .tradeFields label > span { min-height: 0; font-size: 14px; }
+.tradeDialogForm .tradeFields label > span svg,
+.tradeDialogForm .tradeLevelField > label svg { font-size: 14px; }
+.tradeDialogForm .tradeFields input,
+.tradeDialogForm .tradeFields select { min-height: 48px; padding: 10px 13px; border-color: #cbd5e1; background-color: #fff; font-size: 15px; }
+.tradeDialogForm .tradeFields select { padding-right: 36px; }
+.tradeDialogForm .tradeFields input:focus-visible,
+.tradeDialogForm .tradeFields select:focus-visible { outline: 3px solid rgba(37, 99, 235, .22); border-color: #2563eb; }
+.tradeDialogForm .tradeFields small,
+.tradeDialogForm .tradeLevelField > small { color: #64748b; font-size: 13px; }
+.tradeDialogForm .tradeLevelField { gap: 7px; font-size: 14px; }
+.tradeDialogForm .tradeLevelField > label { min-height: 0; font-size: 14px; }
+.tradeDialogForm .tradeLevelControl { gap: 10px; }
+.tradeDialogForm .tradeLevelControl button { min-height: 48px; padding: 0 15px; font-size: 13px; }
+.tradeDialogForm .tradeLevelChip { padding: 5px 8px 5px 11px; font-size: 12px; }
+.tradeDialogForm .tradeLevelChip button { width: 21px; height: 21px; }
+.tradeDialogForm .dialogActions { margin-top: 18px; }
 .staffPersonalFields, .staffLocationFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .staffLocationFields { min-width: 0; margin: 0; padding: 14px; border: 1px solid #dbe3ed; border-radius: 8px; }
 .staffLocationFields legend { padding: 0 6px; color: #334155; font-size: 13px; font-weight: 700; }
