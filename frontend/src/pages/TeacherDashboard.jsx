@@ -9,6 +9,7 @@ import ReportCommentGenerator from '../components/ReportCommentGenerator';
 import PortalMessages from '../components/PortalMessages';
 import NotificationBell from '../components/NotificationBell';
 import api from '../services/api';
+import AttendanceSessionPicker from '../components/AttendanceSessionPicker';
 import { useSchoolBranding } from '../services/schoolBranding';
 import styles from './TeacherDashboard.module.css';
 import {
@@ -189,6 +190,8 @@ const TeacherDashboard = () => {
   const [moduleAssignments, setModuleAssignments] = useState([]);
   const [marks, setMarks] = useState([]);
   const [attendance, setAttendance] = useState([]);
+  const [attendanceSessionOpen, setAttendanceSessionOpen] = useState(false);
+  const [attendanceSession, setAttendanceSession] = useState(null);
   const [selectedClass, setSelectedClass] = useState('all');
   const [attendanceDate, setAttendanceDate] = useState(today);
   const [selectedStudentId, setSelectedStudentId] = useState('');
@@ -749,6 +752,7 @@ const TeacherDashboard = () => {
     api.get('/teacher/attendance', {
       params: {
         date: attendanceDate,
+        subject: attendanceSession?.subject || '',
         ...(selectedClass !== 'all' ? { class: selectedClass } : {})
       }
     })
@@ -766,7 +770,7 @@ const TeacherDashboard = () => {
         if (active) setAttendanceLoading(false);
       });
     return () => { active = false; };
-  }, [user, attendanceDate, selectedClass]);
+  }, [user, attendanceDate, selectedClass, attendanceSession?.subject]);
 
   const selectSection = (sectionName) => {
     setActiveSection(sectionName);
@@ -877,6 +881,7 @@ const TeacherDashboard = () => {
     try {
       const { data } = await api.post('/teacher/attendance/qr', {
         className: selectedClass,
+        subject: attendanceSession?.subject || '',
         date: attendanceDate
       });
       setAttendanceQr(data);
@@ -937,6 +942,7 @@ const TeacherDashboard = () => {
     try {
       const { data } = await api.post('/teacher/attendance', {
         date: attendanceDate,
+        subject: attendanceSession?.subject || '',
         records: attendance.map(({ _id, status, remarks }) => ({
           studentId: _id,
           status,
@@ -972,6 +978,7 @@ const TeacherDashboard = () => {
       const { data } = await api.get('/teacher/attendance', {
         params: {
           date: attendanceDate,
+          subject: attendanceSession?.subject || '',
           ...(selectedClass !== 'all' ? { class: selectedClass } : {})
         }
       });
@@ -1695,6 +1702,16 @@ const TeacherDashboard = () => {
 
         {activeSection === 'Take Attendance' && <section className={styles.singleSection}>
           <article className={styles.whiteCard} id="attendance">
+            <AttendanceSessionPicker
+              endpoint="/teacher/attendance/history"
+              classes={classes}
+              subjects={moduleAssignments.map((assignment) => ({ className: assignment.className, name: assignment.name }))}
+              active={attendanceSessionOpen}
+              activeSession={attendanceSession}
+              onSelect={(session) => { setAttendanceSession(session); setAttendanceDate(session.date); setSelectedClass(session.className); setAttendanceSessionOpen(true); setError(''); setNotice(''); }}
+              onBack={() => { setAttendanceSessionOpen(false); setAttendance([]); setNotice(''); }}
+            />
+            {attendanceSessionOpen && <>
             <div className={styles.cardHeader}>
               <h2 className={styles.cardTitle}><FaCalendarCheck /> Take Student Attendance</h2>
               <div className={styles.tableFilters}>
@@ -1810,6 +1827,7 @@ const TeacherDashboard = () => {
                 <FaRedo /> Reset
               </button>
             </div>
+            </>}
           </article>
 
         </section>}

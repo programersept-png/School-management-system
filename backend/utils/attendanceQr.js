@@ -19,13 +19,14 @@ const getToday = () => {
 
 const getSecret = () => process.env.ATTENDANCE_QR_SECRET || process.env.JWT_SECRET;
 
-const createAttendanceQrToken = ({ teacherId, className, date }) => {
+const createAttendanceQrToken = ({ teacherId, className, date, subject = '' }) => {
   const now = Math.floor(Date.now() / 1000);
   return jwt.sign({
     v: 1,
     purpose: PURPOSE,
     sub: String(teacherId),
     className,
+    subject,
     date,
     jti: crypto.randomBytes(16).toString('hex')
   }, getSecret(), {
@@ -51,6 +52,7 @@ const verifyAttendanceQrToken = (token) => {
     || typeof payload.className !== 'string'
     || !payload.className.trim()
     || payload.className.length > 50
+    || (payload.subject !== undefined && (typeof payload.subject !== 'string' || payload.subject.length > 100))
     || payload.date !== getToday()
     || typeof payload.jti !== 'string'
     || !payload.jti) {

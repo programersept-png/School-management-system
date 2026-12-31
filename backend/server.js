@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const { handleHomeworkUploadError } = require('./middleware/homeworkUpload');
+const ensureAttendanceSubjectIndex = require('./utils/ensureAttendanceSubjectIndex');
 require('dotenv').config();
 
 const PORT = Number(process.env.PORT || 5001);
@@ -59,6 +60,7 @@ const startServer = async () => {
   }
 
   await mongoose.connect(MONGO_URI);
+  await ensureAttendanceSubjectIndex();
   console.log('MongoDB connected successfully');
   return app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);

@@ -474,7 +474,8 @@ router.post('/attendance/check-in', async (req, res) => {
     const deanRecord = await Attendance.findOne({
       student: req.user.id,
       date,
-      source: 'dean_of_studies'
+      source: 'dean_of_studies',
+      subject: payload.subject || ''
     }).select('status remarks').lean();
     if (deanRecord) {
       return res.json({
@@ -484,7 +485,7 @@ router.post('/attendance/check-in', async (req, res) => {
         date: payload.date
       });
     }
-    const filter = { student: req.user.id, markedBy: payload.sub, date };
+    const filter = { student: req.user.id, markedBy: payload.sub, date, subject: payload.subject || '' };
     const existing = await Attendance.findOne(filter).select('status remarks').lean();
     if (existing) {
       return res.json({
@@ -501,6 +502,7 @@ router.post('/attendance/check-in', async (req, res) => {
           student: req.user.id,
           markedBy: payload.sub,
           date,
+          subject: payload.subject || '',
           status: 'Present',
           remarks: 'QR self check-in',
           markedByRole: 'teacher',

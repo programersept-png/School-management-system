@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import ProfilePictureEditor from '../components/ProfilePictureEditor';
 import api from '../services/api';
+import AttendanceSessionPicker from '../components/AttendanceSessionPicker';
 import PortalMessages from '../components/PortalMessages';
 import ParentSmsComposer from '../components/ParentSmsComposer';
 import NotificationBell from '../components/NotificationBell';
@@ -1000,6 +1001,9 @@ const getLocalDateValue = () => {
 
 const DeanDisciplineAttendance = () => {
   const [classes, setClasses] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [sessionOpen, setSessionOpen] = useState(false);
+  const [session, setSession] = useState(null);
   const [className, setClassName] = useState('');
   const [date, setDate] = useState(getLocalDateValue);
   const [roster, setRoster] = useState([]);
@@ -1017,6 +1021,7 @@ const DeanDisciplineAttendance = () => {
         if (!active) return;
         const availableClasses = Array.isArray(data.classes) ? data.classes : [];
         setClasses(availableClasses);
+        setSubjects(Array.isArray(data.subjects) ? data.subjects : []);
         setClassName((current) => current && availableClasses.includes(current) ? current : availableClasses[0] || '');
       })
       .catch((requestError) => {
@@ -1027,14 +1032,14 @@ const DeanDisciplineAttendance = () => {
   }, []);
 
   useEffect(() => {
-    if (!className || !date) {
+    if (!sessionOpen || !className || !date) {
       setRoster([]);
       return undefined;
     }
     let active = true;
     setLoadingRoster(true);
     setError('');
-    api.get('/dean-discipline/attendance', { params: { className, date } })
+    api.get('/dean-discipline/attendance', { params: { className, date, subject: session?.subject || '' } })
       .then(({ data }) => { if (active) setRoster(Array.isArray(data) ? data : []); })
       .catch((requestError) => {
         if (active) {
@@ -1044,7 +1049,7 @@ const DeanDisciplineAttendance = () => {
       })
       .finally(() => { if (active) setLoadingRoster(false); });
     return () => { active = false; };
-  }, [className, date, refreshKey]);
+  }, [className, date, refreshKey, session?.subject, sessionOpen]);
 
   const updateStudent = (studentId, field, value) => {
     setRoster((current) => current.map((student) => student._id === studentId
@@ -1071,7 +1076,7 @@ const DeanDisciplineAttendance = () => {
         status: student.attendance?.status || 'Present',
         remarks: student.attendance?.remarks || ''
       }));
-      const { data } = await api.post('/dean-discipline/attendance', { className, date, records });
+      const { data } = await api.post('/dean-discipline/attendance', { className, date, subject: session?.subject || '', records });
       setNotice(`${data.saved} attendance record(s) saved for ${className}.${data.notifiedHeadmasters ? ' The Headmaster has been notified.' : ''}`);
       setRefreshKey((current) => current + 1);
     } catch (requestError) {
@@ -1083,6 +1088,8 @@ const DeanDisciplineAttendance = () => {
 
   return (
     <article className={styles.whiteCard}>
+      <AttendanceSessionPicker endpoint="/dean-discipline/attendance/history" classes={classes} subjects={subjects} active={sessionOpen} activeSession={session} onSelect={(nextSession) => { setSession(nextSession); setClassName(nextSession.className); setDate(nextSession.date); setSessionOpen(true); setError(''); }} onBack={() => { setSessionOpen(false); setRoster([]); }} />
+      {sessionOpen && <>
       <CardHeading icon={<FaCalendarCheck />} title="Take class attendance" />
       <p className={styles.sectionDescription}>Choose a class and date, then record each student as present, absent, or late.</p>
       <div className={styles.filters}>
@@ -1119,6 +1126,7 @@ const DeanDisciplineAttendance = () => {
           </div>
         </form>
       ) : <EmptyState>{loadingClasses ? 'Loading classes…' : !classes.length ? 'No classes are available.' : className ? 'No students are enrolled in this class.' : 'Select a class to view its students.'}</EmptyState>}
+      </>}
     </article>
   );
 };

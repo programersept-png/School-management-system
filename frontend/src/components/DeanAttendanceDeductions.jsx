@@ -12,11 +12,12 @@ import {
   FaUsers
 } from 'react-icons/fa';
 import api from '../services/api';
+import AttendanceSessionPicker from './AttendanceSessionPicker';
 import styles from './DeanAttendanceDeductions.module.css';
 
 const ENDPOINT = '/dean-studies/attendance-deductions';
 const STATUSES = ['Present', 'Late', 'Absent'];
-const EMPTY_OPTIONS = { classes: [], assessments: [] };
+const EMPTY_OPTIONS = { classes: [], subjects: [], assessments: [] };
 
 const getDateKey = (date = new Date()) => (
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -35,6 +36,8 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState('');
   const [className, setClassName] = useState('');
+  const [sessionActive, setSessionActive] = useState(false);
+  const [session, setSession] = useState(null);
   const [date, setDate] = useState(getDateKey);
   const [assessmentId, setAssessmentId] = useState('');
   const [bulkStatus, setBulkStatus] = useState('Present');
@@ -63,7 +66,7 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
     setOptionsError('');
     api.get(`${ENDPOINT}/options`, { signal: controller.signal })
       .then(({ data }) => {
-        if (active) setOptions({ classes: data.classes || [], assessments: data.assessments || [] });
+        if (active) setOptions({ classes: data.classes || [], subjects: data.subjects || [], assessments: data.assessments || [] });
       })
       .catch((requestError) => {
         if (active && requestError.code !== 'ERR_CANCELED') {
@@ -80,7 +83,7 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
   }, [refreshKey, requestKey]);
 
   useEffect(() => {
-    if (!className) {
+    if (!className || !sessionActive) {
       setRoster(null);
       setEntries([]);
       setLoading(false);
@@ -90,7 +93,7 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
     let active = true;
     setLoading(true);
     setError('');
-    const params = { className, date };
+    const params = { className, date, subject: session?.subject || '' };
     if (assessmentId) params.assessmentId = assessmentId;
     api.get(`${ENDPOINT}/roster`, { params, signal: controller.signal })
       .then(({ data }) => {
@@ -114,15 +117,17 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
       active = false;
       controller.abort();
     };
-  }, [assessmentId, className, date, refreshKey, requestKey]);
+  }, [assessmentId, className, date, refreshKey, requestKey, session?.subject, sessionActive]);
 
   useEffect(() => {
     setConfirmed(false);
   }, [absentDeduction, assessmentId, entries, lateDeduction]);
 
   const assessments = useMemo(() => (
-    options.assessments.filter((assessment) => assessment.className === className)
-  ), [className, options.assessments]);
+    options.assessments.filter((assessment) => (
+      assessment.className === className && (!session?.subject || assessment.module === session.subject)
+    ))
+  ), [className, options.assessments, session?.subject]);
 
   const selectedAssessment = useMemo(() => (
     options.assessments.find((assessment) => assessment._id === assessmentId) || roster?.assessment || null
@@ -254,6 +259,7 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
     const payload = {
       className,
       date,
+      subject: session?.subject || '',
       records: entries.map((entry) => ({
         studentId: entry._id,
         status: entry.status,
@@ -292,8 +298,14 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
       </section>
 
       <section className={styles.panel} aria-labelledby="attendance-filters-title">
+        <AttendanceSessionPicker endpoint={`${ENDPOINT}/history`} classes={options.classes} subjects={options.subjects} active={sessionActive} activeSession={session} onSelect={(nextSession) => { setSession(nextSession); setClassName(nextSession.className); setDate(nextSession.date); setAssessmentId(''); setSessionActive(true); }} onBack={() => { setSessionActive(false); setRoster(null); setEntries([]); }} />
+        {sessionActive && <>
+        <div className={styles.registerHeader}>
+          <div><span>Class register</span><h3>Take student attendance</h3><p>{className} · {session?.subject || 'All subjects'} · {date}</p></div>
+          <span className={styles.registerIcon}><FaClipboardCheck /></span>
+        </div>
         <div className={styles.panelHeading}>
-          <div><FaFilter /><h4 id="attendance-filters-title">Choose a class and date</h4></div>
+          <div><FaFilter /><h4 id="attendance-filters-title">Register settings</h4></div>
           <span>{entries.length ? `${entries.length} student(s)` : 'No roster loaded'}</span>
         </div>
         <div className={styles.filters}>
@@ -309,6 +321,13 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
             <div className={styles.dateControl}><FaCalendarAlt /><input type="date" value={date} max={getDateKey()} onChange={(event) => { setDate(event.target.value); resetFeedback(); }} disabled={saving} /></div>
           </label>
           <label>
+            <span>Subject</span>
+            <select value={session?.subject || ''} onChange={(event) => { const subject = event.target.value; setSession((current) => ({ ...current, subject })); setAssessmentId(''); resetFeedback(); }} disabled={!className || optionsLoading || saving}>
+              <option value="">Choose a subject</option>
+              {options.subjects.filter((item) => item.className === className).map((item) => <option key={`${item.className}-${item.name}`} value={item.name}>{item.name}</option>)}
+            </select>
+          </label>
+          <label>
             <span>Assessment for deductions (optional)</span>
             <select value={assessmentId} onChange={(event) => handleAssessmentChange(event.target.value)} disabled={!className || optionsLoading || saving}>
               <option value="">Attendance only — no mark changes</option>
@@ -322,9 +341,10 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
         </div>
         {optionsError && <div className={styles.error} role="alert"><FaExclamationTriangle /><span>{optionsError}</span><button type="button" onClick={() => setRequestKey((value) => value + 1)}>Try again</button></div>}
         {!optionsError && !optionsLoading && !className && <p className={styles.hint}><FaInfoCircle /> Select a class to load its attendance roster.</p>}
+        </>}
       </section>
 
-      {className && (
+      {sessionActive && className && (
         <form className={styles.panel} onSubmit={saveAttendance} noValidate>
           <div className={styles.panelHeading}>
             <div><FaUsers /><h4>{className} attendance roster</h4></div>
@@ -338,7 +358,7 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
               <button type="button" className={styles.secondaryButton} onClick={markAllWithStatus} disabled={!entries.length || saving}>
                 <FaCheckCircle /> Mark all {bulkStatus.toLowerCase()}
               </button>
-              <button type="button" className={styles.secondaryButton} onClick={() => setRequestKey((value) => value + 1)} disabled={saving}><FaSyncAlt className={loading ? styles.spinning : ''} /> Reset changes</button>
+              <button type="button" className={styles.secondaryButton} onClick={() => setRequestKey((value) => value + 1)} disabled={saving}><FaSyncAlt className={loading ? styles.spinning : ''} /> Refresh roster</button>
             </div>
           </div>
           <p className={styles.bulkHint}>After applying a status, add any student-specific reason in that student&apos;s Remark field.</p>

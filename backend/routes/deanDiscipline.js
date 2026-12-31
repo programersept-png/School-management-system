@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const Incident = require('../models/Incident');
 const Mark = require('../models/Mark');
 const Attendance = require('../models/Attendance');
+const loadAttendanceSessionHistory = require('../utils/attendanceSessionHistory');
 const ConductMark = require('../models/ConductMark');
 const Notification = require('../models/Notification');
 const Message = require('../models/Message');
@@ -13,6 +14,7 @@ const Student = require('../models/Student');
 const User = require('../models/User');
 const Assessment = require('../models/Assessment');
 const SchoolClass = require('../models/SchoolClass');
+const ModuleAssignment = require('../models/ModuleAssignment');
 const ParentSmsDraft = require('../models/ParentSmsDraft');
 const { createDeductionSmsDrafts } = require('../utils/parentSmsDrafts');
 const { protect, authorize } = require('../middleware/authMiddleware');
@@ -94,25 +96,38 @@ const getAcademicYearForDate = (value) => {
 // @route GET /api/dean-discipline/attendance/options
 router.get('/attendance/options', async (req, res) => {
   try {
-    const [schoolClasses, studentClasses] = await Promise.all([
+    const [schoolClasses, studentClasses, assignments] = await Promise.all([
       SchoolClass.find().select('name').lean(),
-      Student.distinct('class')
+      Student.distinct('class'),
+      ModuleAssignment.find().populate('module', 'name').select('className module').lean()
     ]);
     const classesByName = new Map();
     [...schoolClasses.map((schoolClass) => schoolClass.name), ...studentClasses]
       .filter((name) => typeof name === 'string' && name.trim())
       .forEach((name) => classesByName.set(name.trim().toLowerCase(), name.trim()));
-    res.json({ classes: [...classesByName.values()].sort((left, right) => left.localeCompare(right)) });
+    res.json({
+      classes: [...classesByName.values()].sort((left, right) => left.localeCompare(right)),
+      subjects: assignments.filter((item) => item.module?.name).map((item) => ({ className: item.className, name: item.module.name }))
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
 
 // @route GET /api/dean-discipline/attendance?className=S1A&date=YYYY-MM-DD
+router.get('/attendance/history', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store').json(await loadAttendanceSessionHistory({ userId: req.user.id, role: 'dean_of_discipline' }));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.get('/attendance', async (req, res) => {
   const className = typeof req.query.className === 'string' ? req.query.className.trim() : '';
+  const subject = typeof req.query.subject === 'string' ? req.query.subject.trim() : '';
   const date = req.query.date || new Date().toISOString().slice(0, 10);
-  if (!className || className.length > 50 || !isAttendanceDateOnly(date)) {
+  if (!className || className.length > 50 || subject.length > 100 || !isAttendanceDateOnly(date)) {
     return res.status(400).json({ message: 'Choose a class and a valid attendance date.' });
   }
 
@@ -125,7 +140,8 @@ router.get('/attendance', async (req, res) => {
     const records = students.length ? await Attendance.find({
       markedBy: req.user.id,
       student: { $in: students.map((student) => student._id) },
-      date: { $gte: start, $lt: end }
+      date: { $gte: start, $lt: end },
+      subject
     }).select('student status remarks').lean() : [];
     const recordByStudent = new Map(records.map((record) => [String(record.student), record]));
 
@@ -148,8 +164,9 @@ router.post('/attendance', async (req, res) => {
   const className = typeof req.body?.className === 'string' ? req.body.className.trim() : '';
   const date = req.body?.date;
   const records = req.body?.records;
+  const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
   const statuses = ['Present', 'Absent', 'Late'];
-  if (!className || className.length > 50 || !isAttendanceDateOnly(date)
+  if (!className || className.length > 50 || subject.length > 100 || !isAttendanceDateOnly(date)
     || !Array.isArray(records) || records.length < 1 || records.length > 500) {
     return res.status(400).json({ message: 'Choose a class and date, then submit at least one student record.' });
   }
@@ -174,13 +191,14 @@ router.post('/attendance', async (req, res) => {
     const { start } = getAttendanceDayRange(date);
     await Attendance.bulkWrite(records.map((record) => ({
       updateOne: {
-        filter: { student: record.studentId, markedBy: req.user.id, date: start },
+        filter: { student: record.studentId, markedBy: req.user.id, date: start, subject },
         update: { $set: {
           student: record.studentId,
           markedBy: req.user.id,
           date: start,
           status: record.status,
           remarks: (record.remarks || '').trim(),
+          subject,
           markedByRole: 'dean_of_discipline',
           source: 'dean_of_discipline'
         } },

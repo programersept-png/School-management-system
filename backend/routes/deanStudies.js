@@ -11,6 +11,7 @@ const ModuleAssignment = require('../models/ModuleAssignment');
 const { ensureDefaultCompetencyCategories, getActiveCompetencyCategoriesForClass } = require('../utils/competencyCategories');
 const Assessment = require('../models/Assessment');
 const Attendance = require('../models/Attendance');
+const loadAttendanceSessionHistory = require('../utils/attendanceSessionHistory');
 const Incident = require('../models/Incident');
 const Message = require('../models/Message');
 const categorizeMessage = require('../utils/messageCategory');
@@ -731,7 +732,7 @@ router.get('/attendance', async (req, res) => {
 
 const serializeAttendanceAssessment = (assessment) => ({
   _id: assessment._id,
-  module: assessment.module,
+  module: assessment.module?.name || assessment.module,
   className: assessment.className,
   assessmentType: assessment.assessmentType,
   assessmentNumber: assessment.assessmentNumber,
@@ -766,18 +767,36 @@ const serializeRosterMark = (mark, attendance, assessmentId) => {
 };
 
 // @route GET /api/dean-studies/attendance-deductions/options
+router.get('/attendance-deductions/history', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store').json(await loadAttendanceSessionHistory({ userId: req.user.id, role: 'dean_of_studies' }));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.get('/attendance-deductions/options', async (req, res) => {
   try {
-    const [options, assessments] = await Promise.all([
+    const [options, assessments, assignments] = await Promise.all([
       getAcademicOptions(),
       Assessment.find()
         .select('module className assessmentType assessmentNumber title term maximumMarks deliveryMode status')
+        .populate('module', 'name')
         .sort({ className: 1, term: 1, createdAt: -1 })
         .limit(500)
-        .lean()
+        .lean(),
+      ModuleAssignment.find().populate('module', 'name').select('className module').sort({ className: 1 }).lean()
     ]);
+    const subjectsByClass = new Map();
+    assignments.forEach((assignment) => {
+      const name = assignment.module?.name?.trim();
+      if (!name) return;
+      const key = `${assignment.className.toLowerCase()}::${name.toLowerCase()}`;
+      if (!subjectsByClass.has(key)) subjectsByClass.set(key, { className: assignment.className, name });
+    });
     res.json({
       classes: options.classes,
+      subjects: [...subjectsByClass.values()].sort((left, right) => left.className.localeCompare(right.className) || left.name.localeCompare(right.name)),
       assessments: assessments.map(serializeAttendanceAssessment)
     });
   } catch (error) {
@@ -790,7 +809,9 @@ router.get('/attendance-deductions/roster', async (req, res) => {
   const className = cleanFilter(req.query.className, 50);
   const date = req.query.date || getDateKey();
   const assessmentId = typeof req.query.assessmentId === 'string' ? req.query.assessmentId.trim() : '';
+  const subject = typeof req.query.subject === 'string' ? req.query.subject.trim() : '';
   if (!className || !isDateOnly(date)
+    || subject.length > 100
     || (assessmentId && !mongoose.Types.ObjectId.isValid(assessmentId))) {
     return res.status(400).json({ message: 'Choose a class, a valid date, and a valid assessment if deductions are needed.' });
   }
@@ -808,6 +829,9 @@ router.get('/attendance-deductions/roster', async (req, res) => {
     if (assessment && assessment.className.toLowerCase() !== className.toLowerCase()) {
       return res.status(400).json({ message: 'The selected assessment belongs to another class.' });
     }
+    if (assessment && subject && String(assessment.module) !== subject) {
+      return res.status(400).json({ message: 'The selected assessment belongs to another subject.' });
+    }
 
     const students = await Student.find({ class: className })
       .select('name studentId class stream')
@@ -816,7 +840,7 @@ router.get('/attendance-deductions/roster', async (req, res) => {
     const studentIds = students.map((student) => student._id);
     const [records, marks] = await Promise.all([
       studentIds.length
-        ? Attendance.find({ student: { $in: studentIds }, date: { $gte: start, $lt: end } })
+        ? Attendance.find({ student: { $in: studentIds }, date: { $gte: start, $lt: end }, subject })
           .select('student status remarks source markedByRole updatedAt createdAt')
           .lean()
         : [],
@@ -881,9 +905,11 @@ router.post('/attendance-deductions', async (req, res) => {
   const className = typeof body.className === 'string' ? body.className.trim() : '';
   const date = body.date;
   const assessmentId = typeof body.assessmentId === 'string' ? body.assessmentId.trim() : '';
+  const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
   const records = body.records;
   const statuses = ['Present', 'Absent', 'Late'];
   if (!className || className.length > 50 || !isDateOnly(date)
+    || subject.length > 100
     || (assessmentId && !mongoose.Types.ObjectId.isValid(assessmentId))
     || !Array.isArray(records) || !records.length || records.length > 500) {
     return res.status(400).json({ message: 'Choose a class and valid date, then submit between 1 and 500 attendance records.' });
@@ -927,6 +953,9 @@ router.post('/attendance-deductions', async (req, res) => {
     if (assessmentId && !assessment) return res.status(404).json({ message: 'Assessment not found.' });
     if (assessment && assessment.className.toLowerCase() !== className.toLowerCase()) {
       return res.status(400).json({ message: 'The selected assessment belongs to another class.' });
+    }
+    if (assessment && subject && String(assessment.module) !== subject) {
+      return res.status(400).json({ message: 'The selected assessment belongs to another subject.' });
     }
     if (students.length !== studentIds.length) {
       return res.status(400).json({ message: 'One or more selected students do not belong to this class.' });
@@ -989,7 +1018,7 @@ router.post('/attendance-deductions', async (req, res) => {
 
     await Attendance.bulkWrite(records.map((record) => ({
       updateOne: {
-        filter: { student: record.studentId, markedBy: req.user.id, date: start },
+        filter: { student: record.studentId, markedBy: req.user.id, date: start, subject },
         update: {
           $set: {
             student: record.studentId,
@@ -998,7 +1027,8 @@ router.post('/attendance-deductions', async (req, res) => {
             source: 'dean_of_studies',
             date: start,
             status: record.status,
-            remarks: (record.remarks || '').trim()
+            remarks: (record.remarks || '').trim(),
+            subject
           }
         },
         upsert: true
@@ -1009,7 +1039,8 @@ router.post('/attendance-deductions', async (req, res) => {
       student: { $in: studentIds },
       markedBy: req.user.id,
       source: 'dean_of_studies',
-      date: start
+      date: start,
+      subject
     }).select('student status remarks').lean();
     const attendanceByStudent = new Map(savedAttendance.map((record) => [String(record.student), record]));
 

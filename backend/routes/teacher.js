@@ -24,6 +24,7 @@ const { protect, authorize } = require('../middleware/authMiddleware');
 const recordActivity = require('../utils/recordActivity');
 const { syncApprovedAdmissionsForClasses } = require('../utils/syncApprovedAdmissions');
 const { TOKEN_TTL_SECONDS, createAttendanceQrToken, getToday } = require('../utils/attendanceQr');
+const loadAttendanceSessionHistory = require('../utils/attendanceSessionHistory');
 const {
   getAdjustmentTotal,
   getDeductionTotal,
@@ -759,6 +760,14 @@ router.get('/dashboard', async (req, res) => {
   }
 });
 
+router.get('/attendance/history', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store').json(await loadAttendanceSessionHistory({ userId: req.user.id, role: 'teacher' }));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.get('/attendance', async (req, res) => {
   const date = req.query.date || new Date().toISOString().slice(0, 10);
   if (!isDateOnly(date)) {
@@ -768,6 +777,8 @@ router.get('/attendance', async (req, res) => {
     return res.status(400).json({ message: 'Class must be a valid class name', fields: { class: 'Select a valid class.' } });
   }
   const requestedClass = req.query.class?.trim();
+  const subject = typeof req.query.subject === 'string' ? req.query.subject.trim() : '';
+  if (subject.length > 100) return res.status(400).json({ message: 'Subject must be 100 characters or fewer.' });
 
   try {
     const assignedClasses = await getAssignedClassNames(req.user.id);
@@ -785,7 +796,8 @@ router.get('/attendance', async (req, res) => {
       ? await Attendance.find({
         markedBy: req.user.id,
         student: { $in: students.map((student) => student._id) },
-        date: { $gte: start, $lt: end }
+        date: { $gte: start, $lt: end },
+        subject
       }).select('student status remarks').lean()
       : [];
     const recordByStudent = new Map(records.map((record) => [String(record.student), record]));
@@ -807,6 +819,7 @@ router.get('/attendance', async (req, res) => {
 
 router.post('/attendance/qr', async (req, res) => {
   const className = typeof req.body?.className === 'string' ? req.body.className.trim() : '';
+  const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
   const date = req.body?.date;
 
   if (!isValidText(className, 50) || !isDateOnly(date)) {
@@ -822,12 +835,13 @@ router.post('/attendance/qr', async (req, res) => {
       return res.status(403).json({ message: 'You are not assigned to this class.' });
     }
 
-    const token = createAttendanceQrToken({ teacherId: req.user.id, className, date });
+    const token = createAttendanceQrToken({ teacherId: req.user.id, className, date, subject });
     res.set('Cache-Control', 'no-store').json({
       token,
       expiresAt: new Date(Date.now() + TOKEN_TTL_SECONDS * 1000).toISOString(),
       serverTime: new Date().toISOString(),
       className,
+      subject,
       date
     });
   } catch (error) {
@@ -840,6 +854,8 @@ router.post('/attendance', async (req, res) => {
     return res.status(400).json({ message: 'Attendance details are required', fields: { records: 'Submit valid attendance records.' } });
   }
   const { records, date = new Date().toISOString().slice(0, 10) } = req.body;
+  const subject = typeof req.body.subject === 'string' ? req.body.subject.trim() : '';
+  if (subject.length > 100) return res.status(400).json({ message: 'Subject must be 100 characters or fewer.' });
   const allowedStatuses = ['Present', 'Absent', 'Late'];
   const fields = {};
   if (!isDateOnly(date)) fields.date = 'Enter a valid YYYY-MM-DD date.';
@@ -882,7 +898,8 @@ router.post('/attendance', async (req, res) => {
         filter: {
           student: record.studentId,
           markedBy: req.user.id,
-          date: start
+          date: start,
+          subject
         },
         update: {
           $set: {
@@ -891,6 +908,7 @@ router.post('/attendance', async (req, res) => {
             date: start,
             status: record.status,
             remarks: (record.remarks || '').trim(),
+            subject,
             markedByRole: 'teacher',
             source: 'teacher'
           }
