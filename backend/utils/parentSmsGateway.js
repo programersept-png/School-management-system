@@ -184,4 +184,4 @@ const sendParentSmsBroadcast = async ({ recipients, broadcastId }) => {
   };
 };
 
-module.exports = { sendParentSmsBroadcast };
+module.exports = { normalizeRwandanPhone, sendParentSmsBroadcast };

@@ -999,6 +999,13 @@ const getLocalDateValue = () => {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
+const disciplineAttendanceTypes = [
+  { value: 'class', label: 'Class attendance' },
+  { value: 'prep', label: 'Prep attendance', subject: 'Prep attendance' },
+  { value: 'morning_prep', label: 'Morning prep (étude)', subject: 'Morning prep (étude)' },
+  { value: 'evening_prep', label: 'Evening prep (étude)', subject: 'Evening prep (étude)' }
+];
+
 const DeanDisciplineAttendance = () => {
   const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -1078,7 +1085,7 @@ const DeanDisciplineAttendance = () => {
         remarks: student.attendance?.remarks || ''
       }));
       const { data } = await api.post('/dean-discipline/attendance', { className, date, subject: session?.subject || '', records });
-      setNotice(`${data.saved} attendance record(s) saved for ${className}.${data.notifiedHeadmasters ? ' The Headmaster has been notified.' : ''}`);
+      setNotice(`${data.saved} attendance record(s) saved for ${className}${session?.subject ? ` (${session.subject})` : ''}.${data.notifiedHeadmasters ? ' The Headmaster has been notified.' : ''}`);
       setSessionOpen(false);
       setRoster([]);
       setHistoryRefreshKey((current) => current + 1);
@@ -1092,10 +1099,10 @@ const DeanDisciplineAttendance = () => {
 
   return (
     <article className={styles.whiteCard}>
-      <AttendanceSessionPicker endpoint="/dean-discipline/attendance/history" classes={classes} subjects={subjects} active={sessionOpen} activeSession={session} refreshKey={historyRefreshKey} onSelect={(nextSession) => { setNotice(''); setSession(nextSession); setClassName(nextSession.className); setDate(nextSession.date); setSessionOpen(true); setError(''); }} onBack={() => { setSessionOpen(false); setRoster([]); }} />
+      <AttendanceSessionPicker endpoint="/dean-discipline/attendance/history" classes={classes} subjects={subjects} sessionTypes={disciplineAttendanceTypes} active={sessionOpen} activeSession={session} refreshKey={historyRefreshKey} onSelect={(nextSession) => { setNotice(''); setSession(nextSession); setClassName(nextSession.className); setDate(nextSession.date); setSessionOpen(true); setError(''); }} onBack={() => { setSessionOpen(false); setRoster([]); }} />
       {notice && <p className={styles.successBanner} role="status">{notice}</p>}
       {sessionOpen && <>
-      <CardHeading icon={<FaCalendarCheck />} title="Take class attendance" />
+      <CardHeading icon={<FaCalendarCheck />} title={`Take attendance${session?.subject ? ` · ${session.subject}` : ''}`} />
       <p className={styles.sectionDescription}>Choose a class and date, then record each student as present, absent, or late.</p>
       <div className={styles.filters}>
         <label>Class<select required value={className} onChange={(event) => { setClassName(event.target.value); setNotice(''); }} disabled={loadingClasses || !classes.length}>

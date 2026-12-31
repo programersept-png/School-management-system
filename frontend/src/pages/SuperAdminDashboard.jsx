@@ -6,7 +6,7 @@ import api from '../services/api';
 import ProfilePictureEditor from '../components/ProfilePictureEditor';
 import styles from './SuperAdminDashboard.module.css';
 import {
-  FaBook, FaBuilding, FaCalendarAlt, FaChartBar, FaChevronDown, FaChevronUp, FaClock,
+  FaBook, FaBuilding, FaChartBar, FaChevronDown, FaChevronUp, FaClock,
   FaCog, FaDatabase, FaExclamationTriangle, FaFileAlt, FaGraduationCap, FaLayerGroup,
   FaPuzzlePiece, FaRedo, FaSearch, FaShieldAlt, FaTag, FaUserGraduate,
   FaUserTie, FaUsers, FaClipboardCheck, FaServer, FaCheck, FaTimes, FaTrash, FaPowerOff
@@ -42,6 +42,12 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 };
 
+const formatDateOnly = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+};
+
 const formatDuration = (seconds = 0) => {
   const totalMinutes = Math.floor(Number(seconds) / 60);
   const days = Math.floor(totalMinutes / 1440);
@@ -72,7 +78,10 @@ const SuperAdminDashboard = () => {
   const [pendingStaffStatusChange, setPendingStaffStatusChange] = useState(null);
   const [staffCreating, setStaffCreating] = useState(false);
   const [staffFormOpen, setStaffFormOpen] = useState(false);
-  const [staffForm, setStaffForm] = useState({ name: '', email: '', password: '', role: 'teacher' });
+  const [staffForm, setStaffForm] = useState({
+    name: '', email: '', password: '', role: 'teacher', dateOfBirth: '', phoneNumber: '',
+    province: '', district: '', sector: '', cell: '', village: ''
+  });
   const [staffRefreshKey, setStaffRefreshKey] = useState(0);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
@@ -200,7 +209,10 @@ const SuperAdminDashboard = () => {
     try {
       const { data } = await api.post('/super-admin/staff', staffForm);
       setStaff((current) => [data.staff, ...current]);
-      setStaffForm({ name: '', email: '', password: '', role: 'teacher' });
+      setStaffForm({
+        name: '', email: '', password: '', role: 'teacher', dateOfBirth: '', phoneNumber: '',
+        province: '', district: '', sector: '', cell: '', village: ''
+      });
       setStaffFormOpen(false);
       setStaffNotice(data.staff.role === 'teacher'
         ? `${data.staff.name}'s teacher account is awaiting Dean of Studies approval.`
@@ -379,7 +391,7 @@ const SuperAdminDashboard = () => {
           <div><span className={styles.sectionEyebrow}>Staff accounts</span><h2>Staff Management</h2><p>Manage staff access and create accounts. The Dean of Studies reviews teacher registrations.</p></div>
           <div className={styles.staffHeaderActions}>
             <button type="button" className={styles.refreshButton} onClick={() => setStaffRefreshKey((current) => current + 1)} disabled={staffLoading}><FaRedo /> Refresh</button>
-            <button type="button" className={styles.createStaffButton} onClick={() => setStaffFormOpen(true)}>Create staff</button>
+            <button type="button" className={styles.createStaffButton} onClick={() => { setStaffError(''); setStaffFormOpen(true); }}>Create staff</button>
           </div>
         </div>
         <div className={styles.smallBadge}>{pendingStaffCount} pending approval{pendingStaffCount === 1 ? '' : 's'}</div>
@@ -387,9 +399,10 @@ const SuperAdminDashboard = () => {
         {staffNotice && <p className={styles.staffNotice} role="status">{staffNotice}</p>}
         {staffLoading ? <p className={styles.emptyState}>Loading staff accounts…</p> : staff.length ? (
           <div className={styles.tableWrap}><table className={styles.userTable}>
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Approval</th><th>Access</th><th>Created</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Date of birth</th><th>Phone number</th><th>Place details</th><th>Role</th><th>Approval</th><th>Access</th><th>Created</th><th>Actions</th></tr></thead>
             <tbody>{staff.map((member) => <tr key={member._id}>
-              <td><strong>{member.name}</strong></td><td>{member.email}</td><td>{roleLabels[member.role] || member.role}</td>
+              <td><strong>{member.name}</strong></td><td>{member.email}</td><td>{formatDateOnly(member.dateOfBirth)}</td><td>{member.phoneNumber || '—'}</td>
+              <td>{[member.province, member.district, member.sector, member.cell, member.village].filter(Boolean).join(', ') || '—'}</td><td>{roleLabels[member.role] || member.role}</td>
               <td>{member.approvalStatus}</td><td>{member.isActive ? 'Active' : 'Inactive'}</td><td>{formatDate(member.createdAt)}</td>
               <td><div className={styles.staffActions}>
                 {member.role === 'teacher' && member.approvalStatus === 'Pending' && <span>Awaiting DOS approval</span>}
@@ -526,6 +539,19 @@ const SuperAdminDashboard = () => {
             <label>Full name<input required maxLength="120" value={staffForm.name} onChange={(event) => setStaffForm((current) => ({ ...current, name: event.target.value }))} /></label>
             <label>Email address<input type="email" required maxLength="254" value={staffForm.email} onChange={(event) => setStaffForm((current) => ({ ...current, email: event.target.value }))} /></label>
             <label>Initial password<input type="password" required minLength="8" maxLength="72" value={staffForm.password} onChange={(event) => setStaffForm((current) => ({ ...current, password: event.target.value }))} /><small>At least 8 characters.</small></label>
+            {staffError && <p className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {staffError}</p>}
+            <div className={styles.staffPersonalFields}>
+              <label>Date of birth<input type="date" required max={new Date().toISOString().slice(0, 10)} value={staffForm.dateOfBirth} onChange={(event) => setStaffForm((current) => ({ ...current, dateOfBirth: event.target.value }))} /></label>
+              <label>Phone number<input type="tel" inputMode="numeric" pattern="[0-9]{10}" minLength="10" maxLength="10" placeholder="10-digit phone number" required value={staffForm.phoneNumber} onChange={(event) => setStaffForm((current) => ({ ...current, phoneNumber: event.target.value.replace(/\D/g, '').slice(0, 10) }))} /></label>
+            </div>
+            <fieldset className={styles.staffLocationFields}>
+              <legend>Place details</legend>
+              {['province', 'district', 'sector', 'cell', 'village'].map((field) => (
+                <label key={field}>{field[0].toUpperCase() + field.slice(1)}
+                  <input required maxLength="120" value={staffForm[field]} onChange={(event) => setStaffForm((current) => ({ ...current, [field]: event.target.value }))} />
+                </label>
+              ))}
+            </fieldset>
             <div className={styles.dialogActions}><button type="button" className={styles.cancelButton} onClick={() => setStaffFormOpen(false)} disabled={staffCreating}>Cancel</button><button type="submit" className={styles.createStaffSubmit} disabled={staffCreating}>{staffCreating ? 'Adding…' : 'Add Staff'}</button></div>
           </form>
         </section>
@@ -565,13 +591,10 @@ const ActivityList = ({ items, expanded = false }) => (
   </div> : <p className={styles.emptyState}>No recent activity has been recorded.</p>
 );
 
-const emptyTradeForm = () => ({ name: '', department: '', levels: [], academicYears: [], classes: [], modules: [], competencyCategories: [] });
+const emptyTradeForm = () => ({ name: '', department: '', levels: [] });
 
 const TradeManagement = () => {
   const [trades, setTrades] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [modules, setModules] = useState([]);
-  const [competencies, setCompetencies] = useState([]);
   const [form, setForm] = useState({ ...emptyTradeForm(), customDepartment: '' });
   const [levelDraft, setLevelDraft] = useState('');
   const [editingId, setEditingId] = useState('');
@@ -586,13 +609,8 @@ const TradeManagement = () => {
     setLoading(true);
     setError('');
     try {
-      const [tradeResponse, optionResponse] = await Promise.all([
-        api.get('/super-admin/trades'), api.get('/super-admin/trades/options')
-      ]);
-      setTrades(tradeResponse.data.trades || []);
-      setClasses(optionResponse.data.classes || []);
-      setModules(optionResponse.data.modules || []);
-      setCompetencies(optionResponse.data.competencies || []);
+      const { data: tradeResponse } = await api.get('/super-admin/trades');
+      setTrades(tradeResponse.trades || []);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to load trade management.');
     } finally {
@@ -607,15 +625,6 @@ const TradeManagement = () => {
     setError('');
     setNotice('');
   };
-  const toggleAssociation = (key, value) => {
-    setForm((current) => ({
-      ...current,
-      [key]: current[key].includes(value) ? current[key].filter((item) => item !== value) : [...current[key], value]
-    }));
-    setError('');
-    setNotice('');
-  };
-
   const addLevel = () => {
     const level = levelDraft.trim();
     if (!level) return;
@@ -632,18 +641,9 @@ const TradeManagement = () => {
   };
 
   const departmentOptions = [...new Set(trades.map((trade) => trade.department).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const levelOptions = [...new Set([
-    ...classes.map((item) => item.name.match(/^L\d+/i)?.[0]).filter(Boolean),
-    ...trades.flatMap((trade) => trade.levels || [])
-  ])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  const levelOptions = [...new Set(trades.flatMap((trade) => trade.levels || []))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
   if (!levelOptions.length) levelOptions.push('L3', 'L4', 'L5', 'L6');
-  const yearOptions = [...new Set([
-    ...trades.flatMap((trade) => trade.academicYears || []),
-    ...[-1, 0, 1, 2].map((offset) => {
-      const firstYear = new Date().getFullYear() + offset;
-      return `${firstYear}-${firstYear + 1}`;
-    })
-  ])].sort((a, b) => a.localeCompare(b));
 
   const startEdit = (trade) => {
     setEditingId(trade._id);
@@ -653,11 +653,7 @@ const TradeManagement = () => {
       name: trade.name,
       department: trade.department,
       customDepartment: '',
-      levels: trade.levels || [],
-      academicYears: trade.academicYears || [],
-      classes: trade.classes || [],
-      modules: (trade.modules || []).map((module) => String(module._id || module)),
-      competencyCategories: (trade.competencyCategories || []).map((item) => String(item._id || item))
+      levels: trade.levels || []
     });
     setLevelDraft('');
     setError('');
@@ -666,14 +662,9 @@ const TradeManagement = () => {
 
   const submit = async (event) => {
     event.preventDefault();
-    const academicYears = form.academicYears;
     if (!form.name.trim() || (form.department === '__new__' ? !form.customDepartment.trim() : !form.department)
-      || !form.levels.length || !academicYears.length || !form.classes.length) {
-      setError('Complete the required trade name, department, levels, academic years, and classes.');
-      return;
-    }
-    if (academicYears.some((year) => !/^\d{4}-\d{4}$/.test(year))) {
-      setError('Enter academic years in YYYY-YYYY format, separated by commas.');
+      || !form.levels.length) {
+      setError('Enter a trade name, department, and at least one level.');
       return;
     }
     setSaving(true);
@@ -681,9 +672,7 @@ const TradeManagement = () => {
     setNotice('');
     const payload = {
       ...form,
-      department: form.department === '__new__' ? form.customDepartment.trim() : form.department,
-      levels: form.levels,
-      academicYears
+      department: form.department === '__new__' ? form.customDepartment.trim() : form.department
     };
     delete payload.customDepartment;
     try {
@@ -722,7 +711,7 @@ const TradeManagement = () => {
   return (
     <section className={styles.panel}>
       <div className={styles.directoryHeading}>
-        <div><span className={styles.sectionEyebrow}>Academic structure</span><h2>Trade Management</h2><p>Configure trades, departments, class levels, modules, and academic-year availability.</p></div>
+        <div><span className={styles.sectionEyebrow}>Academic structure</span><h2>Trade Management</h2><p>Create a trade with its department and levels. DOS assigns classes and modules in Module Assignments.</p></div>
         <button type="button" className={styles.refreshButton} onClick={load} disabled={loading}><FaRedo className={loading ? styles.spin : ''} /> Refresh</button>
       </div>
       {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
@@ -761,13 +750,8 @@ const TradeManagement = () => {
             </div>}
             <small>Choose a suggestion or enter a new level, then add it.</small>
           </div>
-          <label><span><FaCalendarAlt /> Academic Years <b>*</b></span><select value={form.academicYears[0] || ''} onChange={(event) => setField('academicYears', event.target.value ? [event.target.value] : [])} required><option value="">Select Academic Year</option>{yearOptions.map((year) => <option key={year} value={year}>{year}</option>)}</select></label>
         </div>
-        <div className={styles.tradeAssociations}>
-          <fieldset><legend><FaUsers /> Classes <b>*</b></legend>{classes.length ? classes.map((item) => <label key={item._id}><input type="checkbox" checked={form.classes.includes(item.name)} onChange={() => toggleAssociation('classes', item.name)} />{item.name}</label>) : <span>No classes have been created.</span>}</fieldset>
-          <fieldset><legend><FaPuzzlePiece /> Modules</legend>{modules.length ? modules.map((item) => <label key={item._id}><input type="checkbox" checked={form.modules.includes(String(item._id))} onChange={() => toggleAssociation('modules', String(item._id))} />{item.name}{item.code ? ` (${item.code})` : ''}</label>) : <span>No modules have been created.</span>}</fieldset>
-        <fieldset><legend><FaLayerGroup /> Competency Categories</legend>{competencies.length ? competencies.map((item) => <label key={item._id}><input type="checkbox" checked={form.competencyCategories.includes(String(item._id))} onChange={() => toggleAssociation('competencyCategories', String(item._id))} />{item.name}{item.active ? '' : ' (Inactive)'}</label>) : <span>No competency categories.</span>}</fieldset>
-        </div>
+        <p className={styles.tradeReportHelp}>DOS assigns classes and curriculum modules to each trade through Module Assignments. Those assignments feed teacher access and learner report cards.</p>
         <div className={styles.tradeFormActions}><button type="button" className={styles.tradeCancelButton} onClick={() => { setForm({ ...emptyTradeForm(), customDepartment: '' }); setEditingId(''); setFormOpen(false); setHistoryOpen(true); setError(''); }}>✕ Cancel</button><button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : '＋ Add New Trade'}</button></div>
       </form>}
       {!formOpen && <section className={styles.tradeHistorySection}>
@@ -777,7 +761,7 @@ const TradeManagement = () => {
         {historyOpen && (loading ? <p className={styles.emptyState}>Loading trades…</p> : trades.length ? <div className={styles.tradeList}>{trades.map((trade) => (
         <article className={styles.tradeCard} key={trade._id}>
           <div className={styles.tradeCardHeading}><div><strong>{trade.name}</strong><span>{trade.department} · {(trade.levels || []).join(', ') || 'No levels configured'}</span></div><span className={`${styles.tradeStatus} ${trade.active ? styles.tradeStatusActive : ''}`}>{trade.active ? 'Active' : 'Inactive'}</span></div>
-          <p>Classes: {(trade.classes || []).join(', ') || 'None'}<br />Academic years: {(trade.academicYears || []).join(', ') || 'None'}<br />Modules: {(trade.modules || []).map((item) => item.name).join(', ') || 'None'}</p>
+          <p>DOS assigns classes and modules for this trade through Module Assignments.</p>
           <div className={styles.tradeCardActions}><button type="button" className={styles.textAction} onClick={() => startEdit(trade)}>Edit</button><button type="button" className={styles.textAction} onClick={() => toggleActive(trade)}>{trade.active ? 'Deactivate' : 'Activate'}</button></div>
         </article>
         ))}</div> : <p className={styles.emptyState}>No trades have been added yet.</p>)}

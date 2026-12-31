@@ -137,6 +137,7 @@
 .healthGrid strong { color: #334765; font-size: 12px; }
 .schoolFacts > div { min-width: 0; padding: 13px; border: 1px solid #e8eef5; border-radius: 10px; background: #fafcff; }
 .tradeForm { margin-top: 14px; padding: 15px; border: 1px solid #bfd5fb; border-radius: 12px; background: linear-gradient(145deg, #fafdff, #f3f7ff); box-shadow: 0 6px 20px rgba(37, 99, 235, .07); }
+.tradeReportHelp { margin: 0 0 10px; padding: 9px 11px; border: 1px solid #c9defc; border-radius: 8px; background: #eff6ff; color: #315476; font-size: 9px; line-height: 1.55; }
 .tradeFormLaunch { display: grid; min-height: 178px; place-items: center; padding: 20px; border: 1px solid #e2e9f2; border-radius: 11px; background: #fff; }
 .tradeLaunchButton { min-width: 220px; min-height: 48px; padding: 12px 22px; border: 1px solid #2563eb; border-radius: 10px; background: #2563eb; color: #fff; font: inherit; font-size: 12px; font-weight: 850; text-transform: uppercase; box-shadow: 0 7px 16px rgba(37, 99, 235, .18); cursor: pointer; }
 .tradeLaunchButton:hover { border-color: #1d4ed8; background: #1d4ed8; transform: translateY(-1px); }
@@ -239,6 +240,10 @@
 .staffForm input:focus, .staffForm select:focus { outline: 3px solid rgba(37, 99, 235, .22); border-color: #2563eb; }
 .staffForm small { color: #64748b; font-size: 13px; font-weight: 400; }
 .staffForm .dialogActions { margin-top: 18px; }
+.staffPersonalFields, .staffLocationFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.staffLocationFields { min-width: 0; margin: 0; padding: 14px; border: 1px solid #dbe3ed; border-radius: 8px; }
+.staffLocationFields legend { padding: 0 6px; color: #334155; font-size: 13px; font-weight: 700; }
+.staffLocationFields label { min-width: 0; }
 .createStaffSubmit:disabled { opacity: .65; cursor: wait; }
 .staffActions { display: flex; flex-wrap: wrap; gap: 5px; }
 .staffActions button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 8px; border: 1px solid #d8e2ef; border-radius: 7px; background: #fff; color: #36577d; font: inherit; font-size: 9px; font-weight: 750; cursor: pointer; }
@@ -310,6 +315,7 @@
 :global(html[data-theme='dark']) .healthGrid > div,
 :global(html[data-theme='dark']) .dataRow,
 :global(html[data-theme='dark']) .activitySummary > div { border-color: var(--border-subtle); background: var(--surface-raised); }
+:global(html[data-theme='dark']) .tradeReportHelp { border-color: #28456d; background: #142844; color: #bdd2ed; }
 
 @media (max-width: 1100px) {
   .metricGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -333,7 +339,6 @@
   .activityPanel { grid-column: auto; }
   .filters { flex-direction: column; }
   .filters select { min-height: 38px; }
-  .staffForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
   .main { padding: 15px 12px 22px; }
@@ -348,6 +353,7 @@
   .schoolFacts { grid-template-columns: minmax(0, 1fr); }
   .tradeFields, .tradeAssociations { grid-template-columns: minmax(0, 1fr); }
   .tradeAssociations fieldset, .tradeAssociations fieldset:nth-child(2) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staffPersonalFields, .staffLocationFields { grid-template-columns: minmax(0, 1fr); }
   .tradeFormHeader { align-items: center; flex-direction: row; }
   .competencyFormRow { grid-template-columns: minmax(0, 1fr) auto; }
   .competencyFormRow label { grid-column: 1 / -1; }

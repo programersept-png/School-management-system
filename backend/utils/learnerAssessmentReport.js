@@ -52,6 +52,7 @@ const getSchoolDetails = async () => {
 
 const getClassReportSchool = (school, className, trades) => {
   const configuredLevels = [...new Set(trades.flatMap((trade) => trade.levels || []))];
+  const departments = [...new Set(trades.map((trade) => String(trade.department || '').trim()).filter(Boolean))];
   const classLevel = className.match(/^L\d+/i)?.[0];
   const matchingLevels = classLevel
     ? configuredLevels.filter((level) => level.toLowerCase() === classLevel.toLowerCase())
@@ -63,6 +64,7 @@ const getClassReportSchool = (school, className, trades) => {
   });
   return {
     ...school,
+    sector: departments.length ? departments.join(', ') : school.sector,
     trade: trades.length ? [...new Set(trades.map((trade) => trade.name))].join(', ') : school.trade,
     rqfLevel: rqfLevel.length ? [...new Set(rqfLevel)].join(', ') : school.rqfLevel
   };
@@ -552,7 +554,15 @@ const loadLearnerReport = async ({
   const visibleMarkFilter = await getVisibleStudentMarkFilter();
   const [assignments, classTrades, curriculumModules, marks, conductMarks, approvedCommentRecords, school, tradeCategories] = await Promise.all([
     ModuleAssignment.find({ className }).select('module competencySection weight').lean(),
-    Trade.find({ classes: className, active: true }).select('name levels modules').sort({ name: 1 }).lean(),
+    Trade.find({
+      classes: className,
+      active: true,
+      $or: [
+        { academicYears: academicYear },
+        { academicYears: { $exists: false } },
+        { academicYears: { $size: 0 } }
+      ]
+    }).select('name department levels modules').sort({ name: 1 }).lean(),
     Module.find().select('_id name code').sort({ name: 1 }).lean(),
     studentIds.length
       ? Mark.find({
@@ -576,7 +586,7 @@ const loadLearnerReport = async ({
         .lean()
       : Promise.resolve([]),
     getSchoolDetails(),
-    getActiveCompetencyCategoriesForClass(className)
+    getActiveCompetencyCategoriesForClass(className, academicYear)
   ]);
   const competencySections = [...new Set([
     ...tradeCategories.map((category) => category.name),

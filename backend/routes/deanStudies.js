@@ -8,6 +8,8 @@ const User = require('../models/User');
 const SchoolClass = require('../models/SchoolClass');
 const Module = require('../models/Module');
 const ModuleAssignment = require('../models/ModuleAssignment');
+const Trade = require('../models/Trade');
+const CompetencyCategory = require('../models/CompetencyCategory');
 const { ensureDefaultCompetencyCategories, getActiveCompetencyCategoriesForClass } = require('../utils/competencyCategories');
 const Assessment = require('../models/Assessment');
 const Attendance = require('../models/Attendance');
@@ -1498,10 +1500,11 @@ router.post('/modules', async (req, res) => {
 // @route GET /api/dean-studies/module-options
 router.get('/module-options', async (req, res) => {
   try {
-    const [teachers, schoolClasses, studentClasses] = await Promise.all([
+    const [teachers, schoolClasses, studentClasses, trades] = await Promise.all([
       User.find({ role: 'teacher', approvalStatus: { $in: ['Approved', null] }, isActive: { $ne: false } }).select('name email').sort({ name: 1 }).lean(),
       SchoolClass.find().select('name').sort({ name: 1 }).lean(),
-      Student.distinct('class')
+      Student.distinct('class'),
+      Trade.find({ active: true }).select('name department levels classes modules academicYears').populate('modules', 'name code').sort({ name: 1 }).lean()
     ]);
     const classesByName = new Map();
     [...schoolClasses.map(({ name }) => name), ...studentClasses]
@@ -1509,7 +1512,8 @@ router.get('/module-options', async (req, res) => {
       .forEach((name) => classesByName.set(name.trim().toLowerCase(), name.trim()));
     res.json({
       teachers,
-      classes: [...classesByName.values()].sort((left, right) => left.localeCompare(right))
+      classes: [...classesByName.values()].sort((left, right) => left.localeCompare(right)),
+      trades
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -1518,10 +1522,25 @@ router.get('/module-options', async (req, res) => {
 
 router.get('/competency-categories', async (req, res) => {
   const className = typeof req.query.className === 'string' ? req.query.className.trim() : '';
+  const tradeId = typeof req.query.tradeId === 'string' ? req.query.tradeId.trim() : '';
   if (!className || className.length > 50) return res.status(400).json({ message: 'Choose a valid class.' });
+  if (tradeId && !mongoose.Types.ObjectId.isValid(tradeId)) return res.status(400).json({ message: 'Choose a valid trade.' });
   try {
     await ensureDefaultCompetencyCategories();
-    const categories = await getActiveCompetencyCategoriesForClass(className);
+    let categories;
+    if (tradeId) {
+      const trade = await Trade.findOne({ _id: tradeId, active: true }).select('department competencyCategories').lean();
+      if (!trade) return res.status(404).json({ message: 'Active trade not found.' });
+      const departmentKey = String(trade.department || '').trim().toLowerCase();
+      const tradeCategoryIds = new Set((trade.competencyCategories || []).map(String));
+      categories = (await CompetencyCategory.find({ active: true }).sort({ name: 1 }).lean()).filter((category) => (
+        tradeCategoryIds.has(String(category._id))
+        || !(category.sectors || []).length
+        || (category.sectors || []).some((sector) => String(sector).trim().toLowerCase() === departmentKey)
+      ));
+    } else {
+      categories = await getActiveCompetencyCategoriesForClass(className);
+    }
     res.set('Cache-Control', 'no-store').json({ categories: categories.map(({ _id, name }) => ({ _id, name })) });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -1531,24 +1550,30 @@ router.get('/competency-categories', async (req, res) => {
 // @route POST /api/dean-studies/modules/:id/assignments
 router.post('/modules/:id/assignments', async (req, res) => {
   const { teacherId, className, competencySection } = req.body;
+  const tradeId = typeof req.body?.tradeId === 'string' ? req.body.tradeId.trim() : '';
   const weight = req.body.weight === undefined ? 10 : Number(req.body.weight);
   const normalizedClass = typeof className === 'string' ? className.trim() : '';
   if (!mongoose.Types.ObjectId.isValid(req.params.id)
     || !mongoose.Types.ObjectId.isValid(teacherId)
+    || (tradeId && !mongoose.Types.ObjectId.isValid(tradeId))
     || !normalizedClass || normalizedClass.length > 50
     || typeof competencySection !== 'string' || competencySection.trim().length > 100
     || !Number.isFinite(weight) || weight < 0.1 || weight > 10000) {
     return res.status(400).json({ message: 'Select a module, teacher, class, and competency section, and enter a module max weight greater than 0 and no more than 10000.' });
   }
   try {
-    const [module, teacher, schoolClasses, studentClasses] = await Promise.all([
+    const [module, teacher, schoolClasses, studentClasses, activeTradeCount] = await Promise.all([
       Module.findById(req.params.id).select('name'),
       User.findOne({ _id: teacherId, role: 'teacher', approvalStatus: { $in: ['Approved', null] }, isActive: { $ne: false } }).select('name email'),
       SchoolClass.find().select('name').lean(),
-      Student.distinct('class')
+      Student.distinct('class'),
+      Trade.countDocuments({ active: true })
     ]);
     if (!module) return res.status(404).json({ message: 'Module not found.' });
     if (!teacher) return res.status(404).json({ message: 'Teacher not found.' });
+    if (activeTradeCount && !tradeId) {
+      return res.status(400).json({ message: 'Select a configured trade before assigning this module.' });
+    }
     const validClasses = [...schoolClasses.map((item) => item.name), ...studentClasses];
     const canonicalClass = validClasses.find((name) => (
       typeof name === 'string' && name.trim().toLowerCase() === normalizedClass.toLowerCase()
@@ -1556,9 +1581,33 @@ router.post('/modules/:id/assignments', async (req, res) => {
     if (!canonicalClass) {
       return res.status(400).json({ message: 'Choose a class registered with the school.' });
     }
-    const availableCategories = await getActiveCompetencyCategoriesForClass(canonicalClass);
+    let trade = null;
+    if (tradeId) {
+      trade = await Trade.findOne({ _id: tradeId, active: true }).select('department levels classes competencyCategories').lean();
+      if (!trade) return res.status(400).json({ message: 'Choose an active trade.' });
+      const normalizeTradeLevel = (value) => String(value || '').match(/\d+/)?.[0] || String(value || '').replace(/\s+/g, '').toLowerCase();
+      const configuredLevels = (trade.levels || []).map(normalizeTradeLevel);
+      const classLevelValue = canonicalClass.match(/^L\s*\d+/i)?.[0];
+      const classLevel = classLevelValue ? normalizeTradeLevel(classLevelValue) : '';
+      const classIsAssigned = (trade.classes || []).some((name) => name.toLowerCase() === canonicalClass.toLowerCase());
+      if (configuredLevels.length && !classIsAssigned && (!classLevel || !configuredLevels.includes(classLevel))) {
+        return res.status(400).json({ message: 'Choose a class at one of the selected trade’s configured levels.' });
+      }
+    }
+    let availableCategories;
+    if (trade) {
+      const departmentKey = String(trade.department || '').trim().toLowerCase();
+      const tradeCategoryIds = new Set((trade.competencyCategories || []).map(String));
+      availableCategories = (await CompetencyCategory.find({ active: true }).lean()).filter((category) => (
+        tradeCategoryIds.has(String(category._id))
+        || !(category.sectors || []).length
+        || (category.sectors || []).some((sector) => String(sector).trim().toLowerCase() === departmentKey)
+      ));
+    } else {
+      availableCategories = await getActiveCompetencyCategoriesForClass(canonicalClass);
+    }
     if (!availableCategories.some((category) => category.name === competencySection)) {
-      return res.status(400).json({ message: 'Choose an active competency category assigned to this class’s sector or trade.' });
+      return res.status(400).json({ message: 'Choose an active competency category available to this trade’s department.' });
     }
     const assignment = await ModuleAssignment.findOneAndUpdate(
       { module: module._id, teacher: teacher._id, className: canonicalClass },
@@ -1569,6 +1618,11 @@ router.post('/modules/:id/assignments', async (req, res) => {
       { module: module._id, className: canonicalClass },
       { $set: { competencySection, weight } }
     );
+    if (trade) {
+      await Trade.updateOne({ _id: trade._id }, {
+        $addToSet: { classes: canonicalClass, modules: module._id }
+      });
+    }
     await recordActivity(req.user, {
       action: 'Module assigned to teacher',
       details: `${module.name} was assigned to ${teacher.name} for ${canonicalClass}.`,

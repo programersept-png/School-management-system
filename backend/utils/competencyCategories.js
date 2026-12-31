@@ -21,16 +21,19 @@ const ensureDefaultCompetencyCategories = async () => {
   }
 };
 
-const getActiveCompetencyCategoriesForClass = async (className) => {
+const getActiveCompetencyCategoriesForClass = async (className, academicYear = '') => {
   const normalize = (value) => String(value ?? '').trim().toLowerCase();
   const normalizedClassName = normalize(className);
   const [trades, activeCategories] = await Promise.all([
-    Trade.find().select('classes department competencyCategories active').lean(),
+    Trade.find().select('classes department competencyCategories academicYears active').lean(),
     CompetencyCategory.find({ active: true }).sort({ name: 1 }).lean()
   ]);
-  const classTrades = trades.filter((trade) => trade.active && (trade.classes || []).some((name) => normalize(name) === normalizedClassName));
+  const availableTrades = trades.filter((trade) => (
+    trade.active && (!academicYear || !(trade.academicYears || []).length || trade.academicYears.includes(academicYear))
+  ));
+  const classTrades = availableTrades.filter((trade) => (trade.classes || []).some((name) => normalize(name) === normalizedClassName));
   const classCategoryIds = new Set(classTrades.flatMap((trade) => trade.competencyCategories || []).map(String));
-  const tradeAssignedCategoryIds = new Set(trades.flatMap((trade) => trade.competencyCategories || []).map(String));
+  const tradeAssignedCategoryIds = new Set(availableTrades.flatMap((trade) => trade.competencyCategories || []).map(String));
   const classSectors = new Set(classTrades.map((trade) => normalize(trade.department)).filter(Boolean));
   return activeCategories.filter((category) => (
     classCategoryIds.has(String(category._id))

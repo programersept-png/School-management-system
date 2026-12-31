@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FaClipboardList,
   FaExclamationTriangle,
+  FaHistory,
   FaInfoCircle,
   FaMobileAlt,
   FaPaperPlane,
@@ -169,10 +170,12 @@ const getParentRecipients = (students) => {
       phone,
       name: student.parentGuardianName || 'Parent of ' + student.studentName,
       students: [],
-      studentIds: []
+      studentIds: [],
+      classNames: []
     };
     current.students.push(student.studentName);
     current.studentIds.push(String(student._id));
+    if (student.className && !current.classNames.includes(student.className)) current.classNames.push(student.className);
     recipients.set(key, current);
   });
   return [...recipients.values()].sort((left, right) => left.name.localeCompare(right.name));
@@ -197,6 +200,9 @@ const ParentSmsComposer = ({
   const [pendingClassName, setPendingClassName] = useState('');
   const [focusedDraftIds, setFocusedDraftIds] = useState([]);
   const [pendingDrafts, setPendingDrafts] = useState([]);
+  const [sentHistory, setSentHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [studentClassName, setStudentClassName] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
   const [studentId, setStudentId] = useState('');
@@ -252,6 +258,19 @@ const ParentSmsComposer = ({
     }
   }, [disciplineMode]);
 
+  const loadSentHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const { data } = await api.get('/parent-sms/history');
+      setSentHistory(Array.isArray(data?.history) ? data.history : []);
+    } catch (requestError) {
+      setHistoryError(requestError.response?.data?.message || 'Unable to load sent message history.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadContacts();
   }, [loadContacts]);
@@ -259,6 +278,10 @@ const ParentSmsComposer = ({
   useEffect(() => {
     if (disciplineMode || activeTab === 'pending') loadPendingDrafts();
   }, [activeTab, disciplineMode, loadPendingDrafts]);
+
+  useEffect(() => {
+    if (activeTab === 'history') loadSentHistory();
+  }, [activeTab, loadSentHistory]);
 
   useEffect(() => {
     if (!disciplineMode || !pendingRequest?.requestKey) return;
@@ -312,6 +335,7 @@ const ParentSmsComposer = ({
     try {
       const result = await sendParentSmsBroadcast({ scope, recipients: recipientsToSend, reportTerm });
       setBroadcastStatus({ type: result.status, message: result.message, recipientCount: result.recipientCount });
+      if (result.acceptedCount > 0) loadSentHistory();
       return result;
     } catch (requestError) {
       setBroadcastStatus({
@@ -326,7 +350,18 @@ const ParentSmsComposer = ({
 
   const handleBulkSend = async () => {
     const broadcastRecipients = visibleRecipients
-      .map((recipient) => ({ phone: recipient.phone, message: messageForRecipient(recipient) }))
+      .map((recipient) => ({
+        phone: recipient.phone,
+        message: messageForRecipient(recipient),
+        parentGuardianName: recipient.name,
+        studentNames: recipient.students,
+        studentIds: recipient.studentIds,
+        className: className || recipient.classNames.join(', '),
+        category: reportShareActive ? 'Report card' : 'School message',
+        language: 'custom',
+        sourceType: reportShareActive ? 'generated-report' : 'broadcast',
+        reportTerm: reportShareActive ? reportShareDraft?.term : ''
+      }))
       .filter((recipient) => recipient.phone && recipient.message);
     await sendGatewayMessages({
       scope: className ? { type: 'class', className } : { type: 'school' },
@@ -391,6 +426,14 @@ const ParentSmsComposer = ({
       if (!phoneKey) return;
       const current = recipientsByPhone.get(phoneKey) || { phone, message: '' };
       current.message = [current.message, getPendingMessage(draft)].filter(Boolean).join('\n\n');
+      current.parentGuardianName = current.parentGuardianName || draft.parentGuardianName || '';
+      current.studentNames = [...new Set([...(current.studentNames || []), draft.studentName].filter(Boolean))];
+      current.studentIds = [...new Set([...(current.studentIds || []), draft.studentId].filter(Boolean))];
+      current.className = current.className || draft.className || '';
+      current.category = [...new Set([...(current.category ? current.category.split(', ') : []), draft.category].filter(Boolean))].join(', ');
+      current.language = pendingSmsLanguage;
+      current.sourceType = drafts.every((item) => item.sourceType === 'generated-report') ? 'generated-report' : disciplineMode ? 'behaviour' : 'broadcast';
+      current.reportTerm = current.reportTerm || draft.reportTerm || '';
       recipientsByPhone.set(phoneKey, current);
     });
     const recipientsToSend = [...recipientsByPhone.values()];
@@ -655,7 +698,17 @@ const ParentSmsComposer = ({
                 className={styles.primaryButton}
                 disabled={!pendingSmsLanguage || broadcastStatus?.type === 'pending'}
                 onClick={() => sendGatewayMessages({
-                  recipientsToSend: [{ phone: selectedPhone, message: studentMessage }],
+                  recipientsToSend: [{
+                    phone: selectedPhone,
+                    message: studentMessage,
+                    parentGuardianName: selectedStudent.parentGuardianName || '',
+                    studentNames: [selectedStudent.studentName],
+                    studentIds: [String(selectedStudent._id)],
+                    className: selectedStudent.className || '',
+                    category,
+                    language: pendingSmsLanguage,
+                    sourceType: 'behaviour'
+                  }],
                   scope: { type: 'student', studentId: String(selectedStudent._id), className: selectedStudent.className }
                 })}
               ><FaPaperPlane /> {!pendingSmsLanguage ? 'Choose language first' : 'Send message'}</button>
@@ -696,7 +749,18 @@ const ParentSmsComposer = ({
                   className={styles.secondaryButton}
                   disabled={!smsMessage || broadcastStatus?.type === 'pending'}
                   onClick={() => sendGatewayMessages({
-                    recipientsToSend: [{ phone: recipient.phone, message: smsMessage }],
+                    recipientsToSend: [{
+                      phone: recipient.phone,
+                      message: smsMessage,
+                      parentGuardianName: recipient.name,
+                      studentNames: recipient.students,
+                      studentIds: recipient.studentIds,
+                      className: className || recipient.classNames.join(', '),
+                      category: reportShareActive ? 'Report card' : 'School message',
+                      language: 'custom',
+                      sourceType: reportShareActive ? 'generated-report' : 'broadcast',
+                      reportTerm: reportShareActive ? reportShareDraft?.term : ''
+                    }],
                     scope: { type: 'student', studentId: recipient.studentIds[0], className }
                   })}
                 ><FaPaperPlane /> Send message</button>

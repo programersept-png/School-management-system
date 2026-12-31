@@ -367,9 +367,9 @@ const DeanStudiesDashboard = () => {
   const [markSearch, setMarkSearch] = useState('');
   const [reportOptions, setReportOptions] = useState({ terms: [], classes: [], subjects: [] });
   const [modules, setModules] = useState([]);
-  const [moduleOptions, setModuleOptions] = useState({ teachers: [], classes: [] });
+  const [moduleOptions, setModuleOptions] = useState({ teachers: [], classes: [], trades: [] });
   const [moduleForm, setModuleForm] = useState({ name: '', code: '', description: '' });
-  const [assignmentForm, setAssignmentForm] = useState({ moduleId: '', teacherId: '', className: '', competencySection: '', weight: '10' });
+  const [assignmentForm, setAssignmentForm] = useState({ tradeId: '', moduleId: '', teacherId: '', className: '', competencySection: '', weight: '10' });
   const [availableCompetencyCategories, setAvailableCompetencyCategories] = useState([]);
   const [curriculumSaving, setCurriculumSaving] = useState(false);
   const [removingAssignmentId, setRemovingAssignmentId] = useState('');
@@ -461,7 +461,7 @@ const DeanStudiesDashboard = () => {
       return undefined;
     }
     let active = true;
-    api.get('/dean-studies/competency-categories', { params: { className: assignmentForm.className } })
+    api.get('/dean-studies/competency-categories', { params: { className: assignmentForm.className, tradeId: assignmentForm.tradeId } })
       .then(({ data }) => {
         if (!active) return;
         const categories = data.categories || [];
@@ -475,7 +475,7 @@ const DeanStudiesDashboard = () => {
       })
       .catch(() => { if (active) setAvailableCompetencyCategories([]); });
     return () => { active = false; };
-  }, [curriculumForm, assignmentForm.className]);
+  }, [curriculumForm, assignmentForm.className, assignmentForm.tradeId]);
 
   useEffect(() => {
     const expireSession = () => {
@@ -750,6 +750,7 @@ const DeanStudiesDashboard = () => {
     setCurriculumSaving(true);
     try {
       const { data } = await api.post(`/dean-studies/modules/${assignmentForm.moduleId}/assignments`, {
+        tradeId: assignmentForm.tradeId,
         teacherId: assignmentForm.teacherId,
         className: assignmentForm.className,
         competencySection: assignmentForm.competencySection,
@@ -772,10 +773,10 @@ const DeanStudiesDashboard = () => {
           }
           : module
       )));
-      setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: '', weight: '10' });
+      setAssignmentForm({ tradeId: '', moduleId: '', teacherId: '', className: '', competencySection: '', weight: '10' });
       setAvailableCompetencyCategories([]);
       setCurriculumForm('');
-      setCurriculumNotice('Module assigned to the teacher for the selected class.');
+      setCurriculumNotice('Module assigned to the teacher. The class and module are now linked to this trade.');
       setRefreshKey((value) => value + 1);
     } catch (error) {
       setCurriculumError(handleApiError(error, 'Unable to assign this module.'));
@@ -1305,6 +1306,19 @@ const DeanStudiesDashboard = () => {
   const renderCurriculum = () => {
     if (curriculumForm) {
       const creatingModule = curriculumForm === 'module';
+      const availableTrades = moduleOptions.trades || [];
+      const selectedTrade = availableTrades.find((trade) => String(trade._id) === assignmentForm.tradeId);
+      const availableAssignmentModules = selectedTrade ? modules : availableTrades.length ? [] : modules;
+      const normalizeTradeLevel = (value) => String(value || '').match(/\d+/)?.[0] || String(value || '').replace(/\s+/g, '').toLowerCase();
+      const selectedTradeLevels = (selectedTrade?.levels || []).map(normalizeTradeLevel);
+      const availableAssignmentClasses = selectedTrade
+        ? (moduleOptions.classes || []).filter((className) => {
+          if ((selectedTrade.classes || []).some((name) => name.toLowerCase() === className.toLowerCase())) return true;
+          if (!selectedTradeLevels.length) return true;
+          const classLevel = String(className).match(/^L\s*\d+/i)?.[0];
+          return Boolean(classLevel && selectedTradeLevels.includes(normalizeTradeLevel(classLevel)));
+        })
+        : availableTrades.length ? [] : moduleOptions.classes;
       return (
         <Panel title={creatingModule ? 'Add a curriculum module' : 'Assign a module to a teacher'} icon={creatingModule ? <FaPlus /> : <FaUserGraduate />} className={styles.focusedPanel}>
           {creatingModule ? (
@@ -1319,14 +1333,15 @@ const DeanStudiesDashboard = () => {
             </form>
           ) : (
             <form className={styles.stackedForm} onSubmit={handleAssignModule}>
-              <label>Module<select autoFocus className={styles.formControl} value={assignmentForm.moduleId} onChange={(event) => setAssignmentForm({ ...assignmentForm, moduleId: event.target.value, weight: getAssignedModuleWeight(event.target.value, assignmentForm.className) })} required disabled={!modules.length}><option value="">Select a module</option>{modules.map((module) => <option key={module._id} value={module._id}>{module.name} ({module.code})</option>)}</select></label>
+              <label>Trade<select autoFocus className={styles.formControl} value={assignmentForm.tradeId} onChange={(event) => setAssignmentForm({ ...assignmentForm, tradeId: event.target.value, moduleId: '', className: '', competencySection: '', weight: '10' })} required={availableTrades.length > 0} disabled={!availableTrades.length}><option value="">{availableTrades.length ? 'Select a trade' : 'No active trades configured'}</option>{availableTrades.map((trade) => <option key={trade._id} value={trade._id}>{trade.name} · {trade.levels?.join(', ') || 'All levels'}</option>)}</select><small>{availableTrades.length ? 'DOS chooses a class at one of this trade’s levels and assigns its modules here.' : 'Ask the Super Admin to configure a trade first.'}</small></label>
+              <label>Module<select className={styles.formControl} value={assignmentForm.moduleId} onChange={(event) => setAssignmentForm({ ...assignmentForm, moduleId: event.target.value, weight: getAssignedModuleWeight(event.target.value, assignmentForm.className) })} required disabled={!availableAssignmentModules.length}><option value="">{assignmentForm.tradeId ? availableAssignmentModules.length ? 'Select a curriculum module' : 'No curriculum modules are available' : availableTrades.length ? 'Select a trade first' : 'Select a module'}</option>{availableAssignmentModules.map((module) => <option key={module._id} value={module._id}>{module.name} ({module.code})</option>)}</select></label>
               <label>Teacher<select className={styles.formControl} value={assignmentForm.teacherId} onChange={(event) => setAssignmentForm({ ...assignmentForm, teacherId: event.target.value })} required disabled={!moduleOptions.teachers.length}><option value="">Select a teacher</option>{moduleOptions.teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.name} ({teacher.email})</option>)}</select></label>
-              <label>Class<select className={styles.formControl} value={assignmentForm.className} onChange={(event) => setAssignmentForm({ ...assignmentForm, className: event.target.value, competencySection: '', weight: getAssignedModuleWeight(assignmentForm.moduleId, event.target.value) })} required disabled={!moduleOptions.classes.length}><option value="">Select a class</option>{moduleOptions.classes.map((className) => <option key={className} value={className}>{className}</option>)}</select></label>
-              <label>Competency category<select className={styles.formControl} value={assignmentForm.competencySection} onChange={(event) => setAssignmentForm({ ...assignmentForm, competencySection: event.target.value })} required disabled={!availableCompetencyCategories.length}><option value="">{availableCompetencyCategories.length ? 'Select a category' : 'No active categories available'}</option>{availableCompetencyCategories.map((category) => <option key={category._id} value={category.name}>{category.name}</option>)}</select>{assignmentForm.className && !availableCompetencyCategories.length && <small>Ask the Super Admin to activate a category and make it available to this class’s sector or trade.</small>}</label>
+              <label>Class<select className={styles.formControl} value={assignmentForm.className} onChange={(event) => setAssignmentForm({ ...assignmentForm, className: event.target.value, competencySection: '', weight: getAssignedModuleWeight(assignmentForm.moduleId, event.target.value) })} required disabled={!availableAssignmentClasses.length}><option value="">{assignmentForm.tradeId ? availableAssignmentClasses.length ? 'Select a class' : 'No class matches this trade’s levels' : availableTrades.length ? 'Select a trade first' : 'Select a class'}</option>{availableAssignmentClasses.map((className) => <option key={className} value={className}>{className}</option>)}</select></label>
+              <label>Competency category<select className={styles.formControl} value={assignmentForm.competencySection} onChange={(event) => setAssignmentForm({ ...assignmentForm, competencySection: event.target.value })} required disabled={!availableCompetencyCategories.length}><option value="">{availableCompetencyCategories.length ? 'Select a category' : 'No active categories available'}</option>{availableCompetencyCategories.map((category) => <option key={category._id} value={category.name}>{category.name}</option>)}</select>{assignmentForm.className && !availableCompetencyCategories.length && <small>Ask the Super Admin to activate a category for this trade’s department.</small>}</label>
               <label>Module max weight<input className={styles.formControl} type="number" min="0.1" max="10000" step="0.1" value={assignmentForm.weight} onChange={(event) => setAssignmentForm({ ...assignmentForm, weight: event.target.value })} required /><small>Used as this module&apos;s maximum weight on each learner&apos;s midterm report. Existing module and class assignments load their saved weight.</small></label>
               <div className={styles.formActions}>
-                <button type="submit" className={styles.primaryButton} disabled={curriculumSaving || !modules.length || !moduleOptions.teachers.length || !moduleOptions.classes.length || !availableCompetencyCategories.length}>{curriculumSaving ? <FaSyncAlt className={styles.spinning} /> : <FaUserGraduate />} {curriculumSaving ? 'Saving…' : 'Save assignment'}</button>
-                <button type="button" className={styles.secondaryButton} disabled={curriculumSaving} onClick={() => { setCurriculumForm(''); setCurriculumError(''); setAssignmentForm({ moduleId: '', teacherId: '', className: '', competencySection: '', weight: '10' }); setAvailableCompetencyCategories([]); }}><FaTimes /> Cancel</button>
+                <button type="submit" className={styles.primaryButton} disabled={curriculumSaving || !availableAssignmentModules.length || !moduleOptions.teachers.length || !availableAssignmentClasses.length || !availableCompetencyCategories.length}>{curriculumSaving ? <FaSyncAlt className={styles.spinning} /> : <FaUserGraduate />} {curriculumSaving ? 'Saving…' : 'Save assignment'}</button>
+                <button type="button" className={styles.secondaryButton} disabled={curriculumSaving} onClick={() => { setCurriculumForm(''); setCurriculumError(''); setAssignmentForm({ tradeId: '', moduleId: '', teacherId: '', className: '', competencySection: '', weight: '10' }); setAvailableCompetencyCategories([]); }}><FaTimes /> Cancel</button>
               </div>
             </form>
           )}

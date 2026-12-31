@@ -210,7 +210,7 @@ router.get('/users', async (req, res) => {
 router.get('/staff', async (req, res) => {
   try {
     const staff = await User.find({ role: { $in: STAFF_ROLES } })
-      .select('name email role approvalStatus isActive createdAt')
+      .select('name email role dateOfBirth phoneNumber province district sector cell village approvalStatus isActive createdAt')
       .sort({ approvalStatus: 1, createdAt: -1 })
       .limit(500)
       .lean();
@@ -228,10 +228,35 @@ router.get('/staff', async (req, res) => {
 router.post('/staff', async (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  const { password, role } = req.body || {};
+  const {
+    password,
+    role,
+    dateOfBirth,
+    phoneNumber
+  } = req.body || {};
+  const normalizedDateOfBirth = typeof dateOfBirth === 'string' ? dateOfBirth.trim() : '';
+  const normalizedPhoneNumber = typeof phoneNumber === 'string' ? phoneNumber.trim() : '';
+  const placeDetails = Object.fromEntries(['province', 'district', 'sector', 'cell', 'village'].map((field) => [
+    field,
+    typeof req.body?.[field] === 'string' ? req.body[field].trim() : ''
+  ]));
   if (!name || name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254
     || typeof password !== 'string' || password.length < 8 || password.length > 72 || !STAFF_ROLES.includes(role)) {
     return res.status(400).json({ message: 'Enter a valid name, email, password, and staff role.' });
+  }
+  const parsedDateOfBirth = /^\d{4}-\d{2}-\d{2}$/.test(normalizedDateOfBirth)
+    ? new Date(`${normalizedDateOfBirth}T00:00:00.000Z`)
+    : null;
+  if (!parsedDateOfBirth || Number.isNaN(parsedDateOfBirth.getTime())
+    || parsedDateOfBirth.toISOString().slice(0, 10) !== normalizedDateOfBirth
+    || normalizedDateOfBirth > new Date().toISOString().slice(0, 10)) {
+    return res.status(400).json({ message: 'Enter a valid date of birth that is not in the future.' });
+  }
+  if (!/^\d{10}$/.test(normalizedPhoneNumber)) {
+    return res.status(400).json({ message: 'Enter a phone number with exactly 10 digits.' });
+  }
+  if (Object.values(placeDetails).some((value) => !value || value.length > 120)) {
+    return res.status(400).json({ message: 'Enter a province, district, sector, cell, and village using 120 characters or fewer each.' });
   }
 
   try {
@@ -247,6 +272,9 @@ router.post('/staff', async (req, res) => {
       email,
       password: await bcrypt.hash(password, 12),
       role,
+      dateOfBirth: parsedDateOfBirth,
+      phoneNumber: normalizedPhoneNumber,
+      ...placeDetails,
       approvalStatus: requiresDeanApproval ? 'Pending' : 'Approved',
       isActive: !requiresDeanApproval
     });
@@ -260,6 +288,13 @@ router.post('/staff', async (req, res) => {
       name: user.name,
       email: user.email,
       role: user.role,
+      dateOfBirth: user.dateOfBirth,
+      phoneNumber: user.phoneNumber,
+      province: user.province,
+      district: user.district,
+      sector: user.sector,
+      cell: user.cell,
+      village: user.village,
       approvalStatus: user.approvalStatus,
       isActive: user.isActive,
       createdAt: user.createdAt
@@ -287,7 +322,7 @@ router.patch('/staff/:staffId/approval', async (req, res) => {
       { _id: staffId, role: { $in: STAFF_ROLES } },
       { $set: { approvalStatus, isActive: approvalStatus === 'Approved' } },
       { new: true, runValidators: true }
-    ).select('name email role approvalStatus isActive createdAt');
+    ).select('name email role dateOfBirth phoneNumber province district sector cell village approvalStatus isActive createdAt');
     if (!staff) return res.status(404).json({ message: 'Staff account not found.' });
     await recordActivity(req.user, {
       action: `Staff account ${approvalStatus.toLowerCase()}`,
@@ -323,6 +358,13 @@ router.patch('/staff/:staffId/status', async (req, res) => {
       name: staff.name,
       email: staff.email,
       role: staff.role,
+      dateOfBirth: staff.dateOfBirth,
+      phoneNumber: staff.phoneNumber,
+      province: staff.province,
+      district: staff.district,
+      sector: staff.sector,
+      cell: staff.cell,
+      village: staff.village,
       approvalStatus: staff.approvalStatus,
       isActive: staff.isActive,
       createdAt: staff.createdAt
@@ -410,15 +452,6 @@ const resolveTradeDepartments = async (value) => {
   return resolved.every(Boolean) ? resolved : null;
 };
 
-const validateTradeReferences = async (classes, modules, competencies) => {
-  const [classCount, moduleCount, categoryCount] = await Promise.all([
-    SchoolClass.countDocuments({ name: { $in: classes } }),
-    Module.countDocuments({ _id: { $in: modules } }),
-    CompetencyCategory.countDocuments({ _id: { $in: competencies } })
-  ]);
-  return classCount === classes.length && moduleCount === modules.length && categoryCount === competencies.length;
-};
-
 router.get('/trades/options', async (req, res) => {
   try {
     await ensureDefaultCompetencyCategories();
@@ -446,32 +479,16 @@ router.post('/trades', async (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const department = typeof req.body?.department === 'string' ? req.body.department.trim() : '';
   const levels = normalizeTradeList(req.body?.levels, 50);
-  const classes = normalizeTradeList(req.body?.classes, 100);
-  const academicYears = normalizeTradeList(req.body?.academicYears, 9);
-  const modules = normalizeTradeList(req.body?.modules, 30);
-  const competencyCategories = normalizeTradeList(req.body?.competencyCategories, 30);
   if (!name || name.length > 120 || !department || department.length > 120
-    || !Array.isArray(req.body?.levels) || !levels.length
-    || !Array.isArray(req.body?.classes) || !classes.length
-    || !Array.isArray(req.body?.academicYears) || !academicYears.length
-    || academicYears.some((year) => !/^\d{4}-\d{4}$/.test(year))
-    || modules.some((id) => !mongoose.Types.ObjectId.isValid(id))
-    || competencyCategories.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
-    return res.status(400).json({ message: 'Enter a trade name and department, valid academic years, and valid modules.' });
+    || !Array.isArray(req.body?.levels) || !levels.length) {
+    return res.status(400).json({ message: 'Enter a trade name and department, and choose at least one level.' });
   }
   try {
-    if (!(await validateTradeReferences(classes, modules, competencyCategories))) {
-      return res.status(400).json({ message: 'Choose existing classes, modules, and active competency categories.' });
-    }
     const trade = await Trade.create({
       name,
       nameKey: name.toLowerCase(),
       department,
-      levels,
-      classes,
-      academicYears,
-      modules,
-      competencyCategories
+      levels
     });
     const populated = await Trade.findById(trade._id).populate('modules', 'name code').populate('competencyCategories', 'name active').lean();
     return res.status(201).json({ trade: populated });
@@ -486,25 +503,13 @@ router.patch('/trades/:tradeId', async (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const department = typeof req.body?.department === 'string' ? req.body.department.trim() : '';
   const levels = normalizeTradeList(req.body?.levels, 50);
-  const classes = normalizeTradeList(req.body?.classes, 100);
-  const academicYears = normalizeTradeList(req.body?.academicYears, 9);
-  const modules = normalizeTradeList(req.body?.modules, 30);
-  const competencyCategories = normalizeTradeList(req.body?.competencyCategories, 30);
   if (!name || name.length > 120 || !department || department.length > 120
-    || !Array.isArray(req.body?.levels) || !levels.length
-    || !Array.isArray(req.body?.classes) || !classes.length
-    || !Array.isArray(req.body?.academicYears) || !academicYears.length
-    || academicYears.some((year) => !/^\d{4}-\d{4}$/.test(year))
-    || modules.some((id) => !mongoose.Types.ObjectId.isValid(id))
-    || competencyCategories.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
-    return res.status(400).json({ message: 'Enter a trade name and department, valid academic years, and valid modules.' });
+    || !Array.isArray(req.body?.levels) || !levels.length) {
+    return res.status(400).json({ message: 'Enter a trade name and department, and choose at least one level.' });
   }
   try {
-    if (!(await validateTradeReferences(classes, modules, competencyCategories))) {
-      return res.status(400).json({ message: 'Choose existing classes, modules, and active competency categories.' });
-    }
     const trade = await Trade.findByIdAndUpdate(req.params.tradeId, {
-      name, nameKey: name.toLowerCase(), department, levels, classes, academicYears, modules, competencyCategories
+      name, nameKey: name.toLowerCase(), department, levels
     }, { new: true, runValidators: true }).populate('modules', 'name code').populate('competencyCategories', 'name active').lean();
     if (!trade) return res.status(404).json({ message: 'Trade not found.' });
     return res.json({ trade });

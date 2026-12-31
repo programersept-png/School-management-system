@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import Sidebar from '../components/Sidebar';
 import ProfilePictureEditor from '../components/ProfilePictureEditor';
-import TeacherAssignments from '../components/TeacherAssignments';
 import TeacherRegistrationCodes from '../components/TeacherRegistrationCodes';
 import ReportCommentGenerator from '../components/ReportCommentGenerator';
 import PortalMessages from '../components/PortalMessages';
@@ -588,7 +587,6 @@ const TeacherDashboard = () => {
     { name: 'Manage Marks', icon: <FaChartLine />, section: 'performance' },
     { name: 'Assessments', icon: <FaClipboardList />, section: 'marks' },
     { name: 'Conduct', icon: <FaUserCheck />, section: 'conduct' },
-    { name: 'Assignments', icon: <FaBookOpen />, section: 'assignments' },
     { name: 'My Classes', icon: <FaUsers />, section: 'classes' },
     { name: 'Registration Codes', icon: <FaKey />, section: 'registration-codes' },
     { name: 'Messages', icon: <FaEnvelope />, section: 'messages' },
@@ -977,9 +975,7 @@ const TeacherDashboard = () => {
       }
       setAttendanceDateError('');
       setAttendanceRecordsError('');
-      setNotice(data.message || 'Attendance saved successfully.');
-      setAttendanceSessionOpen(false);
-      setAttendance([]);
+      setNotice(`${data.message || 'Attendance saved successfully.'} This register stays open for further edits. Reset reloads the saved values.`);
       setAttendanceHistoryKey((value) => value + 1);
       window.setTimeout(() => setNotice(''), 4000);
     } catch (saveError) {
@@ -1599,7 +1595,6 @@ const TeacherDashboard = () => {
     'Manage Marks': 'Track student progress and compare results across terms and subjects.',
     Assessments: 'Create CAT and COCA assessments, enter marks, and correct saved scores with a short reason.',
     Conduct: 'Record conduct separately with original marks, reasoned adjustments, and report-card remarks.',
-    Assignments: 'Assign homework to a whole class or an individual student, with instructions or attachments.',
     'My Classes': 'Review your assigned modules and class teacher classes, and open a class register.',
     'Registration Codes': 'Create and share the code students use to register for your class.',
     Messages: 'Communicate with staff and students across your school.',
@@ -2587,12 +2582,6 @@ const TeacherDashboard = () => {
                 })}
               </div>
             )}
-          </section>
-        )}
-
-        {activeSection === 'Assignments' && (
-          <section className={styles.singleSection}>
-            <TeacherAssignments moduleAssignments={moduleAssignments} students={students} />
           </section>
         )}
 
