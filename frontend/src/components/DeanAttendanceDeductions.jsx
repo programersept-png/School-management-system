@@ -54,6 +54,7 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
   const [formError, setFormError] = useState('');
   const [rowErrors, setRowErrors] = useState({});
   const [requestKey, setRequestKey] = useState(0);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const statusRefs = useRef(new Map());
   const lateDeductionRef = useRef(null);
   const absentDeductionRef = useRef(null);
@@ -101,7 +102,7 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
         setRoster(data);
         setEntries((data.students || []).map((student) => ({
           ...student,
-          status: student.attendance?.status || '',
+          status: student.attendance?.status || 'Present',
           remarks: student.attendance?.remarks || ''
         })));
       })
@@ -195,8 +196,8 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
     resetFeedback();
   };
 
-  const markAllWithStatus = () => {
-    setEntries((current) => current.map((entry) => ({ ...entry, status: bulkStatus })));
+  const markAllWithStatus = (status = bulkStatus) => {
+    setEntries((current) => current.map((entry) => ({ ...entry, status })));
     resetFeedback();
   };
 
@@ -278,6 +279,11 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
         : '';
       setNotice(`${data.message}${skippedText}`);
       setRequestKey((value) => value + 1);
+      setSessionActive(false);
+      setRoster(null);
+      setEntries([]);
+      setHistoryRefreshKey((value) => value + 1);
+      window.setTimeout(() => setNotice(''), 4000);
       onSaved?.();
     } catch (saveError) {
       setFormError(getErrorMessage(saveError, 'Unable to save attendance and deductions.'));
@@ -298,7 +304,8 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
       </section>
 
       <section className={styles.panel} aria-labelledby="attendance-filters-title">
-        <AttendanceSessionPicker endpoint={`${ENDPOINT}/history`} classes={options.classes} subjects={options.subjects} active={sessionActive} activeSession={session} onSelect={(nextSession) => { setSession(nextSession); setClassName(nextSession.className); setDate(nextSession.date); setAssessmentId(''); setSessionActive(true); }} onBack={() => { setSessionActive(false); setRoster(null); setEntries([]); }} />
+        <AttendanceSessionPicker endpoint={`${ENDPOINT}/history`} classes={options.classes} subjects={options.subjects} active={sessionActive} activeSession={session} refreshKey={historyRefreshKey} onSelect={(nextSession) => { setNotice(''); setSession(nextSession); setClassName(nextSession.className); setDate(nextSession.date); setAssessmentId(''); setSessionActive(true); }} onBack={() => { setSessionActive(false); setRoster(null); setEntries([]); }} />
+        {notice && <p className={styles.success} role="status"><FaCheckCircle /> {notice}</p>}
         {sessionActive && <>
         <div className={styles.registerHeader}>
           <div><span>Class register</span><h3>Take student attendance</h3><p>{className} · {session?.subject || 'All subjects'} · {date}</p></div>
@@ -351,12 +358,12 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
             <div className={styles.headingActions}>
               <label className={styles.bulkStatusControl}>
                 <span>Set all students to</span>
-                <select aria-label="Bulk attendance status" value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value)} disabled={!entries.length || saving}>
+                <select aria-label="Bulk attendance status" value={bulkStatus} onChange={(event) => { setBulkStatus(event.target.value); markAllWithStatus(event.target.value); }} disabled={!entries.length || saving}>
                   {STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
                 </select>
               </label>
-              <button type="button" className={styles.secondaryButton} onClick={markAllWithStatus} disabled={!entries.length || saving}>
-                <FaCheckCircle /> Mark all {bulkStatus.toLowerCase()}
+              <button type="button" className={styles.secondaryButton} onClick={() => { setBulkStatus('Present'); markAllWithStatus('Present'); }} disabled={!entries.length || saving}>
+                <FaCheckCircle /> Mark all present
               </button>
               <button type="button" className={styles.secondaryButton} onClick={() => setRequestKey((value) => value + 1)} disabled={saving}><FaSyncAlt className={loading ? styles.spinning : ''} /> Refresh roster</button>
             </div>
@@ -443,7 +450,6 @@ const DeanAttendanceDeductions = ({ refreshKey = 0, onSaved }) => {
             </label>
           )}
           {formError && <p className={styles.error} role="alert"><FaExclamationTriangle /> {formError}</p>}
-          {notice && <p className={styles.success} role="status"><FaCheckCircle /> {notice}</p>}
           <div className={styles.actions}>
             <span><FaUserClock /> Saving updates the roster and linked deductions together.</span>
             <button type="submit" className={styles.primaryButton} disabled={saving || loading || !className || !entries.length}>

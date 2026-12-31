@@ -8,7 +8,7 @@ const localDate = () => {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
-const AttendanceSessionPicker = ({ endpoint, classes = [], subjects = [], onSelect, active = false, activeSession, onBack }) => {
+const AttendanceSessionPicker = ({ endpoint, classes = [], subjects = [], onSelect, active = false, activeSession, onBack, refreshKey = 0 }) => {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -29,7 +29,7 @@ const AttendanceSessionPicker = ({ endpoint, classes = [], subjects = [], onSele
     }
   }, [endpoint]);
 
-  useEffect(() => { loadHistory(); }, [loadHistory]);
+  useEffect(() => { loadHistory(); }, [loadHistory, refreshKey]);
 
   const selectSession = (session) => {
     setForm({ date: new Date(session.date).toISOString().slice(0, 10), className: session.className || '', subject: session.subject || '' });

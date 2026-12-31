@@ -192,6 +192,7 @@ const TeacherDashboard = () => {
   const [attendance, setAttendance] = useState([]);
   const [attendanceSessionOpen, setAttendanceSessionOpen] = useState(false);
   const [attendanceSession, setAttendanceSession] = useState(null);
+  const [attendanceHistoryKey, setAttendanceHistoryKey] = useState(0);
   const [selectedClass, setSelectedClass] = useState('all');
   const [attendanceDate, setAttendanceDate] = useState(today);
   const [selectedStudentId, setSelectedStudentId] = useState('');
@@ -955,6 +956,10 @@ const TeacherDashboard = () => {
       setAttendanceDateError('');
       setAttendanceRecordsError('');
       setNotice(data.message || 'Attendance saved successfully.');
+      setAttendanceSessionOpen(false);
+      setAttendance([]);
+      setAttendanceHistoryKey((value) => value + 1);
+      window.setTimeout(() => setNotice(''), 4000);
     } catch (saveError) {
       const serverFields = saveError.response?.data?.fields;
       if (serverFields?.date) setAttendanceDateError(serverFields.date);
@@ -1704,6 +1709,7 @@ const TeacherDashboard = () => {
           <article className={styles.whiteCard} id="attendance">
             <AttendanceSessionPicker
               endpoint="/teacher/attendance/history"
+              refreshKey={attendanceHistoryKey}
               classes={classes}
               subjects={moduleAssignments.map((assignment) => ({ className: assignment.className, name: assignment.name }))}
               active={attendanceSessionOpen}

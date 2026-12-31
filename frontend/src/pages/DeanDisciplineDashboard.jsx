@@ -1011,6 +1011,7 @@ const DeanDisciplineAttendance = () => {
   const [loadingRoster, setLoadingRoster] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -1078,7 +1079,10 @@ const DeanDisciplineAttendance = () => {
       }));
       const { data } = await api.post('/dean-discipline/attendance', { className, date, subject: session?.subject || '', records });
       setNotice(`${data.saved} attendance record(s) saved for ${className}.${data.notifiedHeadmasters ? ' The Headmaster has been notified.' : ''}`);
-      setRefreshKey((current) => current + 1);
+      setSessionOpen(false);
+      setRoster([]);
+      setHistoryRefreshKey((current) => current + 1);
+      window.setTimeout(() => setNotice(''), 4000);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to save attendance.');
     } finally {
@@ -1088,7 +1092,8 @@ const DeanDisciplineAttendance = () => {
 
   return (
     <article className={styles.whiteCard}>
-      <AttendanceSessionPicker endpoint="/dean-discipline/attendance/history" classes={classes} subjects={subjects} active={sessionOpen} activeSession={session} onSelect={(nextSession) => { setSession(nextSession); setClassName(nextSession.className); setDate(nextSession.date); setSessionOpen(true); setError(''); }} onBack={() => { setSessionOpen(false); setRoster([]); }} />
+      <AttendanceSessionPicker endpoint="/dean-discipline/attendance/history" classes={classes} subjects={subjects} active={sessionOpen} activeSession={session} refreshKey={historyRefreshKey} onSelect={(nextSession) => { setNotice(''); setSession(nextSession); setClassName(nextSession.className); setDate(nextSession.date); setSessionOpen(true); setError(''); }} onBack={() => { setSessionOpen(false); setRoster([]); }} />
+      {notice && <p className={styles.successBanner} role="status">{notice}</p>}
       {sessionOpen && <>
       <CardHeading icon={<FaCalendarCheck />} title="Take class attendance" />
       <p className={styles.sectionDescription}>Choose a class and date, then record each student as present, absent, or late.</p>
@@ -1104,7 +1109,6 @@ const DeanDisciplineAttendance = () => {
         {['Present', 'Absent', 'Late'].map((status) => <button key={status} type="button" className={`${styles.attendanceBulkButton} ${styles[`attendanceBulk${status}`]}`} onClick={() => setAllAttendanceStatuses(status)}>{status}</button>)}
       </div>}
       {error && <p className={styles.errorBanner} role="alert">{error}</p>}
-      {notice && <p className={styles.successBanner} role="status">{notice}</p>}
       {loadingRoster ? <p className={styles.loading}>Loading class attendance…</p> : roster.length ? (
         <form onSubmit={saveAttendance}>
           <div className={styles.tableWrap}><table className={styles.table}>
