@@ -2003,6 +2003,13 @@
 .studentActionError { border: 1px solid #fecaca; background: #fff1f2; color: #a62e36; }
 .studentActionNotice { border: 1px solid #a7f3d0; background: #effdf7; color: #087b58; }
 .studentConfirmBackdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 18px; background: rgba(15, 23, 42, .56); }
+.studentEditBackdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 18px; background: rgba(15, 23, 42, .62); }
+.studentEditDialog { width: min(100%, 980px); max-height: min(92vh, 980px); overflow: auto; box-sizing: border-box; padding: 24px; border: 1px solid #dbe3ed; border-radius: 16px; background: #fff; box-shadow: 0 24px 70px rgba(15, 23, 42, .3); }
+.studentEditHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.studentEditHeading h2 { margin: 0 0 5px; color: #1e3553; font-size: 21px; }
+.studentEditHeading p { margin: 0; color: #64748b; font-size: 13px; }
+.studentEditHeading > button { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font-size: 23px; cursor: pointer; }
+.studentEditHeading > button:disabled { cursor: wait; opacity: .6; }
 .studentConfirmDialog { width: min(100%, 520px); box-sizing: border-box; padding: 30px; border: 1px solid #dbe3ed; border-radius: 18px; background: #fff; box-shadow: 0 24px 70px rgba(15, 23, 42, .3); }
 .studentConfirmIcon { display: grid; width: 48px; height: 48px; place-items: center; margin-bottom: 14px; border-radius: 15px; font-size: 19px; }
 .studentConfirmDeleteIcon { background: #fff1f2; color: #dc2626; }
@@ -2363,7 +2370,8 @@
 :global(html[data-theme='dark']) .classRankingCard,
 :global(html[data-theme='dark']) .classRankingActions button,
 :global(html[data-theme='dark']) .studentDirectoryActions button,
-:global(html[data-theme='dark']) .studentConfirmCancel {
+:global(html[data-theme='dark']) .studentConfirmCancel,
+:global(html[data-theme='dark']) .studentEditHeading > button {
   border-color: var(--border-subtle);
   background: var(--surface-raised);
   color: var(--text-primary);
@@ -2382,6 +2390,19 @@
 :global(html[data-theme='dark']) .classRankingCard strong,
 :global(html[data-theme='dark']) .studentConfirmDialog h2 {
   color: var(--text-strong);
+}
+
+:global(html[data-theme='dark']) .studentEditDialog {
+  border-color: var(--border-subtle);
+  background: var(--surface);
+}
+
+:global(html[data-theme='dark']) .studentEditHeading h2 {
+  color: var(--text-strong);
+}
+
+:global(html[data-theme='dark']) .studentEditHeading p {
+  color: var(--text-muted);
 }
 
 :global(html[data-theme='dark']) .dashboardHeaderEyebrow,

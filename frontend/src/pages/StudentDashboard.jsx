@@ -322,6 +322,21 @@ const StudentDashboard = () => {
     [publishedReports, assessmentReportTerm]
   );
   const conductRecords = useMemo(() => data?.conductRecords || [], [data]);
+  const conductDeductionHistory = useMemo(() => conductRecords.flatMap((record) => {
+    const adjustments = record.adjustments || [];
+    const reversalsByAdjustment = new Map(adjustments
+      .filter((adjustment) => adjustment.reversesAdjustmentId)
+      .map((adjustment) => [String(adjustment.reversesAdjustmentId), adjustment]));
+    return adjustments
+      .filter((adjustment) => adjustment.sourceMarkDeductionId && Number(adjustment.delta) < 0)
+      .map((adjustment) => ({
+        ...adjustment,
+        _id: String(adjustment.sourceMarkDeductionId),
+        academicYear: record.academicYear,
+        term: record.term,
+        restored: Boolean(adjustment.reversedAt || reversalsByAdjustment.has(String(adjustment._id)))
+      }));
+  }).sort((left, right) => new Date(right.adjustedAt || 0) - new Date(left.adjustedAt || 0)), [conductRecords]);
   const attendance = data?.attendance || { records: [], counts: {}, total: 0, percentage: null };
   const messages = data?.messages || [];
   const incidents = data?.incidents || [];
@@ -828,6 +843,22 @@ const StudentDashboard = () => {
               <div className={styles.tableWrap}><table className={styles.table}>
                 <thead><tr><th>Date</th><th>Issue</th><th>Severity</th><th>Action taken</th></tr></thead>
                 <tbody>{incidents.length ? incidents.map((incident) => <tr key={incident._id}><td data-label="Date">{formatDate(incident.date)}</td><td data-label="Issue">{incident.issue}</td><td data-label="Severity"><span className={incident.severity === 'Serious' ? styles.absentBadge : styles.lateBadge}>{incident.severity}</span></td><td data-label="Action taken">{incident.actionTaken || 'Pending'}</td></tr>) : <tr><td colSpan="4" className={styles.emptyState}>No behaviour incidents have been recorded.</td></tr>}</tbody>
+              </table></div>
+            </article>
+            <article className={styles.whiteCard}>
+              <SectionHeading title="Behaviour mark deductions" description="Attendance and discipline deductions recorded by school staff." />
+              <div className={styles.tableWrap}><table className={styles.table}>
+                <thead><tr><th>Date</th><th>Academic year</th><th>Term</th><th>Marks deducted</th><th>Reason</th><th>Status</th></tr></thead>
+                <tbody>{conductDeductionHistory.length ? conductDeductionHistory.map((deduction) => (
+                  <tr key={deduction._id}>
+                    <td data-label="Date">{formatDate(deduction.adjustedAt)}</td>
+                    <td data-label="Academic year">{deduction.academicYear}</td>
+                    <td data-label="Term">{deduction.term}</td>
+                    <td data-label="Marks deducted">−{Math.abs(Number(deduction.delta))}</td>
+                    <td data-label="Reason">{deduction.reason}</td>
+                    <td data-label="Status">{deduction.restored ? 'Restored' : 'Active'}</td>
+                  </tr>
+                )) : <tr><td colSpan="6" className={styles.emptyState}>No behaviour mark deductions have been recorded.</td></tr>}</tbody>
               </table></div>
             </article>
           </>

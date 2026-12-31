@@ -62,24 +62,24 @@ const isValidPhone = (value) => {
   return typeof value === 'string' && /^\d{10}$/.test(value);
 };
 
-const validateAdmissionRecord = (value, { requirePlace = true } = {}) => {
+const validateAdmissionRecord = (value, { requirePlace = true, directoryMode = false } = {}) => {
   const errors = {};
   const dateOfBirth = typeof value.dateOfBirth === 'string' ? new Date(value.dateOfBirth) : new Date('invalid');
   if (!isValidPersonName(value.name)) errors.name = 'Enter a full name using letters, spaces, apostrophes, periods, or hyphens.';
-  if (!value.dateOfBirth || Number.isNaN(dateOfBirth.getTime()) || dateOfBirth > new Date()) {
+  if ((!directoryMode || value.dateOfBirth) && (!value.dateOfBirth || Number.isNaN(dateOfBirth.getTime()) || dateOfBirth > new Date())) {
     errors.dateOfBirth = 'Enter a valid date of birth that is not in the future.';
   }
-  if (!['Female', 'Male', 'Other'].includes(value.gender)) errors.gender = 'Select a gender.';
-  if (!isValidAcademicYear(value.academicYear)) errors.academicYear = 'Use YYYY or a consecutive range such as 2026-2027.';
+  if ((!directoryMode || value.gender) && !['Female', 'Male', 'Other'].includes(value.gender)) errors.gender = 'Select a gender.';
+  if ((!directoryMode || value.academicYear) && !isValidAcademicYear(value.academicYear)) errors.academicYear = 'Use YYYY or a consecutive range such as 2026-2027.';
   ['province', 'district', 'sector', 'cell', 'village'].forEach((field) => {
     const placeValue = typeof value[field] === 'string' ? value[field].trim() : '';
     if (placeValue.length > 120) errors[field] = 'Use 120 characters or fewer.';
     else if (requirePlace && !placeValue) errors[field] = `Enter the ${field}.`;
   });
-  if (!isValidPersonName(value.parentGuardianName)) errors.parentGuardianName = 'Enter a valid parent or guardian name.';
-  if (!isValidPhone(value.parentGuardianPhone)) errors.parentGuardianPhone = 'Enter a phone number with exactly 10 digits.';
+  if ((!directoryMode || value.parentGuardianName) && !isValidPersonName(value.parentGuardianName)) errors.parentGuardianName = 'Enter a valid parent or guardian name.';
+  if ((!directoryMode || value.parentGuardianPhone) && !isValidPhone(value.parentGuardianPhone)) errors.parentGuardianPhone = 'Enter a phone number with exactly 10 digits.';
   const address = typeof value.address === 'string' ? value.address.trim() : '';
-  if (address.length < 3 || address.length > 500) errors.address = 'Enter a home address between 3 and 500 characters.';
+  if ((!directoryMode || address) && (address.length < 3 || address.length > 500)) errors.address = 'Enter a home address between 3 and 500 characters.';
   if (typeof value.academicRecords !== 'string' || value.academicRecords.length > 4000) {
     errors.academicRecords = 'Use at most 4,000 characters for academic records or notes.';
   }
@@ -117,7 +117,7 @@ const exportCsv = (records) => {
   URL.revokeObjectURL(link.href);
 };
 
-export const AdmissionRecordForm = ({ value, onChange, classes, onSubmit, submitLabel, submitting, onCancel, editMode = false }) => {
+export const AdmissionRecordForm = ({ value, onChange, classes, onSubmit, submitLabel, submitting, onCancel, editMode = false, directoryMode = false }) => {
   const [fieldErrors, setFieldErrors] = useState({});
   const setField = (field, fieldValue) => onChange((current) => ({ ...current, [field]: fieldValue }));
   const updateField = (field, fieldValue) => {
@@ -137,7 +137,7 @@ export const AdmissionRecordForm = ({ value, onChange, classes, onSubmit, submit
     'aria-describedby': fieldErrors[field] ? `admission-${field}-error` : undefined
   });
   const handleFormSubmit = (event) => {
-    const nextErrors = validateAdmissionRecord(value, { requirePlace: !editMode });
+    const nextErrors = validateAdmissionRecord(value, { requirePlace: !editMode, directoryMode });
     setFieldErrors(nextErrors);
     const firstInvalidField = Object.keys(nextErrors)[0];
     if (firstInvalidField) {
@@ -159,25 +159,25 @@ export const AdmissionRecordForm = ({ value, onChange, classes, onSubmit, submit
           {fieldError('name')}
         </label>
         <label>Date of birth
-          <input data-admission-field="dateOfBirth" required type="date" max={new Date().toISOString().slice(0, 10)} value={value.dateOfBirth ? value.dateOfBirth.slice(0, 10) : ''} onChange={(event) => updateField('dateOfBirth', event.target.value)} {...fieldValidationProps('dateOfBirth')} />
+          <input data-admission-field="dateOfBirth" required={!directoryMode} type="date" max={new Date().toISOString().slice(0, 10)} value={value.dateOfBirth ? value.dateOfBirth.slice(0, 10) : ''} onChange={(event) => updateField('dateOfBirth', event.target.value)} {...fieldValidationProps('dateOfBirth')} />
           {fieldError('dateOfBirth')}
         </label>
         <label>Gender
-          <select data-admission-field="gender" required value={value.gender} onChange={(event) => updateField('gender', event.target.value)} {...fieldValidationProps('gender')}>
+          <select data-admission-field="gender" required={!directoryMode} value={value.gender} onChange={(event) => updateField('gender', event.target.value)} {...fieldValidationProps('gender')}>
             <option value="">Select gender</option><option>Female</option><option>Male</option><option>Other</option>
           </select>
           {fieldError('gender')}
         </label>
         <label>Academic year
-          <input data-admission-field="academicYear" required maxLength="20" placeholder="e.g. 2026" value={value.academicYear} onChange={(event) => updateField('academicYear', event.target.value)} {...fieldValidationProps('academicYear')} />
+          <input data-admission-field="academicYear" required={!directoryMode} maxLength="20" placeholder="e.g. 2026" value={value.academicYear} onChange={(event) => updateField('academicYear', event.target.value)} {...fieldValidationProps('academicYear')} />
           {fieldError('academicYear')}
         </label>
         <label>Parent / guardian name
-          <input data-admission-field="parentGuardianName" required maxLength="120" value={value.parentGuardianName} onChange={(event) => updateField('parentGuardianName', event.target.value)} {...fieldValidationProps('parentGuardianName')} />
+          <input data-admission-field="parentGuardianName" required={!directoryMode} maxLength="120" value={value.parentGuardianName} onChange={(event) => updateField('parentGuardianName', event.target.value)} {...fieldValidationProps('parentGuardianName')} />
           {fieldError('parentGuardianName')}
         </label>
         <label>Parent / guardian phone
-          <input data-admission-field="parentGuardianPhone" required type="tel" inputMode="numeric" pattern="[0-9]{10}" minLength="10" maxLength="10" placeholder="10-digit phone number" value={value.parentGuardianPhone} onChange={(event) => updateField('parentGuardianPhone', event.target.value.replace(/\D/g, '').slice(0, 10))} {...fieldValidationProps('parentGuardianPhone')} />
+          <input data-admission-field="parentGuardianPhone" required={!directoryMode} type="tel" inputMode="numeric" pattern="[0-9]{10}" minLength={directoryMode ? undefined : 10} maxLength="10" placeholder="10-digit phone number" value={value.parentGuardianPhone} onChange={(event) => updateField('parentGuardianPhone', event.target.value.replace(/\D/g, '').slice(0, 10))} {...fieldValidationProps('parentGuardianPhone')} />
           {fieldError('parentGuardianPhone')}
         </label>
         <label>Parent / guardian email <span className={styles.optional}>Optional</span>
@@ -190,7 +190,7 @@ export const AdmissionRecordForm = ({ value, onChange, classes, onSubmit, submit
           </select>
         </label>
         <label className={styles.fullWidth}>Home address
-          <textarea data-admission-field="address" required maxLength="500" rows="2" value={value.address} onChange={(event) => updateField('address', event.target.value)} {...fieldValidationProps('address')} />
+          <textarea data-admission-field="address" required={!directoryMode} maxLength="500" rows="2" value={value.address} onChange={(event) => updateField('address', event.target.value)} {...fieldValidationProps('address')} />
           {fieldError('address')}
         </label>
         <fieldset className={`${styles.placeDetails} ${styles.fullWidth}`}>
@@ -216,7 +216,7 @@ export const AdmissionRecordForm = ({ value, onChange, classes, onSubmit, submit
           {fieldError('academicRecords')}
         </label>
       </div>
-      <fieldset className={styles.documents}>
+      {!directoryMode && <fieldset className={styles.documents}>
         <legend>Document verification</legend>
         <p>Mark documents that have been received and verified.</p>
         <div className={styles.documentList}>
@@ -230,8 +230,8 @@ export const AdmissionRecordForm = ({ value, onChange, classes, onSubmit, submit
             );
           })}
         </div>
-      </fieldset>
-      {editMode && (
+      </fieldset>}
+      {editMode && !directoryMode && (
         <label className={styles.statusField}>Admission status
           <select value={value.admissionStatus} onChange={(event) => setField('admissionStatus', event.target.value)}>
             <option>Pending</option><option>Approved</option><option>Rejected</option>
@@ -371,6 +371,7 @@ const AdmissionDashboard = () => {
       const { data } = await api.patch(`/admission/records/${editing._id}`, editing);
       updateRecord(data);
       setEditing(null);
+      setRefreshKey((current) => current + 1);
       setSuccess(`Admission record ${data.admissionNumber} updated.`);
     } catch (requestError) {
       showError(requestError, 'Unable to update this admission record.');
@@ -382,6 +383,7 @@ const AdmissionDashboard = () => {
     try {
       const { data } = await api.patch(`/admission/records/${id}`, updates);
       updateRecord(data);
+      setRefreshKey((current) => current + 1);
       setSuccess(successMessage(data));
     } catch (requestError) {
       showError(requestError, 'Unable to update this admission record.');

@@ -1209,22 +1209,8 @@ const DeanDisciplineAttendance = ({ onParentSmsPrepared }) => {
                     {['Present', 'Absent', 'Late'].map((status) => <option key={status} value={status}>{status}</option>)}
                   </select></td>
                   <td><input className={styles.attendanceRemark} aria-label={`Remarks for ${student.name}`} maxLength="250" value={student.attendance?.remarks || ''} onChange={(event) => updateStudent(student._id, 'remarks', event.target.value)} placeholder="Optional remark" /></td>
-                  <td><button type="button" className={styles.attendanceDeductionButton} aria-expanded={behaviorDeductionStudentId === String(student._id)} onClick={() => behaviorDeductionStudentId === String(student._id) ? setBehaviorDeductionStudentId('') : openBehaviorDeduction(student)} disabled={behaviorDeductionSaving}>Deduct behaviour marks</button></td>
+                  <td><button type="button" className={styles.attendanceDeductionButton} onClick={() => openBehaviorDeduction(student)} disabled={behaviorDeductionSaving}>Deduct behaviour marks</button></td>
                 </tr>
-                {behaviorDeductionStudentId === String(student._id) && <tr><td colSpan="5" className={styles.attendanceDeductionCell}>
-                  <div className={styles.attendanceDeductionForm}>
-                    <strong>Deduct from {student.name}&apos;s conduct score</strong>
-                    <label>Term<select value={behaviorDeductionTerm} onChange={(event) => setBehaviorDeductionTerm(event.target.value)} disabled={behaviorDeductionSaving}>{['Term 1', 'Term 2', 'Term 3'].map((termName) => <option key={termName}>{termName}</option>)}</select></label>
-                    <label>Academic year<input maxLength="9" pattern="\\d{4}-\\d{4}" placeholder="2026-2027" value={behaviorDeductionYear} onChange={(event) => setBehaviorDeductionYear(event.target.value)} disabled={behaviorDeductionSaving} /></label>
-                    <label>Marks to deduct<input type="number" min="0.01" max="40" step="0.01" value={behaviorDeductionPoints} onChange={(event) => setBehaviorDeductionPoints(event.target.value)} disabled={behaviorDeductionSaving} /></label>
-                    <label className={styles.attendanceDeductionReason}>Reason<textarea maxLength="500" rows="2" value={behaviorDeductionReason} onChange={(event) => setBehaviorDeductionReason(event.target.value)} disabled={behaviorDeductionSaving} /></label>
-                    {behaviorDeductionError && <p className={styles.errorBanner} role="alert">{behaviorDeductionError}</p>}
-                    <div className={styles.attendanceDeductionActions}>
-                      <button type="button" className={styles.secondaryButton} onClick={() => { setBehaviorDeductionStudentId(''); setBehaviorDeductionError(''); }} disabled={behaviorDeductionSaving}>Cancel</button>
-                      <button type="button" className={styles.primaryButton} onClick={() => applyBehaviorDeduction(student)} disabled={behaviorDeductionSaving}>{behaviorDeductionSaving ? 'Saving…' : 'Deduct marks and queue parent SMS'}</button>
-                    </div>
-                  </div>
-                </td></tr>}
               </React.Fragment>
             ))}</tbody>
           </table></div>
@@ -1235,6 +1221,45 @@ const DeanDisciplineAttendance = ({ onParentSmsPrepared }) => {
         </form>
       ) : <EmptyState>{loadingClasses ? 'Loading classes…' : !classes.length ? 'No classes are available.' : className ? 'No students are enrolled in this class.' : 'Select a class to view its students.'}</EmptyState>}
       </>}
+      {behaviorDeductionStudentId && (() => {
+        const student = roster.find((item) => String(item._id) === behaviorDeductionStudentId);
+        if (!student) return null;
+        return (
+          <div className={styles.dialogBackdrop} role="presentation" onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !behaviorDeductionSaving) setBehaviorDeductionStudentId('');
+          }}>
+            <section
+              className={`${styles.modal} ${styles.attendanceDeductionDialog}`}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="attendance-deduction-title"
+              aria-describedby="attendance-deduction-description"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && !behaviorDeductionSaving) setBehaviorDeductionStudentId('');
+              }}
+            >
+              <h2 id="attendance-deduction-title">Deduct behaviour marks</h2>
+              <p id="attendance-deduction-description" className={styles.attendanceDeductionIntro}>
+                Record a conduct score deduction for {student.name}. The parent notification will be added to Pending.
+              </p>
+              <form className={styles.attendanceDeductionForm} onSubmit={(event) => {
+                event.preventDefault();
+                applyBehaviorDeduction(student);
+              }}>
+                <label>Term<select autoFocus value={behaviorDeductionTerm} onChange={(event) => setBehaviorDeductionTerm(event.target.value)} disabled={behaviorDeductionSaving}>{['Term 1', 'Term 2', 'Term 3'].map((termName) => <option key={termName}>{termName}</option>)}</select></label>
+                <label>Academic year<input required maxLength="9" pattern="\\d{4}-\\d{4}" placeholder="2026-2027" value={behaviorDeductionYear} onChange={(event) => setBehaviorDeductionYear(event.target.value)} disabled={behaviorDeductionSaving} /></label>
+                <label>Marks to deduct<input required type="number" min="0.01" max="40" step="0.01" value={behaviorDeductionPoints} onChange={(event) => setBehaviorDeductionPoints(event.target.value)} disabled={behaviorDeductionSaving} /></label>
+                <label className={styles.attendanceDeductionReason}>Reason<textarea required maxLength="500" rows="3" value={behaviorDeductionReason} onChange={(event) => setBehaviorDeductionReason(event.target.value)} disabled={behaviorDeductionSaving} /></label>
+                {behaviorDeductionError && <p className={styles.errorBanner} role="alert">{behaviorDeductionError}</p>}
+                <div className={styles.modalActions}>
+                  <button type="button" className={styles.secondaryButton} onClick={() => { setBehaviorDeductionStudentId(''); setBehaviorDeductionError(''); }} disabled={behaviorDeductionSaving}>Cancel</button>
+                  <button type="submit" className={styles.primaryButton} disabled={behaviorDeductionSaving}>{behaviorDeductionSaving ? 'Saving…' : 'Deduct marks'}</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        );
+      })()}
     </article>
   );
 };

@@ -393,6 +393,10 @@ const StudentDirectoryContent = ({ students, onRefresh }) => {
   const [actionNotice, setActionNotice] = useState('');
   const [actionId, setActionId] = useState('');
   const [pendingStudentAction, setPendingStudentAction] = useState(null);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [studentForm, setStudentForm] = useState(createEmptyAdmissionForm);
+  const [classOptions, setClassOptions] = useState([]);
+  const [savingStudent, setSavingStudent] = useState(false);
   const directory = Array.isArray(students) ? students : [];
   const filtered = directory.filter((student) => (
     `${student.name || ''} ${student.studentId || ''} ${student.studentPhone || ''} ${student.province || ''} ${student.district || ''} ${student.sector || ''} ${student.cell || ''} ${student.village || ''} ${student.parentGuardianName || ''} ${student.parentGuardianPhone || ''} ${student.class || ''}`
@@ -425,6 +429,47 @@ const StudentDirectoryContent = ({ students, onRefresh }) => {
 
   const deleteStudent = (student) => setPendingStudentAction({ student, action: 'delete' });
 
+  const openStudentEditor = async (student) => {
+    setActionError('');
+    try {
+      const { data } = await api.get('/admission/headmaster-classes');
+      const availableClasses = Array.isArray(data) ? data : [];
+      setClassOptions(student.class && !availableClasses.includes(student.class)
+        ? [...availableClasses, student.class].sort((left, right) => left.localeCompare(right))
+        : availableClasses);
+      setStudentForm({
+        ...createEmptyAdmissionForm(),
+        ...student,
+        dateOfBirth: student.dateOfBirth && !Number.isNaN(new Date(student.dateOfBirth).getTime())
+          ? new Date(student.dateOfBirth).toISOString().slice(0, 10)
+          : '',
+        class: student.class === 'Unassigned' ? '' : student.class || '',
+        documents: createEmptyAdmissionForm().documents
+      });
+      setEditingStudent(student);
+    } catch (requestError) {
+      setActionError(requestError.response?.data?.message || 'Unable to load classes for student editing.');
+    }
+  };
+
+  const saveStudentDetails = async (event) => {
+    event.preventDefault();
+    if (!editingStudent) return;
+    setSavingStudent(true);
+    setActionError('');
+    setActionNotice('');
+    try {
+      const { data } = await api.patch(`/student-directory/records/${editingStudent._id}`, studentForm);
+      setActionNotice(data.message);
+      setEditingStudent(null);
+      onRefresh();
+    } catch (requestError) {
+      setActionError(requestError.response?.data?.message || 'Unable to update this student.');
+    } finally {
+      setSavingStudent(false);
+    }
+  };
+
   return (
     <div className={styles.card}>
       <SectionHeading title="Student directory" description={`${filtered.length} of ${directory.length} students shown. Parent and guardian details come from admission records.`} />
@@ -455,7 +500,7 @@ const StudentDirectoryContent = ({ students, onRefresh }) => {
                 <td>{student.parentGuardianPhone || '—'}</td>
                 <td>{student.parentGuardianEmail || '—'}</td>
                 <td>{student.admissionNumber || '—'}{student.admissionStatus ? <small>{student.admissionStatus}</small> : null}</td>
-                <td>{student.source === 'Student account' && <div className={styles.studentDirectoryActions}><button type="button" onClick={() => toggleStudentStatus(student)} disabled={actionId === student._id}><FaPowerOff /> {student.isActive === false ? 'Activate' : 'Deactivate'}</button><button type="button" className={styles.studentDeleteAction} onClick={() => deleteStudent(student)} disabled={actionId === student._id}><FaTrash /> Delete</button></div>}</td>
+                <td>{student.source === 'Student account' && <div className={styles.studentDirectoryActions}><button type="button" onClick={() => openStudentEditor(student)} disabled={Boolean(actionId) || savingStudent}><FaEdit /> Edit</button><button type="button" onClick={() => toggleStudentStatus(student)} disabled={actionId === student._id}><FaPowerOff /> {student.isActive === false ? 'Activate' : 'Deactivate'}</button><button type="button" className={styles.studentDeleteAction} onClick={() => deleteStudent(student)} disabled={actionId === student._id}><FaTrash /> Delete</button></div>}</td>
               </tr>
             ))}
           </tbody>
@@ -472,6 +517,26 @@ const StudentDirectoryContent = ({ students, onRefresh }) => {
             <button type="button" className={styles.studentConfirmCancel} autoFocus onClick={() => { setPendingStudentAction(null); setActionError(''); }} disabled={Boolean(actionId)}>Cancel</button>
             <button type="button" className={pendingStudentAction.action === 'delete' ? styles.studentConfirmDelete : styles.studentConfirmDeactivate} onClick={() => performStudentAction(pendingStudentAction.student, pendingStudentAction.action)} disabled={Boolean(actionId)}>{actionId ? 'Working…' : pendingStudentAction.action === 'delete' ? 'Delete student' : 'Deactivate'}</button>
           </div>
+        </section>
+      </div>}
+      {editingStudent && <div className={styles.studentEditBackdrop} onMouseDown={(event) => event.target === event.currentTarget && !savingStudent && setEditingStudent(null)}>
+        <section className={styles.studentEditDialog} role="dialog" aria-modal="true" aria-labelledby="student-edit-title">
+          <div className={styles.studentEditHeading}>
+            <div><h2 id="student-edit-title">Edit student details</h2><p>{editingStudent.studentId} · Changes update the student and linked admission record.</p></div>
+            <button type="button" aria-label="Close edit student form" onClick={() => setEditingStudent(null)} disabled={savingStudent}>×</button>
+          </div>
+          {actionError && <p className={styles.studentActionError} role="alert">{actionError}</p>}
+          <AdmissionRecordForm
+            value={studentForm}
+            onChange={setStudentForm}
+            classes={classOptions}
+            onSubmit={saveStudentDetails}
+            submitLabel="Save student details"
+            submitting={savingStudent}
+            onCancel={() => setEditingStudent(null)}
+            editMode
+            directoryMode
+          />
         </section>
       </div>}
     </div>

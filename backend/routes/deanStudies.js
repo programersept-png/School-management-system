@@ -1551,11 +1551,13 @@ router.get('/competency-categories', async (req, res) => {
 router.post('/modules/:id/assignments', async (req, res) => {
   const { teacherId, className, competencySection } = req.body;
   const tradeId = typeof req.body?.tradeId === 'string' ? req.body.tradeId.trim() : '';
+  const selectedLevel = typeof req.body?.level === 'string' ? req.body.level.trim() : '';
   const weight = req.body.weight === undefined ? 10 : Number(req.body.weight);
   const normalizedClass = typeof className === 'string' ? className.trim() : '';
   if (!mongoose.Types.ObjectId.isValid(req.params.id)
     || !mongoose.Types.ObjectId.isValid(teacherId)
     || (tradeId && !mongoose.Types.ObjectId.isValid(tradeId))
+    || (tradeId && (!selectedLevel || selectedLevel.length > 50))
     || !normalizedClass || normalizedClass.length > 50
     || typeof competencySection !== 'string' || competencySection.trim().length > 100
     || !Number.isFinite(weight) || weight < 0.1 || weight > 10000) {
@@ -1587,11 +1589,14 @@ router.post('/modules/:id/assignments', async (req, res) => {
       if (!trade) return res.status(400).json({ message: 'Choose an active trade.' });
       const normalizeTradeLevel = (value) => String(value || '').match(/\d+/)?.[0] || String(value || '').replace(/\s+/g, '').toLowerCase();
       const configuredLevels = (trade.levels || []).map(normalizeTradeLevel);
+      const normalizedSelectedLevel = normalizeTradeLevel(selectedLevel);
+      if (!configuredLevels.includes(normalizedSelectedLevel)) {
+        return res.status(400).json({ message: 'Choose a level configured for this trade.' });
+      }
       const classLevelValue = canonicalClass.match(/^L\s*\d+/i)?.[0];
       const classLevel = classLevelValue ? normalizeTradeLevel(classLevelValue) : '';
-      const classIsAssigned = (trade.classes || []).some((name) => name.toLowerCase() === canonicalClass.toLowerCase());
-      if (configuredLevels.length && !classIsAssigned && (!classLevel || !configuredLevels.includes(classLevel))) {
-        return res.status(400).json({ message: 'Choose a class at one of the selected trade’s configured levels.' });
+      if (!classLevel || classLevel !== normalizedSelectedLevel) {
+        return res.status(400).json({ message: 'Choose a class at the selected trade level.' });
       }
     }
     let availableCategories;

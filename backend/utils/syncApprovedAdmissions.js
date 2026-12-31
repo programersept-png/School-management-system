@@ -24,7 +24,7 @@ const applyAdmissionDetails = (student, admission) => {
   return student;
 };
 
-const syncApprovedAdmission = async (admission) => {
+const syncApprovedAdmission = async (admission, previousAdmission = null) => {
   const parentGuardianEmail = String(admission.parentGuardianEmail || '').trim().toLowerCase();
   const hasUsableParentEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentGuardianEmail);
   const escapedName = String(admission.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -32,6 +32,14 @@ const syncApprovedAdmission = async (admission) => {
   if (admission.admissionNumber) clauses.push({ admissionNumber: admission.admissionNumber });
   if (escapedName) clauses.push({ name: new RegExp(`^${escapedName}$`, 'i') });
   if (hasUsableParentEmail) clauses.push({ email: parentGuardianEmail });
+  const previousName = String(previousAdmission?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (previousName && previousName.toLowerCase() !== String(admission.name || '').trim().toLowerCase()) {
+    clauses.push({ name: new RegExp(`^${previousName}$`, 'i') });
+  }
+  const previousParentEmail = String(previousAdmission?.parentGuardianEmail || '').trim().toLowerCase();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(previousParentEmail) && previousParentEmail !== parentGuardianEmail) {
+    clauses.push({ email: previousParentEmail });
+  }
 
   let student = admission.admissionNumber
     ? await Student.findOne({ admissionNumber: admission.admissionNumber })
