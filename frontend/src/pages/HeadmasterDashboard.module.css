@@ -2057,9 +2057,14 @@
 .markEditDialog .markEditInputs input { width: 100%; min-height: 44px; box-sizing: border-box; padding: 9px 11px; border-radius: 8px; font-size: 14px; }
 .markEditDialog .markEditInputs > span { padding-bottom: 11px; color: #64748b; }
 .markEditReasonLabel .markReasonInput { min-width: 0; min-height: 44px; box-sizing: border-box; margin: 0; padding: 9px 11px; font-size: 14px; }
+.performanceViewSwitch { display: inline-flex; gap: 5px; margin: 4px 0 14px; padding: 4px; border: 1px solid #dbe5f1; border-radius: 10px; background: #f8fafc; }
+.performanceViewSwitch button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: #52657f; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.performanceViewSwitch button:hover { background: #eef4ff; color: #1d4ed8; }
+.performanceViewSwitch .performanceViewActive { background: #2563eb; color: #fff; box-shadow: 0 3px 8px rgba(37, 99, 235, .2); }
 .classRankingGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 10px; margin: 14px 0; }
 .classRankingCard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fbff; }
-.classRankingCard h3 { grid-column: 1 / -1; margin: 0; color: #1e3553; font-size: 13px; }
+.classRankingCard h3 { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0; color: #1e3553; font-size: 13px; }
+.classRankNumber { display: inline-grid; min-width: 28px; height: 25px; place-items: center; padding: 0 5px; border-radius: 7px; background: #eaf2ff; color: #1d4ed8; font-size: 10px; font-weight: 800; }
 .classRankingCard > div { min-width: 0; padding: 9px; border-radius: 7px; background: #fff; }
 .classRankingCard span, .classRankingCard small { display: block; color: #64748b; font-size: 9px; }
 .classRankingCard strong { display: block; overflow: hidden; margin: 5px 0 3px; color: #1e3553; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }

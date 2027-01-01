@@ -59,17 +59,6 @@ const escapeHtml = (value) => String(value ?? '').replace(/[<>&"']/g, (character
   "'": '&#39;'
 })[character]);
 
-const downloadBlob = (content, mimeType, filename) => {
-  const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-};
-
 const getPublishedReportCard = (payload) => (
   payload?.kind === 'class-report-cards'
     ? payload.cards?.[0] || null
@@ -78,70 +67,7 @@ const getPublishedReportCard = (payload) => (
       : null
 );
 
-const buildPublishedExcel = (report) => {
-  const payload = report.payload || {};
-  const card = getPublishedReportCard(payload);
-  const rows = [
-    [payload.school?.name || 'School Report'],
-    [report.reportTypeLabel || payload.title || 'Learner Report Card'],
-    ['Academic year', report.academicYear],
-    ['Term', report.term],
-    ['Class', report.className],
-    ['Student', card?.learner ? (payload.student?.name || card.student?.name || '') : '']
-  ];
-  if (card?.learner) {
-    rows.push(
-      [],
-      ['Subject / Module', 'CAT', 'COCA', 'Maximum marks', 'Obtained marks', 'Percentage', 'Grade', 'Remark'],
-      ...(card.learner.subjects || []).map((subject) => [
-        subject.name,
-        `${subject.catObtainedMarks ?? ''}/${subject.catMaximumMarks ?? ''}`,
-        `${subject.cocaObtainedMarks ?? ''}/${subject.cocaMaximumMarks ?? ''}`,
-        subject.maximumMarks,
-        subject.obtainedMarks,
-        subject.percentage,
-        subject.grade,
-        subject.remark
-      ]),
-      [],
-      ['Total maximum marks', card.learner.totalMaximumMarks],
-      ['Total obtained marks', card.learner.totalObtainedMarks],
-      ['Overall percentage', card.learner.percentage],
-      ['Overall grade', card.learner.grade],
-      ['Overall remark', card.learner.remark]
-    );
-  } else if (Array.isArray(payload.columns) && Array.isArray(payload.rows)) {
-    rows.push([], payload.columns.map((column) => column.label));
-    payload.rows.forEach((row) => rows.push(payload.columns.map((column) => row[column.key] ?? '')));
-  }
-  const sheetRows = rows.map((row) => `<Row>${row.map((value) => (
-    `<Cell><Data ss:Type="String">${escapeHtml(value)}</Data></Cell>`
-  )).join('')}</Row>`).join('');
-  return `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Report"><Table>${sheetRows}</Table></Worksheet></Workbook>`;
-};
-
-const buildPublishedSms = (report) => {
-  const payload = report.payload || {};
-  const card = getPublishedReportCard(payload);
-  const learner = card?.learner;
-  const lines = [
-    payload.school?.name || 'School Report',
-    report.reportTypeLabel || payload.title || 'Learner Report Card',
-    `Year: ${report.academicYear} | Term: ${report.term}`,
-    `Class: ${report.className || 'N/A'}`
-  ];
-  if (learner) {
-    lines.push(
-      `Student: ${payload.student?.name || card?.student?.name || 'Student'}`,
-      `Total: ${learner.totalObtainedMarks ?? 'N/A'} / ${learner.totalMaximumMarks ?? 'N/A'}`,
-      `Percentage: ${learner.percentage ?? 'N/A'}%`,
-      `Grade: ${learner.grade || 'N/A'}`
-    );
-  }
-  return lines.join('\n');
-};
-
-const buildPublishedPdfHtml = (report) => {
+const buildPublishedPdfHtml = (report, filename = '') => {
   const payload = report.payload || {};
   const card = getPublishedReportCard(payload);
   const learner = card?.learner;
@@ -157,7 +83,7 @@ const buildPublishedPdfHtml = (report) => {
         <td>${escapeHtml(subject.grade)}</td>
       </tr>`).join('')
     : '<tr><td colspan="6">No subject results are available.</td></tr>';
-  return `<!doctype html><html><head><title>${escapeHtml(report.reportTypeLabel)}</title><style>
+  return `<!doctype html><html><head><title>${escapeHtml(filename || report.reportTypeLabel)}</title><style>
     body{font-family:Arial,sans-serif;color:#111;margin:32px}h1,h2{text-align:center}
     table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #777;padding:8px;text-align:left}
     .meta{margin:12px 0}.summary{margin-top:20px}.summary strong{display:inline-block;width:170px}
@@ -462,66 +388,17 @@ const StudentDashboard = () => {
   const downloadPublishedReport = (report) => {
     const safeName = `${profile?.studentId || 'student'}-${report.reportTypeLabel || 'published-report'}`
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const baseName = `${safeName || 'published-report'}-${(report.term || 'report').toLowerCase().replace(/\s+/g, '-')}`;
-    const format = report.format || 'CSV';
-
-    if (format === 'PDF') {
-      const printWindow = window.open('', '_blank');
-      if (!printWindow) {
-        setNotice('Allow pop-ups to print or save this report card as PDF.');
-        return;
-      }
-      printWindow.document.open();
-      printWindow.onload = () => printWindow.print();
-      printWindow.document.write(buildPublishedPdfHtml(report));
-      printWindow.document.close();
-      printWindow.focus();
+    const filename = `${safeName || 'published-report'}-${(report.term || 'report').toLowerCase().replace(/\s+/g, '-')}`;
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      setNotice('Allow pop-ups to print or save this report card as PDF.');
       return;
     }
-    if (format === 'Excel') {
-      downloadBlob(buildPublishedExcel(report), 'application/vnd.ms-excel', `${baseName}.xls`);
-      return;
-    }
-    if (format === 'SMS') {
-      downloadBlob(buildPublishedSms(report), 'text/plain;charset=utf-8', `${baseName}.txt`);
-      return;
-    }
-    if (format === 'JSON') {
-      downloadBlob(JSON.stringify({ report, payload: report.payload }, null, 2), 'application/json;charset=utf-8', `${baseName}.json`);
-      return;
-    }
-
-    const csvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-    const payload = report.payload || {};
-    const card = getPublishedReportCard(payload);
-    const rows = [
-      ['Report', report.reportTypeLabel],
-      ['Academic year', report.academicYear],
-      ['Term', report.term],
-      ['Class', report.className],
-      ['Generated by', report.generatedBy],
-      ['Published', formatDate(report.publishedAt)],
-      []
-    ];
-    if (card?.learner) {
-      rows.push(['Subject / module', 'CAT', 'COCA', 'Maximum marks', 'Obtained marks', 'Percentage', 'Grade', 'Remark']);
-      (card.learner.subjects || []).forEach((subject) => rows.push([
-        subject.name,
-        `${subject.catObtainedMarks ?? 0}/${subject.catMaximumMarks ?? 0}`,
-        `${subject.cocaObtainedMarks ?? 0}/${subject.cocaMaximumMarks ?? 0}`,
-        subject.maximumMarks,
-        subject.obtainedMarks,
-        subject.percentage,
-        subject.grade,
-        subject.remark
-      ]));
-      rows.push([], ['Total', card.learner.totalObtainedMarks, 'of', card.learner.totalMaximumMarks], ['Overall percentage', card.learner.percentage], ['Grade', card.learner.grade], ['Remark', card.learner.remark]);
-    } else if (Array.isArray(payload.columns) && Array.isArray(payload.rows)) {
-      rows.push(payload.columns.map((column) => column.label));
-      payload.rows.forEach((row) => rows.push(payload.columns.map((column) => row[column.key] ?? '')));
-      (payload.summary || []).forEach((item) => rows.push([item.label, item.value]));
-    }
-    downloadBlob(['\ufeff', rows.map((row) => row.map(csvValue).join(',')).join('\r\n')].join(''), 'text/csv;charset=utf-8;', `${baseName}.csv`);
+    printWindow.document.open();
+    printWindow.onload = () => printWindow.print();
+    printWindow.document.write(buildPublishedPdfHtml(report, filename));
+    printWindow.document.close();
+    printWindow.focus();
   };
 
   const loadStudentAssessmentReport = async () => {
@@ -801,18 +678,18 @@ const StudentDashboard = () => {
               </table></div>
             </article>
             <article className={`${styles.whiteCard} ${styles.reportCard}`}>
-              <SectionHeading title={`${assessmentReportTerm} midterm reports`} description={`View midterm reports published by the Headmaster or Dean of Studies for ${assessmentReportTerm}, or download a copy.`} />
+              <SectionHeading title={`${assessmentReportTerm} midterm reports`} description={`View midterm reports published by the Headmaster or Dean of Studies for ${assessmentReportTerm}, or download a PDF copy.`} />
               {publishedReportsLoading ? <EmptyState>Loading published reports…</EmptyState>
                   : publishedReportsError ? <p role="alert" className={styles.errorBanner}>{publishedReportsError}</p>
                   : termPublishedReports.length ? <div className={`${styles.tableWrap} ${styles.reportTableWrap}`}><table className={`${styles.table} ${styles.reportTable}`}>
                     <thead><tr><th>Report</th><th>Format</th><th>Year</th><th>Term</th><th>Generated by</th><th>Published</th><th>Actions</th></tr></thead>
                     <tbody>{termPublishedReports.map((report) => <tr key={report._id}>
-                      <td data-label="Report">{report.reportTypeLabel}</td><td data-label="Format">{report.format || 'CSV'}</td><td data-label="Year">{report.academicYear}</td><td data-label="Term">{report.term}</td>
+                      <td data-label="Report">{report.reportTypeLabel}</td><td data-label="Format">PDF</td><td data-label="Year">{report.academicYear}</td><td data-label="Term">{report.term}</td>
                       <td data-label="Generated by">{report.generatedBy || 'School staff'}</td><td data-label="Published">{formatDate(report.publishedAt)}</td>
                       <td data-label="Actions">
                         <div className={styles.reportActions}>
                           <button type="button" className={styles.secondaryButton} onClick={() => setViewingPublishedReport(report)}><FaFileAlt /> View</button>
-                          <button type="button" className={styles.secondaryButton} onClick={() => downloadPublishedReport(report)}><FaDownload /> Download</button>
+                          <button type="button" className={styles.secondaryButton} onClick={() => downloadPublishedReport(report)}><FaDownload /> Download PDF</button>
                         </div>
                       </td>
                     </tr>)}</tbody>
@@ -824,6 +701,7 @@ const StudentDashboard = () => {
                 report={viewingPublishedReport}
                 onClose={() => setViewingPublishedReport(null)}
                 onDownload={() => downloadPublishedReport(viewingPublishedReport)}
+                downloadLabel="Download PDF"
               />
             )}
             {studentAssessmentReport && (

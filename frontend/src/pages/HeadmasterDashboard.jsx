@@ -553,6 +553,7 @@ const PerformanceContent = ({ students }) => {
   const [classFilter, setClassFilter] = useState('');
   const [standingFilter, setStandingFilter] = useState('all');
   const [sortBy, setSortBy] = useState('average-desc');
+  const [performanceView, setPerformanceView] = useState('class');
   const [viewingReport, setViewingReport] = useState(null);
   const [viewLoadingId, setViewLoadingId] = useState('');
   const [viewError, setViewError] = useState('');
@@ -586,7 +587,15 @@ const PerformanceContent = ({ students }) => {
       passRate: marks.length ? Math.round((passedMarks / marks.length) * 1000) / 10 : null,
       studentsWithMarks: ranked.length
     };
+  }).sort((left, right) => {
+    const leftAverage = Number.isFinite(left.averagePercentage) ? left.averagePercentage : -Infinity;
+    const rightAverage = Number.isFinite(right.averagePercentage) ? right.averagePercentage : -Infinity;
+    return rightAverage - leftAverage || left.className.localeCompare(right.className);
   });
+  const topStudent = [...assessedStudents].sort((left, right) => right.average - left.average || left.name.localeCompare(right.name))[0];
+  const studentRankById = new Map([...assessedStudents]
+    .sort((left, right) => right.average - left.average || left.name.localeCompare(right.name))
+    .map((student, index) => [student.studentId, index + 1]));
   const search = query.trim().toLowerCase();
   const filtered = studentList
     .filter((student) => (
@@ -718,10 +727,16 @@ const PerformanceContent = ({ students }) => {
         <article className={styles.statCard}><span>Registered via teacher code</span><strong>{selfRegisteredCount}</strong><small>Self-registered portal accounts</small></article>
         <article className={styles.statCard}><span>With assessment results</span><strong>{assessedStudents.length}</strong><small>{studentList.length - assessedStudents.length} without marks</small></article>
         <article className={styles.statCard}><span>Average score</span><strong>{overallAverage === null ? '—' : `${overallAverage.toFixed(1)}%`}</strong><small>Across assessed students</small></article>
+        <article className={styles.statCard}><span>Highest average</span><strong>{topStudent ? `${topStudent.average}%` : '—'}</strong><small>{topStudent ? `${topStudent.name}${topStudent.class ? ` · ${topStudent.class}` : ''}` : 'No assessed students'}</small></article>
         <article className={styles.statCard}><span>At risk</span><strong>{atRiskCount}</strong><small>Average below 50%</small></article>
       </div>
       <div className={`${styles.card} ${styles.performanceTableCard}`}>
-        <SectionHeading title="Student results" description={`${filtered.length} of ${studentList.length} students shown.`} />
+        <SectionHeading title={performanceView === 'class' ? 'Class rankings' : 'Student rankings'} description={performanceView === 'class' ? 'Classes ranked by average from highest to lowest.' : `${filtered.length} of ${studentList.length} students shown.`} />
+        <div className={styles.performanceViewSwitch} role="group" aria-label="Performance ranking type">
+          <button type="button" aria-pressed={performanceView === 'class'} className={performanceView === 'class' ? styles.performanceViewActive : ''} onClick={() => setPerformanceView('class')}>Class ranking</button>
+          <button type="button" aria-pressed={performanceView === 'student'} className={performanceView === 'student' ? styles.performanceViewActive : ''} onClick={() => setPerformanceView('student')}>Student ranking</button>
+        </div>
+        {performanceView === 'student' && <>
         <div className={styles.performanceFilters}>
           <label className={styles.performanceFilter}>
             Search
@@ -758,10 +773,13 @@ const PerformanceContent = ({ students }) => {
             </select>
           </label>
         </div>
-        <div className={styles.classRankingGrid} aria-label="Highest and lowest student averages by class">
-          {classRankings.map((ranking) => (
+        </>}
+        {performanceView === 'class' && <div className={styles.classRankingGrid} aria-label="Classes ranked by average">
+          {classRankings.map((ranking, index) => (
             <article className={styles.classRankingCard} key={ranking.className}>
-              <h3>{ranking.className}</h3>
+              <h3><span className={styles.classRankNumber}>{Number.isFinite(ranking.averagePercentage) ? `#${index + 1}` : '—'}</span>{ranking.className}</h3>
+              <div><span>Class average</span><strong>{Number.isFinite(ranking.averagePercentage) ? `${ranking.averagePercentage}%` : 'No marks yet'}</strong><small>{ranking.studentsWithMarks} students with marks</small></div>
+              <div><span>Pass rate</span><strong>{Number.isFinite(ranking.passRate) ? `${ranking.passRate}%` : '—'}</strong><small>Marks at 50% or above</small></div>
               <div><span>Highest average</span><strong>{ranking.topStudent?.name || 'No marks yet'}</strong><small>{ranking.topStudent ? `${ranking.topStudent.average}% · ${ranking.topStudent.assessments} assessments` : 'No assessed students'}</small></div>
               <div><span>Lowest average</span><strong>{ranking.lowestStudent?.name || 'No marks yet'}</strong><small>{ranking.lowestStudent ? `${ranking.lowestStudent.average}% · ${ranking.lowestStudent.assessments} assessments` : 'No assessed students'}</small></div>
               <div className={styles.classRankingActions}>
@@ -770,13 +788,15 @@ const PerformanceContent = ({ students }) => {
               </div>
             </article>
           ))}
-        </div>
+        </div>}
+        {performanceView === 'student' && <>
         {filtered.length ? (
           <div className={styles.tableWrap}>
             <table>
-              <thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Registration</th><th>Assessments</th><th>Average score</th><th>Standing</th><th>Details</th></tr></thead>
+              <thead><tr><th>Rank</th><th>Student ID</th><th>Student</th><th>Class</th><th>Registration</th><th>Assessments</th><th>Average score</th><th>Standing</th><th>Details</th></tr></thead>
               <tbody>{filtered.map((student) => (
                 <tr key={student.studentId}>
+                  <td>{studentRankById.get(student.studentId) || '—'}</td>
                   <td>{student.schoolStudentId || '—'}</td>
                   <td>{student.name}</td>
                   <td>{student.class || '—'}</td>
@@ -808,6 +828,7 @@ const PerformanceContent = ({ students }) => {
           </div>
         ) : <EmptyState>{studentList.length ? 'No students match these filters.' : 'No students have been registered yet.'}</EmptyState>}
         {viewError && <p className={styles.error} role="alert">{viewError}</p>}
+        </>}
       </div>
       {viewingReport && (
         <StudentPublishedReport

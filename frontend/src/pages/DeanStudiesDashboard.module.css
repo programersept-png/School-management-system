@@ -1785,7 +1785,8 @@ textarea.formControl {
 .classRankingSummary strong { display: block; overflow: hidden; margin: 5px 0 3px; color: #1e3553; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .classPerformanceActions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
 .classPerformanceActions button:disabled { cursor: not-allowed; opacity: .55; }
-.classPerformanceToolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.classPerformanceToolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; color: #64748b; font-size: 12px; }
+.classRankBadge { margin-left: auto; padding: 6px 9px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 11px; white-space: nowrap; }
 
 .classCard > .secondaryButton {
   width: 100%;

@@ -95,11 +95,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('downloads published report cards in their selected format', async () => {
-  const downloadedFiles = [];
-  jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordDownload() {
-    downloadedFiles.push(this.download);
-  });
+test('downloads published report cards only as PDFs', async () => {
   const printWindow = {
     document: {
       open: jest.fn(),
@@ -115,14 +111,13 @@ test('downloads published report cards in their selected format', async () => {
   await waitFor(() => expect(api.get).toHaveBeenCalledWith('/student/dashboard'));
   fireEvent.click(screen.getByRole('button', { name: 'Reports' }));
   expect(await screen.findByText('Published school reports')).toBeInTheDocument();
+  expect(screen.getAllByText('PDF')).toHaveLength(4);
+  expect(screen.getAllByRole('button', { name: 'Download PDF' })).toHaveLength(4);
+  expect(screen.queryByRole('button', { name: 'Download JSON' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Download Excel' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Download SMS' })).not.toBeInTheDocument();
 
-  for (const [format, extension] of [['Excel', '.xls'], ['SMS', '.txt'], ['JSON', '.json']]) {
-    fireEvent.click(screen.getByRole('button', { name: `Download ${format}` }));
-    expect(downloadedFiles.some((filename) => filename.endsWith(extension))).toBe(true);
-    expect(URL.createObjectURL).toHaveBeenLastCalledWith(expect.objectContaining({ type: expect.any(String) }));
-  }
-
-  fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+  fireEvent.click(screen.getAllByRole('button', { name: 'Download PDF' })[0]);
   expect(window.open).toHaveBeenCalledWith('', '_blank');
   expect(printWindow.document.write).toHaveBeenCalledWith(expect.stringContaining('Test Student'));
   expect(printWindow.document.write).toHaveBeenCalledWith(expect.stringContaining('Mathematics'));
