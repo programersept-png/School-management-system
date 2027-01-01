@@ -118,7 +118,7 @@ const StudentAssessmentReportModal = ({ report, columns: suppliedColumns, title 
             <p>{report.reportType === 'annual' ? 'Annual report' : `${report.term} midterm`} · {report.academicYear}</p>
           </div>
           <div className={styles.actions}>
-            <button type="button" className={styles.printButton} onClick={printReport}><FaPrint /> Download / Print PDF</button>
+            <button type="button" className={styles.printButton} onClick={printReport}><FaPrint /> Print / Save PDF</button>
             <button type="button" className={styles.closeButton} onClick={onClose} aria-label="Close assessment report"><FaTimes /></button>
           </div>
         </header>

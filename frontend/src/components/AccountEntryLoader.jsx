@@ -22,7 +22,7 @@ const AccountEntryLoader = ({ children }) => {
     } catch {
       return undefined;
     }
-    if (!storedUser?.token || storedUser.role === 'student') return undefined;
+    if (!storedUser?.token) return undefined;
 
     setVisible(true);
     setMinimumElapsed(false);

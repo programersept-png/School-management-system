@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { FaDownload, FaTimes } from 'react-icons/fa';
 import styles from './StudentPublishedReport.module.css';
 
@@ -21,6 +21,7 @@ const getReportCard = (payload) => {
 };
 
 const StudentPublishedReport = ({ report, onClose, onDownload, sourceLabel = 'Published by your school', downloadLabel = 'Download report' }) => {
+  const [logoFailed, setLogoFailed] = useState(false);
   const payload = report.payload || {};
   const card = getReportCard(payload);
   const learner = card?.learner;
@@ -32,6 +33,8 @@ const StudentPublishedReport = ({ report, onClose, onDownload, sourceLabel = 'Pu
     || card?.approvedComment?.comments?.classTeacherRemarks
     || learner?.conduct?.teacherRemarks
     || '';
+
+  useEffect(() => setLogoFailed(false), [payload.school?.logoUrl]);
 
   return (
     <div className={styles.backdrop} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -54,7 +57,7 @@ const StudentPublishedReport = ({ report, onClose, onDownload, sourceLabel = 'Pu
 
         <div className={styles.reportContent}>
           <div className={styles.schoolBrand}>
-            {payload.school?.logoUrl && <img src={payload.school.logoUrl} alt="" />}
+            {payload.school?.logoUrl && !logoFailed && <img src={payload.school.logoUrl} alt={`${payload.school?.name || 'School'} logo`} onError={() => setLogoFailed(true)} />}
             <div>
               <h3>{payload.school?.name || 'Mubuga Technical Secondary School'}</h3>
               {payload.school?.motto && <p>{payload.school.motto}</p>}

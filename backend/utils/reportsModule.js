@@ -5,6 +5,7 @@ const ConductMark = require('../models/ConductMark');
 const Incident = require('../models/Incident');
 const Mark = require('../models/Mark');
 const Module = require('../models/Module');
+const ModuleAssignment = require('../models/ModuleAssignment');
 const SchoolClass = require('../models/SchoolClass');
 const Student = require('../models/Student');
 const LearnerReportComment = require('../models/LearnerReportComment');
@@ -34,6 +35,12 @@ const STUDENT_CARD_REPORTS = new Set([
   'detailed-nesa-report',
   'reb-annual-report-card',
   'rtb-report-card'
+]);
+const MODULE_DETAIL_REPORTS = new Set([
+  'assessment-performance-report',
+  'detailed-assessment-report',
+  'nesa-comprehensive-assessment-report',
+  'annual-class-proclamation'
 ]);
 const GENERATE_FIELDS = [
   'category',
@@ -464,6 +471,9 @@ const calculateStudentResults = (student, marks, options = {}) => {
   const gradingScale = options.gradingScale || ReportSettings.DEFAULT_SETTINGS.gradingScale;
   const includeExaminations = options.includeExaminations !== false;
   const modules = Array.isArray(options.modules) ? options.modules : [];
+  const classModules = Array.isArray(options.classModules)
+    ? options.classModules.filter((module) => normalizeKey(module.className) === normalizeKey(student.class))
+    : [];
   const moduleByKey = new Map();
   modules.forEach((module) => {
     if (module.name) moduleByKey.set(normalizeKey(module.name), module);
@@ -552,7 +562,42 @@ const calculateStudentResults = (student, marks, options = {}) => {
       grade: grade.grade,
       remark: grade.remark
     };
-  }).sort((left, right) => left.name.localeCompare(right.name));
+  });
+
+  classModules.forEach((module) => {
+    if (!module.name) return;
+    const moduleNameKey = normalizeKey(module.name);
+    const moduleCodeKey = normalizeKey(module.code);
+    const hasExistingSubject = subjects.some((subject) => (
+      normalizeKey(subject.name) === moduleNameKey
+      || (moduleCodeKey && normalizeKey(subject.code) === moduleCodeKey)
+    ));
+    if (hasExistingSubject) return;
+    subjects.push({
+      name: module.name,
+      code: module.code || '',
+      maximumMarks: null,
+      obtainedMarks: null,
+      catMaximumMarks: null,
+      catObtainedMarks: null,
+      cocaMaximumMarks: null,
+      cocaObtainedMarks: null,
+      otherMaximumMarks: null,
+      otherObtainedMarks: null,
+      formativeMaximumMarks: null,
+      formativeObtainedMarks: null,
+      integratedMaximumMarks: null,
+      integratedObtainedMarks: null,
+      comprehensiveMaximumMarks: null,
+      comprehensiveObtainedMarks: null,
+      reassessmentMaximumMarks: null,
+      reassessmentObtainedMarks: null,
+      percentage: null,
+      grade: '',
+      remark: ''
+    });
+  });
+  subjects.sort((left, right) => left.name.localeCompare(right.name));
 
   const totalMaximumMarks = [...bySubject.values()].reduce((total, subject) => total + subject.maximum, 0);
   const totalObtainedMarks = [...bySubject.values()].reduce((total, subject) => total + subject.obtained, 0);
@@ -1018,7 +1063,7 @@ const buildStudentCard = ({ student, result, attendanceRecords, conductRecords =
 };
 
 const buildReportPayload = (input) => {
-  const { request, settings, students = [], marks = [], attendanceRecords = [], incidents = [], modules = [], conductMarks = [], approvedComments = [] } = input;
+  const { request, settings, students = [], marks = [], attendanceRecords = [], incidents = [], modules = [], classModules = [], conductMarks = [], approvedComments = [] } = input;
   const definition = findReportDefinition(request.category, request.reportType);
   if (!definition) throw new Error('The selected report is not registered.');
   const generatedAt = input.generatedAt instanceof Date ? input.generatedAt : new Date(input.generatedAt || Date.now());
@@ -1033,7 +1078,8 @@ const buildReportPayload = (input) => {
   const resultOptions = {
     gradingScale: settings.gradingScale,
     includeExaminations,
-    modules
+    modules,
+    classModules
   };
   const externalTemplateNote = EXTERNAL_REPORT_CATEGORIES.has(request.category)
     ? `Internal ${request.category.toUpperCase()} summary only; official ${request.category.toUpperCase()} external templates are not configured, and this report does not claim official certification.`
@@ -1113,6 +1159,35 @@ const buildReportPayload = (input) => {
   const results = applyClassRanking(classRoster.map((learner) => (
     calculateStudentResults(learner, marks, resultOptions)
   )));
+  const moduleRows = MODULE_DETAIL_REPORTS.has(request.reportType)
+    ? [
+      ...results.flatMap((result) => result.subjects.map((subject) => ({
+        className: result.student.class,
+        studentId: result.student.studentId,
+        studentName: result.student.name,
+        moduleCode: subject.code || 'N/A',
+        moduleName: subject.name,
+        maximumMarks: displayValue(subject.maximumMarks),
+        obtainedMarks: displayValue(subject.obtainedMarks),
+        percentage: Number.isFinite(subject.percentage) ? `${roundValue(subject.percentage)}%` : 'N/A',
+        grade: subject.grade || 'N/A',
+        status: Number.isFinite(subject.percentage) ? 'Assessed' : 'Not assessed'
+      }))),
+      ...(results.length ? [] : classModules.map((module) => ({
+        className: module.className,
+        studentId: 'N/A',
+        studentName: 'No learners in class',
+        moduleCode: module.code || 'N/A',
+        moduleName: module.name,
+        maximumMarks: 'N/A',
+        obtainedMarks: 'N/A',
+        percentage: 'N/A',
+        grade: 'N/A',
+        status: 'No learners'
+      })))
+    ]
+    : null;
+  const withModuleRows = (payload) => (moduleRows ? { ...payload, moduleRows } : payload);
 
   if (STUDENT_CARD_REPORTS.has(request.reportType)) {
     const conductByStudent = new Map();
@@ -1155,7 +1230,7 @@ const buildReportPayload = (input) => {
         approvedComment: selectApprovedComment(approvedComments, learner._id, commentTerm)
       });
     });
-    return {
+    return withModuleRows({
       ...base,
       kind: 'class-report-cards',
       cards,
@@ -1163,7 +1238,7 @@ const buildReportPayload = (input) => {
         { label: 'Report cards', value: cards.length },
         { label: 'Assessed students', value: results.filter((result) => Number.isFinite(result.percentage)).length }
       ]
-    };
+    });
   }
 
   if (CLASS_SUMMARY_REPORTS.has(request.reportType)) {
@@ -1171,7 +1246,7 @@ const buildReportPayload = (input) => {
     const totalMaximum = rows.reduce((total, row) => total + (row.totalMaximumMarks || 0), 0);
     const totalObtained = rows.reduce((total, row) => total + (row.totalObtainedMarks || 0), 0);
     const assessedStudents = rows.reduce((total, row) => total + row.assessedStudents, 0);
-    return {
+    return withModuleRows({
       ...base,
       columns: [
         { key: 'className', label: 'Class' },
@@ -1195,7 +1270,7 @@ const buildReportPayload = (input) => {
         { label: 'Assessed students', value: assessedStudents },
         { label: 'Weighted percentage', value: totalMaximum ? roundValue((totalObtained / totalMaximum) * 100) : 'N/A' }
       ]
-    };
+    });
   }
 
   if (request.reportType === 'annual-class-proclamation') {
@@ -1223,7 +1298,7 @@ const buildReportPayload = (input) => {
     });
     const totalMaximum = results.reduce((total, result) => total + (result.totalMaximumMarks || 0), 0);
     const totalObtained = results.reduce((total, result) => total + (result.totalObtainedMarks || 0), 0);
-    return {
+    return withModuleRows({
       ...base,
       columns: [
         { key: 'position', label: 'Position' },
@@ -1245,7 +1320,7 @@ const buildReportPayload = (input) => {
         { label: 'Top learner', value: ranked.find((result) => result.position !== null)?.student.name || 'N/A' }
       ],
       notes: [...base.notes, 'Class positions use rounded weighted percentages across Terms 1-3, including examinations.']
-    };
+    });
   }
 
   const ranked = [...results].sort((left, right) => (
@@ -1254,7 +1329,7 @@ const buildReportPayload = (input) => {
   ));
   const totalMaximum = results.reduce((total, result) => total + (result.totalMaximumMarks || 0), 0);
   const totalObtained = results.reduce((total, result) => total + (result.totalObtainedMarks || 0), 0);
-  return {
+  return withModuleRows({
     ...base,
     columns: [
       { key: 'position', label: 'Position' },
@@ -1287,7 +1362,7 @@ const buildReportPayload = (input) => {
       { label: 'Maximum marks', value: totalMaximum ? roundValue(totalMaximum) : 'N/A' },
       { label: 'Weighted percentage', value: totalMaximum ? roundValue((totalObtained / totalMaximum) * 100) : 'N/A' }
     ]
-  };
+  });
 };
 
 const generateReportPayload = async (request, options = {}) => {
@@ -1315,6 +1390,10 @@ const generateReportPayload = async (request, options = {}) => {
   }
 
   const studentIds = students.map((student) => student._id);
+  const classNames = [...new Set([
+    ...students.map((student) => student.class),
+    ...(request.targetType === 'Class' ? [request.className] : [])
+  ].filter(Boolean))];
   const needsMarks = request.category !== 'attendance' && request.reportType !== 'annual-class-discipline-marks-report';
   const needsAttendance = request.category === 'attendance'
     || STUDENT_CARD_REPORTS.has(request.reportType)
@@ -1326,7 +1405,7 @@ const generateReportPayload = async (request, options = {}) => {
   const { start, end } = getAcademicDateRange(request.academicYear, request.term, request.category);
   const terms = ANNUAL_REPORT_CATEGORIES.has(request.category) ? REPORT_TERMS : [request.term];
 
-  const [marks, attendanceRecords, incidents, modules, conductMarks, approvedComments] = await Promise.all([
+  const [marks, attendanceRecords, incidents, modules, moduleAssignments, conductMarks, approvedComments] = await Promise.all([
     needsMarks && studentIds.length
       ? Mark.find({ student: { $in: studentIds }, term: { $in: terms }, createdAt: { $gte: start, $lt: end } })
         .select('student subject term testName marks totalMarks assessment createdAt')
@@ -1347,6 +1426,13 @@ const generateReportPayload = async (request, options = {}) => {
         .lean()
       : Promise.resolve([]),
     needsMarks ? Module.find().select('name code').sort({ name: 1 }).lean() : Promise.resolve([]),
+    needsMarks && classNames.length
+      ? ModuleAssignment.find({ className: { $in: classNames } })
+        .select('module className weight')
+        .populate('module', 'name code')
+        .sort({ className: 1 })
+        .lean()
+      : Promise.resolve([]),
     needsConduct && studentIds.length
       ? ConductMark.find({ student: { $in: studentIds }, term: { $in: terms }, academicYear: request.academicYear }).lean()
       : Promise.resolve([]),
@@ -1359,6 +1445,19 @@ const generateReportPayload = async (request, options = {}) => {
       : Promise.resolve([])
   ]);
 
+  const assignedModules = new Map();
+  moduleAssignments.forEach((assignment) => {
+    if (!assignment.module?.name) return;
+    const key = `${normalizeKey(assignment.className)}:${referenceId(assignment.module._id)}`;
+    if (!assignedModules.has(key)) {
+      assignedModules.set(key, {
+        ...assignment.module,
+        className: assignment.className,
+        weight: assignment.weight
+      });
+    }
+  });
+
   return buildReportPayload({
     request,
     settings: settings.toObject ? settings.toObject() : settings,
@@ -1367,6 +1466,7 @@ const generateReportPayload = async (request, options = {}) => {
     attendanceRecords,
     incidents,
     modules,
+    classModules: [...assignedModules.values()],
     conductMarks,
     approvedComments,
     generatedAt: options.generatedAt || new Date()

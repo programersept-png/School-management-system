@@ -33,7 +33,7 @@ const publishedReport = (format) => ({
   publishedAt: '2026-12-01T10:00:00.000Z',
   payload: {
     kind: 'class-report-cards',
-    school: { name: 'Mubuga School' },
+    school: { name: 'Mubuga School', logoUrl: 'https://example.com/mubuga-logo.png' },
     cards: [{
       student: { name: 'Test Student', studentId: 'STU0001' },
       learner: {
@@ -121,6 +121,7 @@ test('downloads published report cards only as PDFs', async () => {
   expect(window.open).toHaveBeenCalledWith('', '_blank');
   expect(printWindow.document.write).toHaveBeenCalledWith(expect.stringContaining('Test Student'));
   expect(printWindow.document.write).toHaveBeenCalledWith(expect.stringContaining('Mathematics'));
+  expect(printWindow.document.write).toHaveBeenCalledWith(expect.stringContaining('https://example.com/mubuga-logo.png'));
   printWindow.onload();
   expect(printWindow.print).toHaveBeenCalled();
 });

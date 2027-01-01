@@ -1192,15 +1192,11 @@ textarea.formControl {
 .classCreateEyebrow { display: block; margin-bottom: 7px; color: #7187a5; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .classCreateHeader h2 { margin: 0 0 6px; color: #102b68; font-size: 26px; }
 .classCreateHeader p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.55; }
-.classCreateHeader > button { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border: 1px solid #d5e0ed; border-radius: 10px; background: #fff; color: #586a82; cursor: pointer; }
-.classCreateHeader > button:disabled { cursor: wait; opacity: .55; }
 .classCreateDialog .stackedForm { gap: 16px; margin-bottom: 0; }
 .classCreateDialog .stackedForm label { gap: 7px; color: #334155; font-size: 14px; font-weight: 650; }
 .classCreateDialog .formControl { min-height: 48px; padding: 10px 13px; border-color: #cbd5e1; border-radius: 8px; color: #1e293b; font-size: 15px; }
 .classCreateDialog .formActions { justify-content: flex-end; gap: 10px; margin-top: 4px; }
 .classCreateDialog .formActions button { min-height: 44px; padding: 10px 17px; font-size: 13px; }
-.classCreateDialog .infoCallout { margin-top: 18px; font-size: 12px; }
-.classCreateDialog .infoCallout p { font-size: 12px; }
 
 .actionToolbar {
   min-width: 0;
@@ -2496,11 +2492,6 @@ textarea:focus-visible {
 
 :global(html[data-theme='dark']) .classCreateHeader h2 { color: var(--text-strong); }
 :global(html[data-theme='dark']) .classCreateHeader p { color: var(--text-muted); }
-:global(html[data-theme='dark']) .classCreateHeader > button {
-  border-color: var(--border);
-  background: var(--surface-raised);
-  color: var(--text-primary);
-}
 
 :global(html[data-theme='dark']) .dateBox,
 :global(html[data-theme='dark']) .recordCount,
