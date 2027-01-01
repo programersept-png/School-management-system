@@ -500,6 +500,18 @@
 }
 .modal textarea { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .modalActions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.attendanceDeductionDialog { width: min(760px, 100%); padding: 32px 36px; border-radius: 16px; }
+.attendanceDeductionDialog h2 { margin: 0 0 8px; font-size: 27px; line-height: 1.25; }
+.attendanceDeductionIntro { margin: 0 0 8px; color: #64748b; font-size: 15px; line-height: 1.6; }
+.attendanceDeductionForm { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; padding: 0; }
+.attendanceDeductionForm > strong, .attendanceDeductionForm > .errorBanner, .attendanceDeductionReason, .attendanceDeductionActions { grid-column: 1 / -1; }
+.attendanceDeductionForm > strong { color: #183b70; font-size: 15px; }
+.attendanceDeductionForm label { display: grid; min-width: 0; gap: 7px; color: #334155; font-size: 14px; font-weight: 650; }
+.attendanceDeductionForm input, .attendanceDeductionForm select, .attendanceDeductionForm textarea { width: 100%; min-width: 0; min-height: 48px; box-sizing: border-box; padding: 11px 13px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; font-size: 15px; }
+.attendanceDeductionForm textarea { min-height: 82px; resize: vertical; }
+.attendanceDeductionForm input:focus, .attendanceDeductionForm select:focus, .attendanceDeductionForm textarea:focus { border-color: #2563eb; outline: 3px solid rgba(37, 99, 235, .18); }
+.attendanceDeductionForm .errorBanner { margin: 0; }
+.attendanceDeductionActions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 .secondaryButton, .primaryButton, .logoutConfirmButton {
   border: 0;
   border-radius: 7px;
@@ -518,6 +530,10 @@
   .modal input, .modal select, .modal textarea { font-size: 16px; }
   .modalActions { align-items: stretch; flex-direction: column-reverse; }
   .modalActions button { box-sizing: border-box; width: 100%; min-height: 44px; }
+  .attendanceDeductionForm { grid-template-columns: minmax(0, 1fr); }
+  .attendanceDeductionForm > strong, .attendanceDeductionForm > .errorBanner, .attendanceDeductionReason, .attendanceDeductionActions { grid-column: auto; }
+  .attendanceDeductionActions { align-items: stretch; flex-direction: column-reverse; }
+  .attendanceDeductionActions button { width: 100%; min-height: 44px; }
 }
 
 @media (max-width: 1200px) {
@@ -717,6 +733,36 @@
 .historyToggle strong { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font-size: 11px; }
 .historyToggle > svg:last-child { margin-left: auto; color: #64748b; }
 .conductManagement { display: grid; gap: 16px; min-width: 0; }
+.conductClassSelector { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 18px 0; padding: 15px 16px; border: 1px solid #dbeafe; border-radius: 10px; background: #f8fbff; }
+.conductClassSelector > div { display: grid; min-width: 0; gap: 4px; }
+.conductClassSelector span { color: #64748b; font-size: 12px; }
+.conductClassSelector strong { color: #173b70; font-size: 14px; overflow-wrap: anywhere; }
+.conductClassSelector button { flex: 0 0 auto; min-height: 42px; }
+.conductSessionActions { display: flex !important; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px !important; }
+.conductHistoryPanel { display: grid; gap: 13px; margin-top: 18px; }
+.conductHistoryPanel > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.conductHistoryPanel > header > div { display: grid; gap: 4px; }
+.conductHistoryPanel > header span { color: #71839d; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.conductHistoryPanel h3 { margin: 0; color: #173b70; font-size: 19px; }
+.conductHistoryPanel > header button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.conductHistorySessions { display: grid; gap: 8px; }
+.conductHistorySession { display: grid; grid-template-columns: minmax(130px, .7fr) minmax(100px, .6fr) minmax(150px, .9fr) minmax(180px, 1.5fr) 16px; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 1px solid #dce6f2; border-radius: 12px; background: #fff; color: #26364c; text-align: left; font: inherit; cursor: pointer; }
+.conductHistorySession:hover { border-color: #8eafff; background: #f8fbff; }
+.conductHistorySession > span:not(.conductHistoryCounts) { display: grid; gap: 3px; }
+.conductHistorySession small { color: #8090a5; font-size: 10px; }
+.conductHistorySession strong { color: #26364c; font-size: 12px; }
+.conductHistoryDate { display: flex !important; align-items: center; gap: 9px !important; color: #2455dc; }
+.conductHistoryCounts { color: #61738a; font-size: 11px; }
+.conductHistorySession > svg:last-child { color: #26364c; }
+.conductHistoryEmpty { margin: 0; padding: 24px; border: 1px dashed #cad7e8; border-radius: 12px; color: #73839a; text-align: center; font-size: 12px; }
+.conductClassDialog { width: min(500px, 100%); padding: 28px; }
+.conductClassDialog h2 { margin-bottom: 8px; }
+.conductClassForm { display: grid !important; gap: 14px; }
+.conductClassForm label { display: grid; gap: 7px; color: #334155; font-size: 14px; font-weight: 650; }
+.conductClassForm input, .conductClassForm select { width: 100%; min-height: 46px; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; font: inherit; }
+.conductClassForm input:focus, .conductClassForm select:focus { border-color: #2563eb; outline: 3px solid rgba(37, 99, 235, .18); }
+.conductClassForm .errorBanner { margin: 0; }
+.conductClassForm .modalActions { margin-top: 4px; }
 .conductFilters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 18px 0; }
 .conductFilters label { display: grid; gap: 7px; color: #334155; font-size: 13px; font-weight: 700; }
 .conductFilters label small { color: #64748b; font-size: 11px; font-weight: 500; line-height: 1.4; }
@@ -747,6 +793,18 @@
 .conductHistoryCount { margin: 10px 0 0; color: #64748b; font-size: 12px; }
 @media (max-width: 640px) {
   .conductManagement .whiteCard { padding: 16px 12px; }
+  .conductClassSelector { align-items: stretch; flex-direction: column; gap: 12px; margin: 14px 0; }
+  .conductClassSelector button { width: 100%; }
+  .conductSessionActions { align-items: stretch; flex-direction: column; }
+  .conductSessionActions button { width: 100%; }
+  .conductHistoryPanel > header { align-items: stretch; flex-direction: column; }
+  .conductHistoryPanel > header button { width: 100%; }
+  .conductHistorySession { grid-template-columns: 1fr 1fr; gap: 9px; }
+  .conductHistorySession > svg:last-child { display: none; }
+  .conductHistoryCounts { grid-column: 1 / -1; }
+  .conductClassDialog { padding: 20px; }
+  .conductClassForm .modalActions { align-items: stretch; flex-direction: column-reverse; }
+  .conductClassForm .modalActions button { width: 100%; min-height: 44px; }
   .conductFilters { gap: 10px; margin: 14px 0; }
   .conductSummary { margin: 12px 0 8px; font-size: 12px; }
   .conductRosterToolbar { align-items: stretch; flex-direction: column; gap: 8px; }

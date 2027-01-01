@@ -7,6 +7,8 @@ const ACCOUNT_ROLES = new Set([
   'dean_of_studies',
   'dean_of_discipline'
 ]);
+const STAFF_MESSAGING_ROLES = ['teacher', 'headmaster', 'dean_of_studies', 'dean_of_discipline'];
+const BROADCAST_ROLES = new Set(STAFF_MESSAGING_ROLES);
 
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
@@ -45,6 +47,8 @@ const getUnreadCount = (messages, identity) => messages.filter((message) => (
   getMessageDirection(message, identity) === 'inbox' && !message.isRead
 )).length;
 
+const canBroadcastMessages = (identity) => BROADCAST_ROLES.has(identity?.role);
+
 const validateMessageDraft = (value, identity) => {
   if (!isRecord(value)) {
     return {
@@ -63,7 +67,7 @@ const validateMessageDraft = (value, identity) => {
   if (!['User', 'Student', 'All'].includes(receiverModel)) {
     fields.receiverId = 'Choose a valid recipient.';
   } else if (receiverModel === 'All') {
-    if (identity.role !== 'headmaster') fields.receiverModel = 'Only the headmaster can broadcast messages.';
+    if (!canBroadcastMessages(identity)) fields.receiverModel = 'Only school staff can broadcast messages.';
   } else if (!mongoose.Types.ObjectId.isValid(receiverId)) {
     fields.receiverId = 'Choose a valid recipient.';
   } else if (receiverModel === identity.model && receiverId === identity.id) {
@@ -85,11 +89,13 @@ const validateMessageDraft = (value, identity) => {
 
 module.exports = {
   ACCOUNT_ROLES,
+  STAFF_MESSAGING_ROLES,
   getAccountIdentity,
   participantKey,
   isOwnParticipant,
   getMessageDirection,
   getCounterpart,
   getUnreadCount,
+  canBroadcastMessages,
   validateMessageDraft
 };

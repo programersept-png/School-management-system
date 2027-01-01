@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   FaCalendarAlt,
   FaCheckCircle,
@@ -9,6 +10,7 @@ import {
   FaPrint,
   FaSchool,
   FaSyncAlt,
+  FaTimes,
   FaUsers,
   FaUserGraduate,
   FaTrash
@@ -728,12 +730,17 @@ const AssessmentReportCard = ({ report, columns, compact = false }) => {
 };
 
 const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms }) => {
+  const defaultReportScope = endpoint.startsWith('/headmaster/') ? 'class' : 'student';
+  const usesSelectionDialog = endpoint.startsWith('/dean-studies/') || endpoint.startsWith('/headmaster/');
   const [options, setOptions] = useState({ classes: [], school: {} });
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [className, setClassName] = useState('');
-  const [reportScope, setReportScope] = useState(() => (endpoint.startsWith('/headmaster/') ? 'class' : 'student'));
+  const [reportScope, setReportScope] = useState(defaultReportScope);
   const [studentId, setStudentId] = useState('');
   const [term, setTerm] = useState('Term 1');
+  const [selectionDialogOpen, setSelectionDialogOpen] = useState(false);
+  const [selectionLoaded, setSelectionLoaded] = useState(false);
+  const [selectionForm, setSelectionForm] = useState({ scope: defaultReportScope, className: '', studentId: '', term: 'Term 1' });
   const [cardsPerPage, setCardsPerPage] = useState(() => {
     try {
       return localStorage.getItem('learnerReportCardsPerPage') === '1' ? 1 : 2;
@@ -1083,6 +1090,47 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms 
     if (studentId || reportScope === 'class') generateReport({ term: value });
   };
 
+  const openReportSelection = () => {
+    setSelectionForm({ scope: reportScope, className, studentId, term });
+    setError('');
+    setSelectionDialogOpen(true);
+  };
+
+  const updateSelectionForm = (field, value) => {
+    setSelectionForm((current) => ({
+      ...current,
+      [field]: value,
+      ...(field === 'className' ? { studentId: '' } : {}),
+      ...(field === 'scope' && value === 'class' ? { studentId: '' } : {})
+    }));
+  };
+
+  const loadReportSelection = (event) => {
+    event.preventDefault();
+    const selected = options.classes.find((item) => item.name === selectionForm.className);
+    if (!selected) {
+      setError('Choose a class before continuing.');
+      return;
+    }
+    if (selectionForm.scope === 'student' && !selected.students?.some((student) => String(student._id) === String(selectionForm.studentId))) {
+      setError('Choose a student from the selected class.');
+      return;
+    }
+    cancelReportRequest();
+    setClassName(selectionForm.className);
+    setReportScope(selectionForm.scope);
+    setStudentId(selectionForm.scope === 'student' ? selectionForm.studentId : '');
+    setTerm(selectionForm.term);
+    setApprovalState('');
+    setReport(null);
+    setSavedReportIds([]);
+    setError('');
+    setNotice('');
+    setParentSmsError('');
+    setSelectionLoaded(true);
+    setSelectionDialogOpen(false);
+  };
+
   const handleCardsPerPageChange = (value) => {
     const parsed = Number(value) === 1 ? 1 : 2;
     setCardsPerPage(parsed);
@@ -1242,6 +1290,99 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms 
           </div>
         </div>
 
+        {usesSelectionDialog ? <>
+          <div className={styles.reportSelectionSummary}>
+            <div>
+              <span>Report selection</span>
+              <strong>{selectionLoaded
+                ? `${reportScope === 'class' ? 'Whole class' : 'One student'} · ${className} · ${term}${reportScope === 'student' && selectedClass?.students ? ` · ${selectedClass.students.find((student) => String(student._id) === String(studentId))?.name || ''}` : ''}`
+                : 'Choose a class and reporting term to begin'}</strong>
+              {selectionLoaded && reportScope === 'class' && <small>{selectedClass?.students?.length || 0} learners in this class</small>}
+            </div>
+            <button type="button" className={styles.primaryButton} onClick={openReportSelection} disabled={optionsLoading || !options.classes.length}>
+              {selectionLoaded ? 'Change selection' : 'Select report'}
+            </button>
+          </div>
+          {selectionDialogOpen && typeof document !== 'undefined' && createPortal(<div className={styles.selectionDialogBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectionDialogOpen(false); }}>
+            <section className={styles.selectionDialog} role="dialog" aria-modal="true" aria-labelledby="learner-report-selection-title" onKeyDown={(event) => { if (event.key === 'Escape') setSelectionDialogOpen(false); }}>
+              <div className={styles.selectionDialogHeader}>
+                <div><span className={styles.selectionEyebrow}>Midterm report</span><h2 id="learner-report-selection-title">Select report</h2></div>
+                <button type="button" className={styles.selectionDialogClose} aria-label="Close report selection" onClick={() => setSelectionDialogOpen(false)}><FaTimes /></button>
+              </div>
+              <p className={styles.selectionIntro}>Choose the report scope, class, learner, and term.</p>
+              <form onSubmit={loadReportSelection}>
+                <fieldset className={styles.scopeOptions}>
+                  <legend>Report for</legend>
+                  <label className={selectionForm.scope === 'class' ? styles.selectedScope : ''}><input type="radio" name="reportSelectionScope" value="class" checked={selectionForm.scope === 'class'} onChange={() => updateSelectionForm('scope', 'class')} /><FaUsers /> Whole class</label>
+                  <label className={selectionForm.scope === 'student' ? styles.selectedScope : ''}><input type="radio" name="reportSelectionScope" value="student" checked={selectionForm.scope === 'student'} onChange={() => updateSelectionForm('scope', 'student')} /><FaUserGraduate /> One student</label>
+                </fieldset>
+                <div className={styles.selectors}>
+                  <label>
+                    <span><FaSchool /> Class</span>
+                    <select required value={selectionForm.className} onChange={(event) => updateSelectionForm('className', event.target.value)} disabled={optionsLoading || !options.classes.length}>
+                      <option value="">{optionsLoading ? 'Loading classes…' : 'Choose a class'}</option>
+                      {options.classes.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    <span><FaUserGraduate /> Student</span>
+                    <select aria-label="Student" required={selectionForm.scope === 'student'} value={selectionForm.studentId} onChange={(event) => updateSelectionForm('studentId', event.target.value)} disabled={!selectionForm.className || selectionForm.scope === 'class'}>
+                      <option value="">{selectionForm.scope === 'class' ? 'All learners in this class' : selectionForm.className ? 'Choose a student' : 'Choose a class first'}</option>
+                      {(options.classes.find((item) => item.name === selectionForm.className)?.students || []).map((student) => <option key={student._id} value={student._id}>{student.name}{student.studentId ? ` · ${student.studentId}` : ''}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <div className={styles.termLabel}>
+                  <span>Midterm reporting term</span>
+                  <small>Each report includes results recorded for the selected term only.</small>
+                </div>
+                <div className={styles.termGrid} role="group" aria-label="Midterm reporting term">
+                  {TERM_CARDS.map((card) => <button type="button" key={card.value} className={`${styles.termCard} ${selectionForm.term === card.value ? styles.selectedTerm : ''}`} aria-pressed={selectionForm.term === card.value} onClick={() => updateSelectionForm('term', card.value)}>
+                    <span className={styles.termIcon}>{card.icon}</span>
+                    <span><strong>{card.label}</strong><small>{card.description}</small></span>
+                    {selectionForm.term === card.value && <FaCheckCircle className={styles.termCheck} />}
+                  </button>)}
+                </div>
+                <div className={styles.selectionDialogActions}>
+                  <button type="button" className={styles.secondaryButton} onClick={() => setSelectionDialogOpen(false)}>Cancel</button>
+                  <button type="submit" className={styles.primaryButton} disabled={!selectionForm.className || optionsLoading || (selectionForm.scope === 'student' && !selectionForm.studentId)}>Load students</button>
+                </div>
+              </form>
+            </section>
+          </div>, document.body)}
+        </> : <>
+          <fieldset className={styles.scopeOptions}>
+            <legend>Report for</legend>
+            <label className={reportScope === 'class' ? styles.selectedScope : ''}><input type="radio" name="reportScope" value="class" checked={reportScope === 'class'} onChange={() => handleScopeChange('class')} /><FaUsers /> Whole class</label>
+            <label className={reportScope === 'student' ? styles.selectedScope : ''}><input type="radio" name="reportScope" value="student" checked={reportScope === 'student'} onChange={() => handleScopeChange('student')} /><FaUserGraduate /> One student</label>
+          </fieldset>
+
+          <div className={styles.selectors}>
+            <label>
+              <span><FaSchool /> Class</span>
+              <select value={className} onChange={(event) => handleClassChange(event.target.value)} disabled={optionsLoading || !options.classes.length}>
+                <option value="">{optionsLoading ? 'Loading classes…' : 'Choose a class'}</option>
+                {options.classes.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>
+              <span><FaUserGraduate /> Student</span>
+              <select aria-label="Student" value={studentId} onChange={(event) => handleStudentChange(event.target.value)} disabled={!selectedClass || generating || reportScope === 'class'}>
+                <option value="">{reportScope === 'class' ? 'All learners in this class' : selectedClass ? 'Choose a student' : 'Choose a class first'}</option>
+                {(selectedClass?.students || []).map((student) => <option key={student._id} value={student._id}>{student.name}{student.studentId ? ` · ${student.studentId}` : ''}</option>)}
+              </select>
+              {reportScope === 'class' ? <small className={styles.scopeHint}>{selectedClass ? `${selectedClass.students?.length || 0} learner${selectedClass.students?.length === 1 ? '' : 's'} will receive a report card.` : 'Choose a class to include every learner.'}</small> : studentId && <small className={generating ? styles.pendingFeedback : styles.readyFeedback} role="status">{generating ? <><FaSyncAlt className={styles.spinning} /> Generating midterm report…</> : report ? <><FaCheckCircle /> Midterm report ready</> : null}</small>}
+            </label>
+          </div>
+
+          <div className={styles.termLabel}><span>Midterm reporting term</span><small>Each report includes results recorded for the selected term only.</small></div>
+          <div className={styles.termGrid} role="group" aria-label="Midterm reporting term">
+            {TERM_CARDS.map((card) => <button type="button" key={card.value} className={`${styles.termCard} ${term === card.value ? styles.selectedTerm : ''}`} aria-pressed={term === card.value} onClick={() => handleTermChange(card.value)}>
+              <span className={styles.termIcon}>{card.icon}</span><span><strong>{card.label}</strong><small>{card.description}</small></span>{term === card.value && <FaCheckCircle className={styles.termCheck} />}
+            </button>)}
+          </div>
+        </>}
+
         {canEditStructure && <section className={styles.structureTools} aria-label="Report card structure">
           <div><strong>Report card structure</strong><small>Download the Excel-ready CSV, edit its columns in Excel, then import it. Choose the order and labels used in generated report tables.</small></div>
           <div className={styles.structureActions}>
@@ -1252,76 +1393,11 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms 
           <small>CAT, COCA, and Other / legacy percentages are always included for assessment integrity.</small>
         </section>}
 
-        <fieldset className={styles.scopeOptions}>
-          <legend>Report for</legend>
-          <label className={reportScope === 'class' ? styles.selectedScope : ''}><input type="radio" name="reportScope" value="class" checked={reportScope === 'class'} onChange={() => handleScopeChange('class')} /><FaUsers /> Whole class</label>
-          <label className={reportScope === 'student' ? styles.selectedScope : ''}><input type="radio" name="reportScope" value="student" checked={reportScope === 'student'} onChange={() => handleScopeChange('student')} /><FaUserGraduate /> One student</label>
-        </fieldset>
-
-        <div className={styles.selectors}>
-          <label>
-            <span><FaSchool /> Class</span>
-            <select
-              value={className}
-              onChange={(event) => handleClassChange(event.target.value)}
-              disabled={optionsLoading || !options.classes.length}
-            >
-              <option value="">{optionsLoading ? 'Loading classes…' : 'Choose a class'}</option>
-              {options.classes.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
-            </select>
-          </label>
-          <label>
-            <span><FaUserGraduate /> Student</span>
-            <select
-              aria-label="Student"
-              value={studentId}
-              onChange={(event) => handleStudentChange(event.target.value)}
-              disabled={!selectedClass || generating || reportScope === 'class'}
-            >
-              <option value="">{reportScope === 'class' ? 'All learners in this class' : selectedClass ? 'Choose a student' : 'Choose a class first'}</option>
-              {(selectedClass?.students || []).map((student) => (
-                <option key={student._id} value={student._id}>
-                  {student.name}{student.studentId ? ` · ${student.studentId}` : ''}
-                </option>
-              ))}
-            </select>
-            {reportScope === 'class' ? (
-              <small className={styles.scopeHint}>
-                {selectedClass ? `${selectedClass.students?.length || 0} learner${selectedClass.students?.length === 1 ? '' : 's'} will receive a report card.` : 'Choose a class to include every learner.'}
-              </small>
-            ) : studentId && (
-              <small className={generating ? styles.pendingFeedback : styles.readyFeedback} role="status">
-                {generating ? <><FaSyncAlt className={styles.spinning} /> Generating midterm report…</> : report ? <><FaCheckCircle /> Midterm report ready</> : null}
-              </small>
-            )}
-          </label>
-        </div>
-
-        <div className={styles.termLabel}>
-          <span>Midterm reporting term</span>
-          <small>Each report includes results recorded for the selected term only.</small>
-        </div>
-        <div className={styles.termGrid} role="group" aria-label="Midterm reporting term">
-          {TERM_CARDS.map((card) => (
-            <button
-              type="button"
-              key={card.value}
-              className={`${styles.termCard} ${term === card.value ? styles.selectedTerm : ''}`}
-              aria-pressed={term === card.value}
-              onClick={() => handleTermChange(card.value)}
-            >
-              <span className={styles.termIcon}>{card.icon}</span>
-              <span><strong>{card.label}</strong><small>{card.description}</small></span>
-              {term === card.value && <FaCheckCircle className={styles.termCheck} />}
-            </button>
-          ))}
-        </div>
-
         {error && <p className={styles.error} role="alert"><FaExclamationTriangle /> {error}</p>}
         {notice && <p className={styles.notice} role="status"><FaCheckCircle /> {notice}</p>}
         {parentSmsError && <p className={styles.error} role="alert"><FaExclamationTriangle /> {parentSmsError}</p>}
 
-        <div className={styles.actions}>
+        {(!usesSelectionDialog || selectionLoaded) && <div className={styles.actions}>
           <button type="button" className={styles.primaryButton} onClick={() => generateReport()} disabled={!className || (reportScope === 'student' && !studentId) || generating}>
             {generating ? <FaSyncAlt className={styles.spinning} /> : <FaFileAlt />}
             {generating
@@ -1365,7 +1441,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms 
           <button type="button" className={styles.secondaryButton} onClick={downloadCsv} disabled={!report || (Array.isArray(report) && !report.length)}>
             <FaDownload /> Download CSV
           </button>
-        </div>
+        </div>}
       </section>
 
       <section className={styles.historyPanel} aria-labelledby="learner-report-history-title">

@@ -9,6 +9,7 @@ const Incident = require('../models/Incident');
 const Mark = require('../models/Mark');
 const Assessment = require('../models/Assessment');
 const Attendance = require('../models/Attendance');
+const ConductMark = require('../models/ConductMark');
 const Message = require('../models/Message');
 const categorizeMessage = require('../utils/messageCategory');
 const Notification = require('../models/Notification');
@@ -622,6 +623,163 @@ router.get('/incidents', async (req, res) => {
     res.json(incidents);
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+// @route GET /api/headmaster/behaviour-mark-history
+router.get('/behaviour-mark-history', async (req, res) => {
+  try {
+    const conductRecords = await ConductMark.find({ 'adjustments.delta': { $lt: 0 } })
+      .select('student className term academicYear marks maximumMarks adjustments')
+      .populate('student', 'name studentId class')
+      .populate('adjustments.adjustedBy', 'name')
+      .populate('adjustments.editedBy', 'name')
+      .lean();
+    const deductions = conductRecords.flatMap((record) => {
+      const adjustments = record.adjustments || [];
+      const restoredAdjustmentIds = new Set(adjustments
+        .filter((adjustment) => adjustment.reversesAdjustmentId)
+        .map((adjustment) => String(adjustment.reversesAdjustmentId)));
+
+      return adjustments.filter((adjustment) => Number(adjustment.delta) < 0).map((adjustment) => ({
+        _id: adjustment._id,
+        student: record.student,
+        className: record.className || record.student?.class || '',
+        term: record.term,
+        academicYear: record.academicYear,
+        points: Math.abs(Number(adjustment.delta) || 0),
+        reason: adjustment.reason || '',
+        deductedAt: adjustment.adjustedAt,
+        deductedByName: adjustment.adjustedBy?.name || 'Former staff member',
+        editedAt: adjustment.editedAt,
+        editedByName: adjustment.editedBy?.name || '',
+        restored: Boolean(adjustment.reversedAt) || restoredAdjustmentIds.has(String(adjustment._id)),
+        currentMarks: record.marks,
+        maximumMarks: record.maximumMarks
+      }));
+    }).sort((left, right) => new Date(right.deductedAt || 0) - new Date(left.deductedAt || 0));
+
+    res.set('Cache-Control', 'no-store').json(deductions);
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to load behaviour mark history.' });
+  }
+});
+
+// @route PATCH /api/headmaster/behaviour-mark-history/:deductionId
+router.patch('/behaviour-mark-history/:deductionId', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.deductionId)) {
+    return res.status(400).json({ message: 'Invalid behaviour deduction ID.' });
+  }
+  const points = roundMark(Number(req.body?.points));
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!Number.isFinite(points) || points <= 0 || !reason || reason.length > 500) {
+    return res.status(400).json({ message: 'Enter a positive deduction amount and a reason of up to 500 characters.' });
+  }
+
+  try {
+    const conduct = await ConductMark.findOne({ 'adjustments._id': req.params.deductionId });
+    if (!conduct) return res.status(404).json({ message: 'Behaviour deduction not found.' });
+    const adjustment = conduct.adjustments.id(req.params.deductionId);
+    if (!adjustment || Number(adjustment.delta) >= 0) {
+      return res.status(404).json({ message: 'Behaviour deduction not found.' });
+    }
+    if (points > conduct.maximumMarks) {
+      return res.status(400).json({ message: `Deduction cannot exceed ${roundMark(conduct.maximumMarks)} marks.` });
+    }
+
+    const isRestored = Boolean(adjustment.reversedAt) || conduct.adjustments.some(
+      (item) => String(item.reversesAdjustmentId) === String(adjustment._id)
+    );
+    const previousPoints = Math.abs(Number(adjustment.delta));
+    const nextConductMarks = isRestored
+      ? conduct.marks
+      : roundMark(Number(conduct.marks) + previousPoints - points);
+    if (nextConductMarks < 0 || nextConductMarks > conduct.maximumMarks) {
+      return res.status(400).json({ message: 'That deduction amount would move the conduct score outside its allowed range.' });
+    }
+
+    let relatedMark = null;
+    let relatedMarkDeduction = null;
+    if (adjustment.sourceMarkDeductionId) {
+      relatedMark = await Mark.findOne({ 'disciplineDeductions._id': adjustment.sourceMarkDeductionId });
+      relatedMarkDeduction = relatedMark?.disciplineDeductions.id(String(adjustment.sourceMarkDeductionId)) || null;
+    }
+    if (relatedMark && relatedMarkDeduction) {
+      const originalMarks = getOriginalMarks(relatedMark);
+      relatedMarkDeduction.points = points;
+      relatedMarkDeduction.reason = reason;
+      relatedMark.originalMarks = originalMarks;
+      relatedMark.marks = getFinalMarks(relatedMark);
+      await relatedMark.save();
+    }
+
+    adjustment.delta = -points;
+    adjustment.reason = reason;
+    adjustment.finalMarks = roundMark(Math.max(0, Math.min(conduct.maximumMarks, Number(adjustment.previousMarks) - points)));
+    adjustment.editedAt = new Date();
+    adjustment.editedBy = req.user.id;
+    conduct.marks = nextConductMarks;
+    await conduct.save();
+    if (relatedMark) await refreshRankingsForMarks([relatedMark]);
+    await recordActivity(req.user, {
+      action: 'Behaviour mark deduction edited',
+      details: `A ${previousPoints}-mark behaviour deduction was changed to ${points} mark(s) for ${conduct.student}. Updated reason: ${reason}`,
+      targetId: conduct.student
+    });
+    res.set('Cache-Control', 'no-store').json({ message: 'Behaviour deduction updated.', marks: conduct.marks, maximumMarks: conduct.maximumMarks });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to update this behaviour deduction.' });
+  }
+});
+
+// @route DELETE /api/headmaster/behaviour-mark-history/:deductionId
+router.delete('/behaviour-mark-history/:deductionId', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.deductionId)) {
+    return res.status(400).json({ message: 'Invalid behaviour deduction ID.' });
+  }
+
+  try {
+    const conduct = await ConductMark.findOne({ 'adjustments._id': req.params.deductionId });
+    if (!conduct) return res.status(404).json({ message: 'Behaviour deduction not found.' });
+    const adjustment = conduct.adjustments.id(req.params.deductionId);
+    if (!adjustment || Number(adjustment.delta) >= 0) {
+      return res.status(404).json({ message: 'Behaviour deduction not found.' });
+    }
+    const restoredBy = conduct.adjustments.find(
+      (item) => String(item.reversesAdjustmentId) === String(adjustment._id)
+    );
+    const isRestored = Boolean(adjustment.reversedAt || restoredBy);
+    const points = Math.abs(Number(adjustment.delta));
+    let relatedMark = null;
+    if (adjustment.sourceMarkDeductionId) {
+      relatedMark = await Mark.findOne({ 'disciplineDeductions._id': adjustment.sourceMarkDeductionId });
+      if (relatedMark) {
+        const originalMarks = getOriginalMarks(relatedMark);
+        relatedMark.disciplineDeductions = relatedMark.disciplineDeductions.filter(
+          (item) => String(item._id) !== String(adjustment.sourceMarkDeductionId)
+        );
+        relatedMark.originalMarks = originalMarks;
+        relatedMark.marks = getFinalMarks(relatedMark);
+        await relatedMark.save();
+      }
+    }
+
+    const removedAdjustmentIds = new Set([String(adjustment._id)]);
+    if (restoredBy) removedAdjustmentIds.add(String(restoredBy._id));
+    conduct.adjustments = conduct.adjustments.filter((item) => !removedAdjustmentIds.has(String(item._id)));
+    if (!isRestored) {
+      conduct.marks = roundMark(Math.min(conduct.maximumMarks, Number(conduct.marks) + points));
+    }
+    await conduct.save();
+    if (relatedMark) await refreshRankingsForMarks([relatedMark]);
+    await recordActivity(req.user, {
+      action: 'Behaviour mark deduction deleted',
+      details: `${points} behaviour mark(s) and their deduction history were deleted for ${conduct.student}. Reason: ${adjustment.reason}`,
+      targetId: conduct.student
+    });
+    res.set('Cache-Control', 'no-store').json({ message: 'Behaviour deduction history deleted.' });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to delete this behaviour deduction.' });
   }
 });
 

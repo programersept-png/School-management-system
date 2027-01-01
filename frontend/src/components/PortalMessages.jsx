@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   FaArrowLeft, FaCheckDouble, FaEdit, FaEnvelope, FaPaperPlane,
   FaRedo, FaReply, FaSearch, FaSmile, FaTimes
@@ -149,7 +149,9 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
   const accountRef = useRef(null);
   const onWorkspaceChangeRef = useRef(onWorkspaceChange);
   const requestRef = useRef(0);
+  const workspaceRef = useRef(null);
   const historyRef = useRef(null);
+  const historyPositionRef = useRef({ key: '' });
   const recipientRef = useRef(null);
   const subjectRef = useRef(null);
   const bodyRef = useRef(null);
@@ -157,6 +159,24 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
   useEffect(() => {
     onWorkspaceChangeRef.current = onWorkspaceChange;
   }, [onWorkspaceChange]);
+
+  useLayoutEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return undefined;
+    const updateAvailableHeight = () => {
+      const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+      const top = Math.max(0, workspace.getBoundingClientRect().top);
+      const availableHeight = Math.min(760, Math.max(320, viewportHeight - top - 18));
+      workspace.style.setProperty('--workspace-available-height', `${availableHeight}px`);
+    };
+    updateAvailableHeight();
+    window.addEventListener('resize', updateAvailableHeight);
+    document.addEventListener('scroll', updateAvailableHeight, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('resize', updateAvailableHeight);
+      document.removeEventListener('scroll', updateAvailableHeight, true);
+    };
+  }, []);
 
   const publishMessages = useCallback((nextMessages) => {
     const nextAccount = accountRef.current;
@@ -192,7 +212,7 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
       setSentMessages(Array.isArray(sentResponse.data) ? sentResponse.data : []);
       setSentRevision((revision) => revision + 1);
       commitMessages(nextMessages);
-      if (data.permissions?.canBroadcast) setAllowBroadcastState(true);
+      setAllowBroadcastState(Boolean(data.permissions?.canBroadcast));
     } catch (requestError) {
       if (requestId !== requestRef.current) return;
       setLoadError(requestError.response?.data?.message || 'Unable to load messages.');
@@ -336,7 +356,9 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
     const ids = new Set(messageIds.map(asText));
     commitMessages(previous.map((message) => ids.has(asText(message._id)) ? { ...message, isRead: true } : message));
     try {
-      await api.patch('/messages/read', { messageIds });
+      for (let offset = 0; offset < messageIds.length; offset += 250) {
+        await api.patch('/messages/read', { messageIds: messageIds.slice(offset, offset + 250) });
+      }
     } catch (requestError) {
       commitMessages(previous);
       setError(requestError.response?.data?.message || 'Unable to mark this conversation as read.');
@@ -348,7 +370,12 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
   }, [markRead, selectedUnreadKey]);
 
   useEffect(() => {
-    if (historyRef.current) historyRef.current.scrollTop = historyRef.current.scrollHeight;
+    const history = historyRef.current;
+    if (!history) return;
+    const conversationChanged = historyPositionRef.current.key !== selectedKey;
+    const nearBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 100;
+    if (conversationChanged || nearBottom) history.scrollTop = history.scrollHeight;
+    historyPositionRef.current = { key: selectedKey };
   }, [mobileChatOpen, selectedKey, selectedConversation?.thread.length]);
 
   const selectConversation = (conversation) => {
@@ -496,6 +523,7 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
       <textarea
         ref={bodyRef}
         rows="1"
+        style={{ resize: 'none' }}
         aria-label="Message"
         placeholder={activeRecipient ? `Message ${activeRecipient.name}…` : 'Write a message…'}
         value={body}
@@ -524,7 +552,7 @@ export default function PortalMessages({ allowBroadcast = false, onWorkspaceChan
     </div>
   </form>;
 
-  return <div className={`${styles.workspace} ${mobileChatOpen ? styles.mobileChatOpen : ''}`}>
+  return <div ref={workspaceRef} className={`${styles.workspace} ${mobileChatOpen ? styles.mobileChatOpen : ''}`}>
     <aside className={styles.sidebar} aria-label="Message conversations">
       <div className={styles.heading}>
         <h2>Messages</h2>

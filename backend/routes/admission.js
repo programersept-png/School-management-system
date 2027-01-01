@@ -267,6 +267,8 @@ router.patch('/records/:id', async (req, res) => {
   if (!Object.keys(updates).length) return res.status(400).json({ message: 'No valid admission record updates were provided.' });
 
   try {
+    const previousAdmission = await Admission.findById(req.params.id).lean();
+    if (!previousAdmission) return res.status(404).json({ message: 'Admission record not found.' });
     if (updates.class) {
       const matchingClass = await SchoolClass.findOne({ nameKey: updates.class.toLowerCase() }).select('name');
       if (!matchingClass) return res.status(400).json({ message: 'Select a class from the school class list.' });
@@ -278,7 +280,7 @@ router.patch('/records/:id', async (req, res) => {
     // approved or its class assignment changes. Without this, the admission
     // record can show a class while no Student record exists in that class.
     if (admission.admissionStatus === 'Approved') {
-      const syncedStudent = await syncApprovedAdmission(admission);
+      const syncedStudent = await syncApprovedAdmission(admission, previousAdmission);
       if (!syncedStudent) {
         return res.status(409).json({
           message: 'The admission was updated, but a student account could not be created because its generated email is already in use.'

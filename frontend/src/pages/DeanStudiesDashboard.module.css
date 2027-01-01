@@ -1164,6 +1164,44 @@ textarea.formControl {
   animation: fadeUp .32s ease both;
 }
 
+.classCreateDialog {
+  width: min(100%, 630px);
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 30px;
+  border: 1px solid #dce5f2;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(10, 25, 50, .28);
+  animation: dialogIn .24s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.classCreateBackdrop { background: rgba(15, 23, 42, .55); backdrop-filter: none; }
+.classCreateDialog .formControl:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .18); }
+
+.classCreateHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.classCreateHeader > div { min-width: 0; flex: 1; }
+.classCreateEyebrow { display: block; margin-bottom: 7px; color: #7187a5; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.classCreateHeader h2 { margin: 0 0 6px; color: #102b68; font-size: 26px; }
+.classCreateHeader p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.55; }
+.classCreateHeader > button { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border: 1px solid #d5e0ed; border-radius: 10px; background: #fff; color: #586a82; cursor: pointer; }
+.classCreateHeader > button:disabled { cursor: wait; opacity: .55; }
+.classCreateDialog .stackedForm { gap: 16px; margin-bottom: 0; }
+.classCreateDialog .stackedForm label { gap: 7px; color: #334155; font-size: 14px; font-weight: 650; }
+.classCreateDialog .formControl { min-height: 48px; padding: 10px 13px; border-color: #cbd5e1; border-radius: 8px; color: #1e293b; font-size: 15px; }
+.classCreateDialog .formActions { justify-content: flex-end; gap: 10px; margin-top: 4px; }
+.classCreateDialog .formActions button { min-height: 44px; padding: 10px 17px; font-size: 13px; }
+.classCreateDialog .infoCallout { margin-top: 18px; font-size: 12px; }
+.classCreateDialog .infoCallout p { font-size: 12px; }
+
 .actionToolbar {
   min-width: 0;
   display: flex;
@@ -2448,10 +2486,19 @@ textarea:focus-visible {
 :global(html[data-theme='dark']) .logoutDialog,
 :global(html[data-theme='dark']) .messageItem,
 :global(html[data-theme='dark']) .notificationRow,
+:global(html[data-theme='dark']) .classCreateDialog,
 :global(html[data-theme='dark']) .focusedPanel {
   border-color: var(--border);
   background-color: var(--surface);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .18);
+}
+
+:global(html[data-theme='dark']) .classCreateHeader h2 { color: var(--text-strong); }
+:global(html[data-theme='dark']) .classCreateHeader p { color: var(--text-muted); }
+:global(html[data-theme='dark']) .classCreateHeader > button {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  color: var(--text-primary);
 }
 
 :global(html[data-theme='dark']) .dateBox,
@@ -2625,4 +2672,11 @@ textarea:focus-visible {
   border-color: rgba(52, 211, 153, .25);
   background-color: rgba(6, 78, 59, .2);
   color: #6ee7b7;
+}
+
+@media (max-width: 520px) {
+  .classCreateDialog { padding: 22px; }
+  .classCreateHeader h2 { font-size: 23px; }
+  .classCreateDialog .formActions { align-items: stretch; flex-direction: column-reverse; }
+  .classCreateDialog .formActions button { width: 100%; }
 }

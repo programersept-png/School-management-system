@@ -12,7 +12,7 @@ import {
   FaUsers, FaShieldAlt, FaExclamationTriangle, FaChartBar,
   FaFileAlt, FaEnvelope, FaCog, FaPlus, FaBolt,
   FaInfoCircle, FaClipboardList, FaCheck, FaCheckCircle, FaDownload,
-  FaGraduationCap, FaUndo, FaHistory, FaCalendarCheck,
+  FaGraduationCap, FaUndo, FaHistory, FaCalendarCheck, FaChevronRight,
   FaBalanceScale, FaSearch, FaTrashAlt, FaChevronDown, FaChevronUp, FaSpinner, FaMobileAlt
 } from 'react-icons/fa';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
@@ -1251,7 +1251,7 @@ const DeanDisciplineAttendance = ({ onParentSmsPrepared }) => {
                 <label>Marks to deduct<input required type="number" min="0.01" max="40" step="0.01" value={behaviorDeductionPoints} onChange={(event) => setBehaviorDeductionPoints(event.target.value)} disabled={behaviorDeductionSaving} /></label>
                 <label className={styles.attendanceDeductionReason}>Reason<textarea required maxLength="500" rows="3" value={behaviorDeductionReason} onChange={(event) => setBehaviorDeductionReason(event.target.value)} disabled={behaviorDeductionSaving} /></label>
                 {behaviorDeductionError && <p className={styles.errorBanner} role="alert">{behaviorDeductionError}</p>}
-                <div className={styles.modalActions}>
+                <div className={`${styles.modalActions} ${styles.attendanceDeductionActions}`}>
                   <button type="button" className={styles.secondaryButton} onClick={() => { setBehaviorDeductionStudentId(''); setBehaviorDeductionError(''); }} disabled={behaviorDeductionSaving}>Cancel</button>
                   <button type="submit" className={styles.primaryButton} disabled={behaviorDeductionSaving}>{behaviorDeductionSaving ? 'Saving…' : 'Deduct marks'}</button>
                 </div>
@@ -1275,6 +1275,10 @@ const DeanConductMarks = ({ onParentSmsPrepared }) => {
   const [className, setClassName] = useState('');
   const [term, setTerm] = useState('Term 1');
   const [academicYear, setAcademicYear] = useState(getCurrentAcademicYear);
+  const [classSelected, setClassSelected] = useState(false);
+  const [classSelectionOpen, setClassSelectionOpen] = useState(false);
+  const [classSelectionForm, setClassSelectionForm] = useState({ className: '', term: 'Term 1', academicYear: getCurrentAcademicYear() });
+  const [classSelectionError, setClassSelectionError] = useState('');
   const [students, setStudents] = useState([]);
   const [studentSearch, setStudentSearch] = useState('');
   const [deductionDrafts, setDeductionDrafts] = useState({});
@@ -1286,6 +1290,9 @@ const DeanConductMarks = ({ onParentSmsPrepared }) => {
   const [parentSmsPrompt, setParentSmsPrompt] = useState(null);
   const [parentSmsDraftsByStudent, setParentSmsDraftsByStudent] = useState({});
   const [refreshKey, setRefreshKey] = useState(0);
+  const [historySessions, setHistorySessions] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -1293,7 +1300,6 @@ const DeanConductMarks = ({ onParentSmsPrepared }) => {
       if (!active) return;
       const options = Array.isArray(data.classes) ? data.classes : [];
       setClasses(options);
-      setClassName((current) => current && options.includes(current) ? current : options[0] || '');
       setStudentSearch('');
     }).catch((requestError) => {
       if (active) setError(requestError.response?.data?.message || 'Unable to load classes.');
@@ -1302,7 +1308,20 @@ const DeanConductMarks = ({ onParentSmsPrepared }) => {
   }, []);
 
   useEffect(() => {
-    if (!className) { setStudents([]); setDeductionDrafts({}); return undefined; }
+    let active = true;
+    setHistoryLoading(true);
+    setHistoryError('');
+    api.get('/dean-discipline/conduct/history')
+      .then(({ data }) => { if (active) setHistorySessions(Array.isArray(data.sessions) ? data.sessions : []); })
+      .catch((requestError) => {
+        if (active) setHistoryError(requestError.response?.data?.message || 'Unable to load behaviour marks history.');
+      })
+      .finally(() => { if (active) setHistoryLoading(false); });
+    return () => { active = false; };
+  }, [refreshKey]);
+
+  useEffect(() => {
+    if (!className || !classSelected) { setStudents([]); setDeductionDrafts({}); return undefined; }
     let active = true;
     setLoading(true);
     setError('');
@@ -1318,7 +1337,39 @@ const DeanConductMarks = ({ onParentSmsPrepared }) => {
       .catch((requestError) => { if (active) { setStudents([]); setError(requestError.response?.data?.message || 'Unable to load behaviour marks.'); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [className, term, academicYear, refreshKey]);
+  }, [className, term, academicYear, refreshKey, classSelected]);
+
+  const openClassSelection = () => {
+    setClassSelectionError('');
+    setClassSelectionForm({
+      className: classSelected && classes.includes(className) ? className : classes[0] || '',
+      term,
+      academicYear
+    });
+    setClassSelectionOpen(true);
+  };
+
+  const loadClassSelection = (event) => {
+    event.preventDefault();
+    if (!classes.includes(classSelectionForm.className)) {
+      setClassSelectionError('Select a class from the school class list.');
+      return;
+    }
+    if (!/^\d{4}-\d{4}$/.test(classSelectionForm.academicYear)) {
+      setClassSelectionError('Enter the academic year as YYYY-YYYY, for example 2026-2027.');
+      return;
+    }
+    setClassName(classSelectionForm.className);
+    setTerm(classSelectionForm.term);
+    setAcademicYear(classSelectionForm.academicYear);
+    setClassSelected(true);
+    setStudents([]);
+    setDeductionDrafts({});
+    setStudentSearch('');
+    setRefreshKey((value) => value + 1);
+    setClassSelectionOpen(false);
+    setClassSelectionError('');
+  };
 
   const updateDeductionDraft = (studentId, field, value) => {
     setDeductionDrafts((current) => ({
@@ -1373,6 +1424,7 @@ const DeanConductMarks = ({ onParentSmsPrepared }) => {
             }
           : item
       )));
+      setRefreshKey((value) => value + 1);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to save this conduct deduction.');
     } finally { setSavingStudentId(''); }
@@ -1399,11 +1451,44 @@ const DeanConductMarks = ({ onParentSmsPrepared }) => {
       <article className={styles.whiteCard}>
         <CardHeading icon={<FaBalanceScale />} title="Behaviour Marks / Conduite" />
         <p className={styles.sectionDescription}>Manage each learner’s conduct score. Every learner starts at 40/40; record a deduction with its reason and restore it if reversed.</p>
-        <div className={styles.conductFilters}>
-          <label>Class<select value={className} onChange={(event) => { setClassName(event.target.value); setStudents([]); setDeductionDrafts({}); setStudentSearch(''); }}><option value="">Select class</option>{classes.map((name) => <option key={name}>{name}</option>)}</select></label>
-          <label>Term<select value={term} onChange={(event) => setTerm(event.target.value)}>{['Term 1', 'Term 2', 'Term 3'].map((name) => <option key={name}>{name}</option>)}</select></label>
-          <label>Academic year<input value={academicYear} pattern="\\d{4}-\\d{4}" onChange={(event) => setAcademicYear(event.target.value)} /></label>
-        </div>
+        {!classSelected && <section className={styles.conductHistoryPanel} aria-labelledby="conduct-history-heading">
+          <header>
+            <div><span>Behaviour registers</span><h3 id="conduct-history-heading">Behaviour marks history</h3></div>
+            <button type="button" className={styles.primaryButton} onClick={openClassSelection} disabled={!classes.length}><FaPlus /> New behaviour marks</button>
+          </header>
+          {historyError && <p className={styles.errorBanner} role="alert">{historyError}</p>}
+          {historyLoading ? <p className={styles.loading}>Loading behaviour marks history…</p> : historySessions.length ? <div className={styles.conductHistorySessions}>
+            {historySessions.map((session) => <button
+              type="button"
+              className={styles.conductHistorySession}
+              key={`${session.className}-${session.term}-${session.academicYear}`}
+              onClick={() => {
+                setClassName(session.className);
+                setTerm(session.term);
+                setAcademicYear(session.academicYear);
+                setStudentSearch('');
+                setClassSelected(true);
+                setRefreshKey((value) => value + 1);
+              }}
+            >
+              <span className={styles.conductHistoryDate}><FaCalendarCheck /><strong>{session.lastUpdatedAt ? formatDate(session.lastUpdatedAt) : '—'}</strong></span>
+              <span><small>Class</small><strong>{session.className}</strong></span>
+              <span><small>Term / academic year</small><strong>{session.term} · {session.academicYear}</strong></span>
+              <span className={styles.conductHistoryCounts}>{session.studentCount} learners · {session.deductionCount} deduction(s) · {Number(session.deductedPoints || 0).toFixed(2)} points active{session.restoredCount ? ` · ${session.restoredCount} restored` : ''}</span>
+              <FaChevronRight />
+            </button>)}
+          </div> : <p className={styles.conductHistoryEmpty}>No behaviour mark records yet. Start a new class register to record marks.</p>}
+        </section>}
+        {classSelected && <div className={styles.conductClassSelector}>
+          <div>
+            <span>Student roster</span>
+            <strong>{classSelected ? `${className} · ${term} · ${academicYear}` : 'Choose a class to load learners'}</strong>
+          </div>
+          <div className={styles.conductSessionActions}>
+            <button type="button" className={styles.secondaryButton} onClick={() => { setClassSelected(false); setStudents([]); setStudentSearch(''); }}><FaHistory /> Behaviour history</button>
+            <button type="button" className={styles.primaryButton} onClick={openClassSelection} disabled={!classes.length}>Change selection</button>
+          </div>
+        </div>}
         {error && <p className={styles.errorBanner} role="alert">{error}</p>}
         {notice && <p className={styles.successBanner} role="status">{notice}</p>}
         {parentSmsPrompt && <aside className={styles.parentSmsFollowup} role="status">
@@ -1414,21 +1499,22 @@ const DeanConductMarks = ({ onParentSmsPrepared }) => {
             <button type="button" className={styles.linkButton} onClick={() => setParentSmsPrompt(null)}>Later</button>
           </div>
         </aside>}
-        <div className={styles.conductSummary}><strong>Maximum marks: 40</strong><span>Remaining marks: shown beside each learner</span></div>
-        <div className={styles.conductRosterToolbar}>
-          <label className={styles.conductRosterSearch}>Search learners in {className || 'selected class'}
+        {classSelected && <div className={styles.conductSummary}><strong>Maximum marks: 40</strong><span>Remaining marks: shown beside each learner</span></div>}
+        {classSelected && <div className={styles.conductRosterToolbar}>
+          <label className={styles.conductRosterSearch}>Search learners in {className}
             <input
               type="search"
-              aria-label={`Search learners in ${className || 'selected class'}`}
+              aria-label={`Search learners in ${className}`}
               value={studentSearch}
               onChange={(event) => setStudentSearch(event.target.value)}
               placeholder="Name or student ID"
-              disabled={!className || loading || !students.length}
+              disabled={loading || !students.length}
             />
           </label>
           <span>{visibleStudents.length} of {students.length} learner(s)</span>
-        </div>
-        {loading ? <p className={styles.loading}>Loading behaviour marks…</p> : visibleStudents.length ? (
+        </div>}
+        {classSelected && (
+          loading ? <p className={styles.loading}>Loading behaviour marks…</p> : visibleStudents.length ? (
           <div className={styles.tableWrap}><table className={`${styles.table} ${styles.conductMarksTable}`}>
             <thead><tr><th>Class</th><th>Student</th><th>Behaviour / Conduite</th><th>Marks to deduct</th><th>Reason / description</th><th>Action</th><th>Deduction history</th></tr></thead>
             <tbody>{visibleStudents.map((student) => {
@@ -1462,9 +1548,37 @@ const DeanConductMarks = ({ onParentSmsPrepared }) => {
               );
             })}</tbody>
           </table></div>
-        ) : <EmptyState>{!classes.length ? 'No classes are available.' : !className ? 'Select a class to view its learners.' : students.length ? 'No learners match your search.' : 'No students are enrolled in this class.'}</EmptyState>}
-        {history.length > 0 && <p className={styles.conductHistoryCount}>Showing {history.length} conduct deduction record(s) for {term}, {academicYear}.</p>}
+        ) : <EmptyState>{students.length ? 'No learners match your search.' : 'No students are enrolled in this class.'}</EmptyState>)}
+        {classSelected && history.length > 0 && <p className={styles.conductHistoryCount}>Showing {history.length} conduct deduction record(s) for {term}, {academicYear}.</p>}
       </article>
+      {classSelectionOpen && <div className={styles.dialogBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setClassSelectionOpen(false); }}>
+        <section className={`${styles.modal} ${styles.conductClassDialog}`} role="dialog" aria-modal="true" aria-labelledby="conduct-class-dialog-title" onKeyDown={(event) => { if (event.key === 'Escape') setClassSelectionOpen(false); }}>
+          <p className={styles.attendanceDeductionIntro}>Behaviour marks register</p>
+          <h2 id="conduct-class-dialog-title">Select class</h2>
+          <p className={styles.attendanceDeductionIntro}>Choose a class, term, and academic year, then load its students.</p>
+          <form className={styles.conductClassForm} onSubmit={loadClassSelection}>
+            <label>Class
+              <select autoFocus required value={classSelectionForm.className} onChange={(event) => setClassSelectionForm((current) => ({ ...current, className: event.target.value }))}>
+                <option value="">Select class</option>
+                {classes.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+            <label>Term
+              <select required value={classSelectionForm.term} onChange={(event) => setClassSelectionForm((current) => ({ ...current, term: event.target.value }))}>
+                {['Term 1', 'Term 2', 'Term 3'].map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+            <label>Academic year
+              <input required value={classSelectionForm.academicYear} maxLength={9} pattern="[0-9]{4}-[0-9]{4}" placeholder="2026-2027" onChange={(event) => setClassSelectionForm((current) => ({ ...current, academicYear: event.target.value }))} />
+            </label>
+            {classSelectionError && <p className={styles.errorBanner} role="alert">{classSelectionError}</p>}
+            <div className={styles.modalActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => { setClassSelectionOpen(false); setClassSelectionError(''); }}>Cancel</button>
+              <button type="submit" className={styles.primaryButton} disabled={!classSelectionForm.className || !classes.length}>Load students</button>
+            </div>
+          </form>
+        </section>
+      </div>}
     </div>
   );
 };

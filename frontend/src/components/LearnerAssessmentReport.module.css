@@ -52,6 +52,63 @@
   line-height: 1.5;
 }
 
+.reportSelectionSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid #dbeafe;
+  border-radius: 11px;
+  background: #f8fbff;
+}
+
+.reportSelectionSummary > div { display: grid; min-width: 0; gap: 4px; }
+.reportSelectionSummary span { color: #64748b; font-size: 11px; }
+.reportSelectionSummary strong { color: #173b70; font-size: 13px; overflow-wrap: anywhere; }
+.reportSelectionSummary small { color: #64748b; font-size: 11px; }
+.reportSelectionSummary button { flex: 0 0 auto; min-height: 42px; }
+
+.selectionDialogBackdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 20px;
+  background: rgba(15, 23, 42, .55);
+}
+
+.selectionDialog {
+  width: min(620px, 100%);
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .28);
+}
+
+.selectionDialogHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.selectionEyebrow { display: block; margin-bottom: 6px; color: #7187a5; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.selectionDialog h2 { margin: 0 0 7px; color: #102b68; font-size: 25px; }
+.selectionDialogClose { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; padding: 0; border: 1px solid #dbe5f1; border-radius: 10px; background: #fff; color: #52657f; font: inherit; font-size: 14px; cursor: pointer; }
+.selectionDialogClose:hover { border-color: #93c5fd; background: #eff6ff; color: #1d4ed8; }
+.selectionIntro { margin: 0 0 18px; color: #64748b; font-size: 14px; line-height: 1.55; }
+.selectionDialog form { display: grid; gap: 0; }
+.selectionDialog .scopeOptions { margin-bottom: 17px; }
+.selectionDialog .selectors { margin-bottom: 1px; }
+.selectionDialog .termLabel { margin-top: 17px; }
+.selectionDialogActions { position: sticky; z-index: 1; bottom: -28px; display: flex; justify-content: flex-end; gap: 10px; margin: 18px -28px -28px; padding: 14px 28px 28px; border-top: 1px solid #e8eef6; background: #fff; }
+.selectionDialogActions button { min-height: 42px; padding: 0 16px; }
+
 .selectors {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1343,6 +1400,13 @@
 
 @media (max-width: 700px) {
   .historyPanel { padding: 16px; }
+  .reportSelectionSummary { align-items: stretch; flex-direction: column; gap: 11px; }
+  .reportSelectionSummary button { width: 100%; }
+  .selectionDialogBackdrop { padding: 12px; }
+  .selectionDialog { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 20px; }
+  .selectionDialog h2 { font-size: 22px; }
+  .selectionDialogActions { align-items: stretch; flex-direction: column-reverse; }
+  .selectionDialogActions button { width: 100%; }
   .historyItem { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .historyMeta { grid-column: 1; }
   .historyItem > button { grid-column: 2; grid-row: 1 / span 2; }
@@ -1757,6 +1821,30 @@
   background: var(--surface);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .2);
 }
+
+:global(html[data-theme='dark']) .reportSelectionSummary {
+  border-color: var(--border-subtle);
+  background: var(--surface-raised);
+}
+
+:global(html[data-theme='dark']) .selectionDialog {
+  border-color: var(--border-subtle);
+  background: var(--surface);
+}
+
+:global(html[data-theme='dark']) .selectionDialogClose,
+:global(html[data-theme='dark']) .selectionDialogActions {
+  border-color: var(--border-subtle);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+:global(html[data-theme='dark']) .reportSelectionSummary strong,
+:global(html[data-theme='dark']) .selectionDialog h2 { color: var(--text-strong); }
+
+:global(html[data-theme='dark']) .reportSelectionSummary span,
+:global(html[data-theme='dark']) .reportSelectionSummary small,
+:global(html[data-theme='dark']) .selectionIntro { color: var(--text-muted); }
 
 :global(html[data-theme='dark']) .historyPanel {
   border-color: var(--border-subtle);

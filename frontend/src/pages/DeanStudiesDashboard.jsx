@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import LearnerAssessmentReport from '../components/LearnerAssessmentReport';
@@ -405,6 +406,18 @@ const DeanStudiesDashboard = () => {
   const [settingsNotice, setSettingsNotice] = useState('');
   const profileMenuRef = useRef(null);
   const profileButtonRef = useRef(null);
+
+  useEffect(() => {
+    if (!classFormOpen) return undefined;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousPageOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousPageOverflow;
+    };
+  }, [classFormOpen]);
 
   const authorized = Boolean(userInfo?.token && userInfo.role === 'dean_of_studies');
 
@@ -1338,10 +1351,10 @@ const DeanStudiesDashboard = () => {
             </form>
           ) : (
             <form className={styles.stackedForm} onSubmit={handleAssignModule}>
-              <label>Trade and level<select autoFocus className={styles.formControl} value={assignmentForm.tradeId && assignmentForm.level ? `${assignmentForm.tradeId}::${encodeURIComponent(assignmentForm.level)}` : ''} onChange={(event) => {
+              <label>Level<select autoFocus className={styles.formControl} value={assignmentForm.tradeId && assignmentForm.level ? `${assignmentForm.tradeId}::${encodeURIComponent(assignmentForm.level)}` : ''} onChange={(event) => {
                 const selectedOption = tradeLevelOptions.find((option) => option.value === event.target.value);
                 setAssignmentForm({ ...assignmentForm, tradeId: selectedOption?.tradeId || '', level: selectedOption?.level || '', moduleId: '', className: '', competencySection: '', weight: '10' });
-              }} required={availableTrades.length > 0} disabled={!tradeLevelOptions.length}><option value="">{availableTrades.length ? tradeLevelOptions.length ? 'Select a trade and level' : 'No levels configured on active trades' : 'No active trades configured'}</option>{tradeLevelOptions.map((option) => <option key={option.value} value={option.value}>{option.tradeName} · {option.level}</option>)}</select><small>{tradeLevelOptions.length ? 'Choose the exact trade level first. The class list will match that level.' : 'Ask the Super Admin to configure a trade and its levels first.'}</small></label>
+              }} required={availableTrades.length > 0} disabled={!tradeLevelOptions.length}><option value="">{availableTrades.length ? tradeLevelOptions.length ? 'Select a level' : 'No levels configured on active trades' : 'No active trades configured'}</option>{tradeLevelOptions.map((option) => <option key={option.value} value={option.value}>{option.tradeName} · {option.level}</option>)}</select><small>{tradeLevelOptions.length ? 'Choose a level. The trade name is shown to identify each option, and the class list will match that level.' : 'Ask the Super Admin to configure a trade and its levels first.'}</small></label>
               <label>Module<select className={styles.formControl} value={assignmentForm.moduleId} onChange={(event) => setAssignmentForm({ ...assignmentForm, moduleId: event.target.value, weight: getAssignedModuleWeight(event.target.value, assignmentForm.className) })} required disabled={!availableAssignmentModules.length}><option value="">{assignmentForm.tradeId ? availableAssignmentModules.length ? 'Select a curriculum module' : 'No curriculum modules are available' : availableTrades.length ? 'Select a trade first' : 'Select a module'}</option>{availableAssignmentModules.map((module) => <option key={module._id} value={module._id}>{module.name} ({module.code})</option>)}</select></label>
               <label>Teacher<select className={styles.formControl} value={assignmentForm.teacherId} onChange={(event) => setAssignmentForm({ ...assignmentForm, teacherId: event.target.value })} required disabled={!moduleOptions.teachers.length}><option value="">Select a teacher</option>{moduleOptions.teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.name} ({teacher.email})</option>)}</select></label>
               <label>Class<select className={styles.formControl} value={assignmentForm.className} onChange={(event) => setAssignmentForm({ ...assignmentForm, className: event.target.value, competencySection: '', weight: getAssignedModuleWeight(assignmentForm.moduleId, event.target.value) })} required disabled={!availableAssignmentClasses.length}><option value="">{assignmentForm.tradeId ? availableAssignmentClasses.length ? `Select a ${assignmentForm.level} class` : `No classes found at ${assignmentForm.level}` : availableTrades.length ? 'Select a trade and level first' : 'Select a class'}</option>{availableAssignmentClasses.map((className) => <option key={className} value={className}>{className}</option>)}</select></label>
@@ -1400,22 +1413,6 @@ const DeanStudiesDashboard = () => {
   };
 
   const renderClasses = () => {
-    if (classFormOpen) {
-      return (
-        <Panel title="Add a class" icon={<FaPlus />} className={styles.focusedPanel}>
-          <form className={styles.stackedForm} onSubmit={handleCreateClass}>
-            <label>Class name<input autoFocus className={styles.formControl} value={classForm} onChange={(event) => setClassForm(event.target.value)} placeholder="e.g. L5 SODA" maxLength="40" required /></label>
-            <div className={styles.formActions}>
-              <button type="submit" className={styles.primaryButton} disabled={classSaving}>{classSaving ? <FaSyncAlt className={styles.spinning} /> : <FaPlus />} {classSaving ? 'Creating…' : 'Create class'}</button>
-              <button type="button" className={styles.secondaryButton} disabled={classSaving} onClick={() => { setClassFormOpen(false); setClassForm(''); setClassError(''); }}><FaTimes /> Cancel</button>
-            </div>
-          </form>
-          {classError && <p className={styles.errorNote} role="alert">{classError}</p>}
-          <div className={styles.infoCallout}><FaInfoCircle /><p>The assigned class teacher is the class leader. You can assign other teachers to this class’s modules under Curriculum &amp; Subjects; their assessment marks are included in learner report cards. Student-only classes already present in the database are also shown here.</p></div>
-        </Panel>
-      );
-    }
-
     return (
       <>
         <div className={styles.actionToolbar}>
@@ -1456,6 +1453,21 @@ const DeanStudiesDashboard = () => {
           </TableWrap>
           <div className={styles.infoCallout}><FaInfoCircle /><p>Each class has one class teacher who leads the class. Assign as many other teachers as needed to its modules under Curriculum &amp; Subjects. Assessment marks from those module teachers are included in learner report cards. Student-only classes already present in the database are also shown here.</p></div>
         </Panel>
+        {classFormOpen && typeof document !== 'undefined' && createPortal(<div className={`${styles.dialogBackdrop} ${styles.classCreateBackdrop}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !classSaving) { setClassFormOpen(false); setClassForm(''); setClassError(''); } }}>
+          <section className={styles.classCreateDialog} role="dialog" aria-modal="true" aria-labelledby="create-class-title" onKeyDown={(event) => { if (event.key === 'Escape' && !classSaving) { setClassFormOpen(false); setClassForm(''); setClassError(''); } }}>
+            <header className={styles.classCreateHeader}>
+              <div><span className={styles.classCreateEyebrow}>Class management</span><h2 id="create-class-title">Add a class</h2><p>Create a class to assign students to when registering their accounts.</p></div>
+            </header>
+            <form className={styles.stackedForm} onSubmit={handleCreateClass}>
+              <label>Class name<input className={styles.formControl} value={classForm} onChange={(event) => setClassForm(event.target.value)} placeholder="e.g. S1A" maxLength="40" required /></label>
+              {classError && <p className={styles.errorNote} role="alert">{classError}</p>}
+              <div className={styles.formActions}>
+                <button type="button" className={styles.secondaryButton} disabled={classSaving} onClick={() => { setClassFormOpen(false); setClassForm(''); setClassError(''); }}>Cancel</button>
+                <button type="submit" className={styles.primaryButton} disabled={classSaving}>{classSaving && <FaSyncAlt className={styles.spinning} />} {classSaving ? 'Adding…' : 'Add class'}</button>
+              </div>
+            </form>
+          </section>
+        </div>, document.body)}
       </>
     );
   };
@@ -1582,19 +1594,24 @@ const DeanStudiesDashboard = () => {
         topStudent: ranking?.topStudent,
         lowestStudent: ranking?.lowestStudent
       };
+    }).sort((left, right) => {
+      const leftAverage = Number.isFinite(left.averagePercentage) ? left.averagePercentage : -Infinity;
+      const rightAverage = Number.isFinite(right.averagePercentage) ? right.averagePercentage : -Infinity;
+      return rightAverage - leftAverage || left.className.localeCompare(right.className);
     });
     return <>
       <div className={styles.classPerformanceToolbar}>
+        <span>Classes ranked by average, highest first</span>
         <button type="button" className={styles.primaryButton} onClick={() => printAllClassPerformance(classReports)} disabled={!classReports.length}>Print all classes</button>
       </div>
       <div className={styles.classPerformanceGrid}>
-      {classReports.map((classReport) => {
+      {classReports.map((classReport, index) => {
         const schoolClass = classes.find((item) => item.name === classReport.className);
         const ranking = classReport;
         const result = classReport;
         return (
           <article className={styles.classCard} key={schoolClass._id || schoolClass.name}>
-            <div className={styles.classCardHeader}><span><FaSchool /></span><div><h3>{schoolClass.name}</h3><p>{formatNumber(schoolClass.studentCount)} enrolled students</p></div></div>
+            <div className={styles.classCardHeader}><span><FaSchool /></span><div><h3>{schoolClass.name}</h3><p>{formatNumber(schoolClass.studentCount)} enrolled students</p></div>{Number.isFinite(result?.averagePercentage) && <strong className={styles.classRankBadge}>Rank #{index + 1}</strong>}</div>
             <div className={styles.classMetrics}>
               <div><span>Average</span><strong>{formatPercent(result?.averagePercentage)}</strong></div>
               <div><span>Pass rate</span><strong>{formatPercent(result?.passRate)}</strong></div>

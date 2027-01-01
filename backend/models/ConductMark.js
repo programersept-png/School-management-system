@@ -7,6 +7,8 @@ const conductAdjustmentSchema = new mongoose.Schema({
   reason: { type: String, required: true, trim: true, maxlength: 500 },
   adjustedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   adjustedAt: { type: Date, default: Date.now },
+  editedAt: { type: Date, default: null },
+  editedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   sourceMarkDeductionId: { type: mongoose.Schema.Types.ObjectId, default: null },
   sourceAssessmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Assessment', default: null },
   sourceAssessmentName: { type: String, trim: true, maxlength: 130, default: '' },

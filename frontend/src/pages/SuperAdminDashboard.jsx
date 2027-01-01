@@ -9,7 +9,7 @@ import {
   FaBook, FaBuilding, FaChartBar, FaChevronDown, FaChevronUp, FaClock,
   FaCog, FaDatabase, FaExclamationTriangle, FaFileAlt, FaGraduationCap, FaLayerGroup,
   FaPuzzlePiece, FaRedo, FaSearch, FaShieldAlt, FaTag, FaUserGraduate,
-  FaUserTie, FaUsers, FaClipboardCheck, FaServer, FaCheck, FaTimes, FaTrash, FaPowerOff
+  FaUserTie, FaUsers, FaClipboardCheck, FaServer, FaCheck, FaTimes, FaTrash, FaPowerOff, FaPlus
 } from 'react-icons/fa';
 
 const menu = [
@@ -706,20 +706,19 @@ const TradeManagement = () => {
     <section className={styles.panel}>
       <div className={styles.directoryHeading}>
         <div><span className={styles.sectionEyebrow}>Academic structure</span><h2>Trade Management</h2><p>Create a trade with its department and levels. DOS assigns classes and modules in Module Assignments.</p></div>
-        <button type="button" className={styles.refreshButton} onClick={load} disabled={loading}><FaRedo className={loading ? styles.spin : ''} /> Refresh</button>
+        <div className={styles.staffHeaderActions}>
+          <button type="button" className={styles.refreshButton} onClick={load} disabled={loading}><FaRedo className={loading ? styles.spin : ''} /> Refresh</button>
+          {!formOpen && <button type="button" className={styles.createStaffButton} onClick={() => { setForm(emptyTradeForm()); setLevelDraft(''); setEditingId(''); setFormOpen(true); setHistoryOpen(false); setError(''); setNotice(''); }}><FaPlus /> Add Trade</button>}
+        </div>
       </div>
       {!formOpen && error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
       {notice && <p className={styles.tradeNotice} role="status">{notice}</p>}
-      {!formOpen ? (
-        <div className={styles.tradeFormLaunch}>
-          <button type="button" className={styles.tradeLaunchButton} onClick={() => { setForm(emptyTradeForm()); setLevelDraft(''); setEditingId(''); setFormOpen(true); setHistoryOpen(false); setError(''); setNotice(''); }}>＋ Add Trade</button>
-        </div>
-      ) : <div className={styles.dialogBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) { setFormOpen(false); setHistoryOpen(true); setLevelDraft(''); setEditingId(''); setError(''); } }}>
-        <section className={styles.staffDialog} role="dialog" aria-modal="true" aria-labelledby="trade-form-title" onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { setFormOpen(false); setHistoryOpen(true); setLevelDraft(''); setEditingId(''); setError(''); } }}>
+      {formOpen && <div className={styles.dialogBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) { setFormOpen(false); setHistoryOpen(true); setLevelDraft(''); setEditingId(''); setError(''); } }}>
+        <section className={styles.tradeDialog} role="dialog" aria-modal="true" aria-labelledby="trade-form-title" onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { setFormOpen(false); setHistoryOpen(true); setLevelDraft(''); setEditingId(''); setError(''); } }}>
           <h2 id="trade-form-title">{editingId ? 'Edit Trade' : 'Add Trade'}</h2>
-          <p className={styles.staffDialogIntro}>Enter the trade name, department, and levels. DOS assigns classes and modules in Module Assignments.</p>
+          <p className={styles.tradeDialogIntro}>Enter the trade name, department, and levels. DOS assigns classes and modules in Module Assignments.</p>
           {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
-          <form className={`${styles.staffForm} ${styles.tradeDialogForm}`} onSubmit={submit}>
+          <form className={styles.tradeDialogForm} onSubmit={submit}>
         <div className={styles.tradeFields}>
           <label><span><FaTag /> Trade Name <b>*</b></span><input value={form.name} onChange={(event) => setField('name', event.target.value)} maxLength="120" required placeholder="e.g. Software Development" /></label>
           <label><span><FaBuilding /> Department <b>*</b></span><input list="trade-department-suggestions" value={form.department} onChange={(event) => setField('department', event.target.value)} maxLength="120" required placeholder="Enter or choose a department" /><datalist id="trade-department-suggestions">{departmentOptions.map((department) => <option key={department} value={department} />)}</datalist><small>Choose an existing department or enter a new one.</small></label>
@@ -744,9 +743,9 @@ const TradeManagement = () => {
             <small>Choose a suggestion or enter a new level, then add it.</small>
           </div>
         </div>
-            <div className={styles.dialogActions}>
-              <button type="button" className={styles.cancelButton} onClick={() => { setForm(emptyTradeForm()); setLevelDraft(''); setEditingId(''); setFormOpen(false); setHistoryOpen(true); setError(''); }} disabled={saving}>Cancel</button>
-              <button type="submit" className={styles.createStaffSubmit} disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add Trade'}</button>
+            <div className={styles.tradeFormActions}>
+              <button type="button" className={styles.tradeCancelButton} onClick={() => { setForm(emptyTradeForm()); setLevelDraft(''); setEditingId(''); setFormOpen(false); setHistoryOpen(true); setError(''); }} disabled={saving}>Cancel</button>
+              <button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add Trade'}</button>
             </div>
           </form>
         </section>
@@ -783,6 +782,7 @@ const CompetencyManagement = () => {
   const [pendingDeletion, setPendingDeletion] = useState(null);
   const [pendingStatusChange, setPendingStatusChange] = useState(null);
   const [deletingId, setDeletingId] = useState('');
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -816,6 +816,7 @@ const CompetencyManagement = () => {
       setName('');
       setSelectedSectors([]);
       setNotice('Competency category added.');
+      setAddDialogOpen(false);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to save this category.');
     } finally {
@@ -902,6 +903,24 @@ const CompetencyManagement = () => {
 
   return (
     <section className={styles.panel}>
+      {addDialogOpen && <div className={styles.dialogBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) { setAddDialogOpen(false); setError(''); } }}>
+        <section className={`${styles.tradeDialog} ${styles.competencyAddDialog}`} role="dialog" aria-modal="true" aria-labelledby="competency-add-title" onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { setAddDialogOpen(false); setError(''); } }}>
+          <h2 id="competency-add-title">Add Competency Category</h2>
+          <p className={styles.tradeDialogIntro}>Enter a category name and choose the sectors where it should be available.</p>
+          {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
+          <form className={styles.competencyAddForm} onSubmit={submit}>
+            <label>Competency category name *<input autoFocus value={name} onChange={(event) => setName(event.target.value)} maxLength="100" required placeholder="e.g. Digital Competencies" /></label>
+            <div className={`${styles.tradeAssociations} ${styles.competencySectorList}`}>
+              <fieldset><legend>Available sectors</legend>{sectors.length ? sectors.map((sector) => <label key={sector}><input type="checkbox" checked={selectedSectors.includes(sector)} onChange={() => setSelectedSectors((current) => current.includes(sector) ? current.filter((item) => item !== sector) : [...current, sector])} />{sector}</label>) : <span>Create a trade with a department first.</span>}</fieldset>
+            </div>
+            <small className={styles.competencySectorHelp}>Leave all sectors unchecked to make the category available globally.</small>
+            <div className={styles.tradeFormActions}>
+              <button type="button" className={styles.tradeCancelButton} onClick={() => { setAddDialogOpen(false); setError(''); }} disabled={saving}>Cancel</button>
+              <button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving...' : 'Add category'}</button>
+            </div>
+          </form>
+        </section>
+      </div>}
       {pendingStatusChange && <div className={styles.dialogBackdrop}>
         <section className={styles.competencyDeleteDialog} role="dialog" aria-modal="true" aria-labelledby="competency-status-title">
           <span className={styles.competencyEditIcon}><FaPuzzlePiece /></span>
@@ -942,18 +961,13 @@ const CompetencyManagement = () => {
       </div>}
       <div className={styles.directoryHeading}>
         <div><span className={styles.sectionEyebrow}>Academic structure</span><h2>Competency Management</h2><p>Manage competency categories and make them available across selected sectors.</p></div>
-        <button type="button" className={styles.refreshButton} onClick={load} disabled={loading}><FaRedo className={loading ? styles.spin : ''} /> Refresh</button>
-      </div>
-      {error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
-      {notice && <p className={styles.tradeNotice} role="status">{notice}</p>}
-      <form className={styles.tradeForm} onSubmit={submit}>
-        <div className={styles.tradeFormHeader}><span className={styles.tradeHeaderIcon}><FaPuzzlePiece /></span><h3>Add Competency Category</h3></div>
-        <div className={styles.competencyFormRow}><label>Competency category name *<input value={name} onChange={(event) => setName(event.target.value)} maxLength="100" required placeholder="e.g. Digital Competencies" /></label><button type="submit" className={styles.tradeSubmitButton} disabled={saving}>{saving ? 'Saving...' : 'Add category'}</button></div>
-        <div className={`${styles.tradeAssociations} ${styles.competencySectorList}`}>
-          <fieldset><legend>Available sectors</legend>{sectors.length ? sectors.map((sector) => <label key={sector}><input type="checkbox" checked={selectedSectors.includes(sector)} onChange={() => setSelectedSectors((current) => current.includes(sector) ? current.filter((item) => item !== sector) : [...current, sector])} />{sector}</label>) : <span>Create a trade with a department first.</span>}</fieldset>
+        <div className={styles.staffHeaderActions}>
+          <button type="button" className={styles.refreshButton} onClick={load} disabled={loading}><FaRedo className={loading ? styles.spin : ''} /> Refresh</button>
+          <button type="button" className={styles.createStaffButton} onClick={() => { setError(''); setNotice(''); setAddDialogOpen(true); }}><FaPlus /> Add category</button>
         </div>
-        <small className={styles.competencySectorHelp}>Sector options come from the departments configured in Trade Management. Leave all unchecked to keep a category available globally.</small>
-      </form>
+      </div>
+      {!addDialogOpen && error && <div className={styles.errorBanner} role="alert"><FaExclamationTriangle /> {error}</div>}
+      {notice && <p className={styles.tradeNotice} role="status">{notice}</p>}
       <h3 className={styles.subheading}>Competency categories</h3>
       {loading ? <p className={styles.emptyState}>Loading competency categories…</p> : categories.length ? <div className={styles.competencyList}>
         <div className={styles.competencyListHeader}><span>Competency category</span><span>Sector / trade / module use</span><span>Status</span><span>Actions</span></div>

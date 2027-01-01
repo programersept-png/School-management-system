@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import LearnerAssessmentReport from '../components/LearnerAssessmentReport';
@@ -16,7 +17,7 @@ import styles from './HeadmasterDashboard.module.css';
 import {
   FaBell, FaChartBar, FaClipboardList, FaCog, FaEnvelope, FaExclamationTriangle,
   FaFileAlt, FaInfoCircle, FaPlus, FaShieldAlt, FaUsers, FaCalendarCheck,
-  FaUserTie, FaUserCheck, FaTrophy, FaStar, FaPowerOff, FaTrash, FaEdit, FaSpinner, FaMobileAlt, FaUserPlus
+  FaUserTie, FaTrophy, FaStar, FaPowerOff, FaTrash, FaEdit, FaSpinner, FaMobileAlt, FaUserPlus
 } from 'react-icons/fa';
 
 const tabs = [
@@ -33,6 +34,7 @@ const tabs = [
   { name: 'Academic Overview', icon: <FaClipboardList /> },
   { name: 'Marks Insights', icon: <FaChartBar /> },
   { name: 'Behaviour Overview', icon: <FaShieldAlt /> },
+  { name: 'Behaviour Marks History', icon: <FaShieldAlt /> },
   { name: 'Discipline Reports', icon: <FaExclamationTriangle /> },
   { name: 'Attendance History', icon: <FaCalendarCheck /> },
   { name: 'Messages', icon: <FaEnvelope /> },
@@ -55,6 +57,7 @@ const endpoints = {
   'Academic Overview': '/headmaster/academic-overview',
   'Marks Insights': '/ml/marks-analysis',
   'Behaviour Overview': '/headmaster/behaviour-overview',
+  'Behaviour Marks History': '/headmaster/behaviour-mark-history',
   'Discipline Reports': '/headmaster/incidents',
   'Attendance History': '/headmaster/attendance-history',
   Notifications: '/headmaster/notifications',
@@ -71,6 +74,7 @@ const arrayTabs = new Set([
   'Staff Management',
   'Classes',
   'Academic Overview',
+  'Behaviour Marks History',
   'Discipline Reports',
   'Attendance History',
   'Notifications',
@@ -91,6 +95,7 @@ const tabStyleNames = {
   'Academic Overview': 'academicOverviewTab',
   'Marks Insights': 'performanceTab',
   'Behaviour Overview': 'behaviourOverviewTab',
+  'Behaviour Marks History': 'disciplineReportsTab',
   'Discipline Reports': 'disciplineReportsTab',
   'Attendance History': 'reportsTab',
   Messages: 'messagesTab',
@@ -1616,11 +1621,31 @@ export const ClassesContent = ({ classes, onClassCreated }) => {
 
   return (
     <>
-      <div className={`${styles.card} ${styles.classFormCard} ${isFormOpen ? styles.classFormCardOpen : ''}`}>
-        {isFormOpen ? (
-          <>
-            <SectionHeading title="Add a class" description="Create a class to assign students to when registering their accounts." />
-            <form id="add-class-form" className={`${styles.formGrid} ${styles.classForm}`} onSubmit={submit}>
+      <div className={`${styles.card} ${styles.classFormCard}`}>
+        <button
+          type="button"
+          className={`${styles.addClassButton} ${styles.classFormToggle}`}
+          aria-expanded={isFormOpen}
+          aria-controls="add-class-form"
+          onClick={() => {
+            setError('');
+            setSuccess('');
+            setIsFormOpen(true);
+          }}
+        >
+          <FaPlus aria-hidden="true" /> Add Class
+        </button>
+        {success && <p className={styles.success} role="status">{success}</p>}
+      </div>
+      {isFormOpen && typeof document !== 'undefined' && createPortal(
+        <div className={styles.dialogBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeForm(); }}>
+          <section className={`${styles.accountDialog} ${styles.classDialog}`} role="dialog" aria-modal="true" aria-labelledby="add-class-title" onKeyDown={(event) => { if (event.key === 'Escape') closeForm(); }}>
+            <div className={styles.classDialogHeader}>
+              <span>Class management</span>
+              <h2 id="add-class-title">Add a class</h2>
+              <p>Create a class to assign students to when registering their accounts.</p>
+            </div>
+            <form id="add-class-form" className={`${styles.formGrid} ${styles.classForm} ${styles.classDialogForm}`} onSubmit={submit}>
               <label>Class name
                 <input
                   autoFocus
@@ -1633,36 +1658,17 @@ export const ClassesContent = ({ classes, onClassCreated }) => {
               </label>
               {error && <p className={styles.error} role="alert">{error}</p>}
               <div className={styles.classFormActions}>
+                <button type="button" className={styles.secondaryButton} onClick={closeForm} disabled={submitting}>Cancel</button>
                 <button type="submit" className={styles.primaryButton} disabled={submitting}>
                   {submitting ? 'Adding class…' : 'Add class'}
                 </button>
-                <button type="button" className={styles.secondaryButton} onClick={closeForm} disabled={submitting}>
-                  Cancel
-                </button>
               </div>
             </form>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className={`${styles.addClassButton} ${styles.classFormToggle}`}
-              aria-expanded={isFormOpen}
-              aria-controls="add-class-form"
-              onClick={() => {
-                setError('');
-                setSuccess('');
-                setIsFormOpen(true);
-              }}
-            >
-              <FaPlus aria-hidden="true" /> Add Class
-            </button>
-            {success && <p className={styles.success} role="status">{success}</p>}
-          </>
-        )}
-      </div>
-      {!isFormOpen && (
-        <div className={styles.card}>
+          </section>
+        </div>,
+        document.body
+      )}
+      <div className={styles.card}>
           <SectionHeading
             title="Students by class"
             description={`${totalStudents} student${totalStudents === 1 ? '' : 's'} across ${classes.length} class group${classes.length === 1 ? '' : 's'}.`}
@@ -1698,8 +1704,7 @@ export const ClassesContent = ({ classes, onClassCreated }) => {
               ))}
             </div>
           ) : <EmptyState>No classes or students have been added yet.</EmptyState>}
-        </div>
-      )}
+      </div>
     </>
   );
 };
@@ -1743,6 +1748,166 @@ const IncidentsTable = ({ incidents, title = 'Discipline reports' }) => {
         </div>
       ) : <EmptyState>No discipline incidents match this filter.</EmptyState>}
     </div>
+  );
+};
+
+const BehaviourMarkHistoryContent = ({ records, onRefresh }) => {
+  const [query, setQuery] = useState('');
+  const [classFilter, setClassFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [editingRecord, setEditingRecord] = useState(null);
+  const [editPoints, setEditPoints] = useState('');
+  const [editReason, setEditReason] = useState('');
+  const [pendingDeletion, setPendingDeletion] = useState(null);
+  const [savingId, setSavingId] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [notice, setNotice] = useState('');
+  const classes = [...new Set(records.map((record) => record.className).filter(Boolean))]
+    .sort((left, right) => left.localeCompare(right));
+  const search = query.trim().toLowerCase();
+  const filtered = records.filter((record) => {
+    const student = record.student || {};
+    const status = record.restored ? 'Restored' : 'Active';
+    const matchesSearch = `${student.name || ''} ${student.studentId || ''} ${record.className || ''} ${record.term || ''} ${record.academicYear || ''} ${record.reason || ''} ${record.deductedByName || ''}`
+      .toLowerCase().includes(search);
+    return matchesSearch
+      && (!classFilter || record.className === classFilter)
+      && (!statusFilter || status === statusFilter);
+  });
+  const activeDeductions = filtered.filter((record) => !record.restored);
+  const restoredCount = filtered.length - activeDeductions.length;
+  const activePoints = activeDeductions.reduce((total, record) => total + Number(record.points || 0), 0);
+  const startEditing = (record) => {
+    setActionError('');
+    setNotice('');
+    setEditingRecord(record);
+    setEditPoints(String(record.points));
+    setEditReason(record.reason || '');
+  };
+  const saveDeduction = async (event) => {
+    event.preventDefault();
+    if (!editingRecord) return;
+    setActionError('');
+    setSavingId(editingRecord._id);
+    try {
+      const { data: response } = await api.patch(`/headmaster/behaviour-mark-history/${editingRecord._id}`, {
+        points: Number(editPoints),
+        reason: editReason
+      });
+      setEditingRecord(null);
+      setNotice(response.message || 'Behaviour deduction updated.');
+      onRefresh();
+    } catch (requestError) {
+      setActionError(requestError.response?.data?.message || 'Unable to update this behaviour deduction.');
+    } finally {
+      setSavingId('');
+    }
+  };
+  const deleteDeduction = async () => {
+    if (!pendingDeletion) return;
+    setActionError('');
+    setSavingId(pendingDeletion._id);
+    try {
+      const { data: response } = await api.delete(`/headmaster/behaviour-mark-history/${pendingDeletion._id}`);
+      setPendingDeletion(null);
+      setNotice(response.message || 'Behaviour deduction history deleted.');
+      onRefresh();
+    } catch (requestError) {
+      setActionError(requestError.response?.data?.message || 'Unable to delete this behaviour deduction.');
+    } finally {
+      setSavingId('');
+    }
+  };
+  const closeEdit = () => {
+    if (!savingId) {
+      setEditingRecord(null);
+      setActionError('');
+    }
+  };
+  const closeDelete = () => {
+    if (!savingId) {
+      setPendingDeletion(null);
+      setActionError('');
+    }
+  };
+
+  return (
+    <>
+      <SectionHeading
+        title="Behaviour Marks History"
+        description={`Showing ${filtered.length} of ${records.length} recorded behaviour mark deduction(s).`}
+      />
+      <div className={styles.insightSummaryGrid}>
+        <div className={styles.insightSummaryCard}><span>Active deductions</span><strong>{activeDeductions.length}</strong></div>
+        <div className={styles.insightSummaryCard}><span>Marks currently deducted</span><strong>{Number(activePoints.toFixed(2))}</strong></div>
+        <div className={styles.insightSummaryCard}><span>Restored deductions</span><strong>{restoredCount}</strong></div>
+      </div>
+      <div className={styles.card}>
+        {notice && <p className={styles.success} role="status">{notice}</p>}
+        <div className={styles.insightFilters}>
+          <label className={styles.searchLabel}>Search records
+            <input className={styles.searchInput} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Student, ID, reason, or staff name" />
+          </label>
+          <label className={styles.filterLabel}>Class
+            <select value={classFilter} onChange={(event) => setClassFilter(event.target.value)}><option value="">All classes</option>{classes.map((className) => <option key={className} value={className}>{className}</option>)}</select>
+          </label>
+          <label className={styles.filterLabel}>Status
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option><option value="Active">Active</option><option value="Restored">Restored</option></select>
+          </label>
+        </div>
+        {filtered.length ? <div className={styles.tableWrap}><table>
+          <thead><tr><th>Date</th><th>Student</th><th>Class</th><th>Term / year</th><th>Deducted</th><th>Current conduct score</th><th>Reason</th><th>Recorded by</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>{filtered.map((record) => <tr key={record._id}>
+            <td>{formatDate(record.deductedAt)}</td>
+            <td>{record.student?.name || 'Student record unavailable'}{record.student?.studentId && <small>{record.student.studentId}</small>}</td>
+            <td>{record.className || '—'}</td>
+            <td>{record.term || '—'}{record.academicYear ? <small>{record.academicYear}</small> : null}</td>
+            <td>−{record.points}</td>
+            <td>{record.currentMarks} / {record.maximumMarks}</td>
+            <td>{record.reason || '—'}</td>
+            <td>{record.deductedByName || 'Former staff member'}{record.editedAt && <small>Edited by {record.editedByName || 'Headmaster'} · {formatDate(record.editedAt)}</small>}</td>
+            <td><span className={styles.riskBadge}>{record.restored ? 'Restored' : 'Active'}</span></td>
+            <td><div className={styles.markActions}>
+              <button type="button" className={styles.markActionButton} aria-label={`Edit ${record.student?.name || 'student'} behaviour deduction`} onClick={() => startEditing(record)} disabled={Boolean(savingId)}>Edit</button>
+              <button type="button" className={styles.markDeleteButton} aria-label={`Delete ${record.student?.name || 'student'} behaviour deduction history`} onClick={() => { setActionError(''); setNotice(''); setPendingDeletion(record); }} disabled={Boolean(savingId)}>Delete</button>
+            </div></td>
+          </tr>)}</tbody>
+        </table></div> : <EmptyState>No behaviour mark deductions match these filters.</EmptyState>}
+      </div>
+      {editingRecord && <div className={styles.studentConfirmBackdrop} onMouseDown={(event) => event.target === event.currentTarget && closeEdit()}>
+        <section className={`${styles.studentConfirmDialog} ${styles.markEditDialog}`} role="dialog" aria-modal="true" aria-labelledby="behaviour-edit-title" onKeyDown={(event) => event.key === 'Escape' && closeEdit()}>
+          <span className={`${styles.studentConfirmIcon} ${styles.studentConfirmDeactivateIcon}`}><FaEdit /></span>
+          <h2 id="behaviour-edit-title">Edit behaviour deduction</h2>
+          <p className={styles.markEditSummary}><strong>{editingRecord.student?.name || 'Student'}</strong> · {editingRecord.className} · {editingRecord.term} · {editingRecord.academicYear}</p>
+          <p>Active deduction changes update the current conduct score and any linked assessment mark.</p>
+          {actionError && <p className={styles.studentActionError} role="alert">{actionError}</p>}
+          <form className={styles.markEditForm} onSubmit={saveDeduction}>
+            <label className={styles.markEditReasonLabel}>Deduction points
+              <input className={styles.markReasonInput} type="number" min="0.01" max={editingRecord.maximumMarks || 40} step="0.01" value={editPoints} onChange={(event) => setEditPoints(event.target.value)} required />
+            </label>
+            <label className={styles.markEditReasonLabel}>Reason
+              <input className={styles.markReasonInput} type="text" maxLength="500" value={editReason} onChange={(event) => setEditReason(event.target.value)} required />
+            </label>
+            <div className={styles.studentConfirmActions}>
+              <button type="button" className={styles.studentConfirmCancel} onClick={closeEdit} disabled={Boolean(savingId)}>Cancel</button>
+              <button type="submit" className={styles.studentConfirmDeactivate} disabled={Boolean(savingId)}>{savingId === editingRecord._id ? 'Saving…' : 'Save changes'}</button>
+            </div>
+          </form>
+        </section>
+      </div>}
+      {pendingDeletion && <div className={styles.studentConfirmBackdrop} onMouseDown={(event) => event.target === event.currentTarget && closeDelete()}>
+        <section className={styles.studentConfirmDialog} role="dialog" aria-modal="true" aria-labelledby="behaviour-delete-title" aria-describedby="behaviour-delete-description" onKeyDown={(event) => event.key === 'Escape' && closeDelete()}>
+          <span className={`${styles.studentConfirmIcon} ${styles.studentConfirmDeleteIcon}`}><FaTrash /></span>
+          <h2 id="behaviour-delete-title">Delete deduction history?</h2>
+          <p id="behaviour-delete-description">Remove the <strong>{pendingDeletion.points}-mark deduction</strong> for <strong>{pendingDeletion.student?.name || 'this student'}</strong>? {pendingDeletion.restored ? 'Only this restored history entry will be removed.' : 'The deducted conduct marks will be restored.'} Any linked assessment deduction will also be removed.</p>
+          {actionError && <p className={styles.studentActionError} role="alert">{actionError}</p>}
+          <div className={styles.studentConfirmActions}>
+            <button type="button" className={styles.studentConfirmCancel} onClick={closeDelete} disabled={Boolean(savingId)}>Cancel</button>
+            <button type="button" className={styles.studentConfirmDelete} onClick={deleteDeduction} disabled={Boolean(savingId)}>{savingId === pendingDeletion._id ? 'Deleting…' : 'Delete history'}</button>
+          </div>
+        </section>
+      </div>}
+    </>
   );
 };
 
@@ -2097,6 +2262,7 @@ const HeadmasterDashboard = () => {
       case 'Academic Overview': return <AcademicContent subjects={data} />;
       case 'Marks Insights': return <MarksInsightsContent data={data} />;
       case 'Behaviour Overview': return <BehaviourContent data={data} />;
+      case 'Behaviour Marks History': return <BehaviourMarkHistoryContent records={data} onRefresh={refresh} />;
       case 'Discipline Reports': return <IncidentsTable incidents={data} />;
       case 'Attendance History': return <AttendanceHistoryContent records={data} />;
       case 'Messages': return <PortalMessages allowBroadcast />;

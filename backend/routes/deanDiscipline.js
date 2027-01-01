@@ -607,6 +607,56 @@ router.get('/conduct/options', async (req, res) => {
   }
 });
 
+router.get('/conduct/history', async (req, res) => {
+  try {
+    const records = await ConductMark.find({ 'adjustments.delta': { $lt: 0 } })
+      .select('student className term academicYear adjustments')
+      .populate('student', 'name studentId')
+      .lean();
+    const sessionsByKey = new Map();
+    records.forEach((record) => {
+      const deductions = (record.adjustments || []).filter((adjustment) => adjustment.delta < 0);
+      if (!deductions.length) return;
+      const key = `${record.className}\u0000${record.term}\u0000${record.academicYear}`;
+      const session = sessionsByKey.get(key) || {
+        className: record.className,
+        term: record.term,
+        academicYear: record.academicYear,
+        studentIds: new Set(),
+        deductionCount: 0,
+        restoredCount: 0,
+        deductedPoints: 0,
+        lastUpdatedAt: null
+      };
+      session.studentIds.add(String(record.student?._id || record.student));
+      const reversedIds = new Set((record.adjustments || [])
+        .filter((adjustment) => adjustment.reversesAdjustmentId)
+        .map((adjustment) => String(adjustment.reversesAdjustmentId)));
+      (record.adjustments || []).forEach((adjustment) => {
+        const adjustedAt = adjustment.adjustedAt ? new Date(adjustment.adjustedAt) : null;
+        const reversedAt = adjustment.reversedAt ? new Date(adjustment.reversedAt) : null;
+        [adjustedAt, reversedAt].filter((date) => date && !Number.isNaN(date.getTime())).forEach((date) => {
+          if (!session.lastUpdatedAt || date > session.lastUpdatedAt) session.lastUpdatedAt = date;
+        });
+      });
+      deductions.forEach((adjustment) => {
+        const restored = Boolean(adjustment.reversedAt) || reversedIds.has(String(adjustment._id));
+        session.deductionCount += 1;
+        if (restored) session.restoredCount += 1;
+        else session.deductedPoints += Math.abs(Number(adjustment.delta) || 0);
+      });
+      sessionsByKey.set(key, session);
+    });
+    const sessions = [...sessionsByKey.values()]
+      .map(({ studentIds, ...session }) => ({ ...session, studentCount: studentIds.size }))
+      .sort((left, right) => new Date(right.lastUpdatedAt || 0) - new Date(left.lastUpdatedAt || 0)
+        || left.className.localeCompare(right.className));
+    res.set('Cache-Control', 'no-store').json({ sessions });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to load behaviour marks history.' });
+  }
+});
+
 router.get('/conduct/roster', async (req, res) => {
   const className = typeof req.query.className === 'string' ? req.query.className.trim() : '';
   const term = req.query.term;

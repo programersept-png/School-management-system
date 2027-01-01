@@ -1207,7 +1207,10 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  background: #0b4ad2;
 }
+
+.classFormToggle:hover { background: #093eaf; }
 
 .classFormToggle svg {
   font-size: 12px;
@@ -1231,6 +1234,9 @@
   transform: translateY(-1px);
 }
 
+.addClassButton.classFormToggle { background: #0b4ad2; }
+.addClassButton.classFormToggle:hover { background: #093eaf; }
+
 .classForm {
   max-width: none;
 }
@@ -1240,6 +1246,17 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+
+.classDialog { width: min(100%, 520px); padding: 30px; }
+.classDialogHeader > span { display: block; margin-bottom: 7px; color: #7187a5; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.classDialogHeader h2 { margin: 0 0 8px; color: #102b68; font-size: 26px; }
+.classDialogHeader p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.6; }
+.classDialogForm { max-width: none; gap: 16px; margin-top: 22px; }
+.classDialogForm label { gap: 7px; font-size: 14px; font-weight: 650; }
+.classDialogForm input { min-height: 48px; padding: 10px 13px; border-color: #cbd5e1; border-radius: 8px; font-size: 15px; }
+.classDialogForm input:focus { border-color: #2563eb; outline: 3px solid rgba(37, 99, 235, .18); }
+.classDialogForm .classFormActions { justify-content: flex-end; gap: 10px; margin-top: 4px; }
+.classDialogForm .classFormActions button { min-height: 44px; padding: 10px 17px; }
 
 .classRosterList {
   display: grid;
@@ -1854,6 +1871,15 @@
   background: var(--surface);
 }
 
+:global(html[data-theme='dark']) .classDialog {
+  border-color: var(--border-subtle);
+  background: var(--surface);
+}
+
+:global(html[data-theme='dark']) .classDialogHeader h2 { color: var(--text-strong); }
+:global(html[data-theme='dark']) .classDialogHeader p { color: var(--text-muted); }
+:global(html[data-theme='dark']) .classDialogForm input { border-color: var(--border-subtle); background: var(--surface-raised); color: var(--text-primary); }
+
 :global(html[data-theme='dark']) .topHeader h1,
 :global(html[data-theme='dark']) .sectionHeading h2,
 :global(html[data-theme='dark']) .classRosterHeading h3,
@@ -2316,6 +2342,10 @@
 
 @media (max-width: 520px) {
   .mainContent { padding: 16px 12px 24px; }
+  .classDialog { padding: 22px; }
+  .classDialogHeader h2 { font-size: 23px; }
+  .classDialogForm .classFormActions { align-items: stretch; flex-direction: column-reverse; }
+  .classDialogForm .classFormActions button { width: 100%; }
   .topHeader { flex-wrap: wrap; }
   .headerActions { margin-left: auto; }
 

@@ -1,8 +1,9 @@
 .workspace {
   display: grid;
   grid-template-columns: minmax(280px, .78fr) minmax(0, 1.55fr);
-  min-height: 570px;
-  max-height: min(760px, calc(100vh - 210px));
+  grid-template-rows: minmax(0, 1fr);
+  height: var(--workspace-available-height, min(760px, calc(100dvh - 350px)));
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: 20px;
@@ -530,8 +531,10 @@ html[data-theme='dark'] .row.activeRow {
 
 .history {
   flex: 1;
-  min-height: 170px;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 20px 24px 24px;
   background:
     radial-gradient(circle at 12% 8%, rgba(53, 91, 214, .035), transparent 34%),
@@ -835,7 +838,8 @@ html[data-theme='dark'] .error {
   min-width: 0;
   max-height: 100px;
   flex: 1;
-  resize: vertical;
+  resize: none !important;
+  overflow-y: auto;
   border: 0;
   outline: 0;
   background: transparent;
@@ -944,8 +948,6 @@ html[data-theme='dark'] .notice {
 @media (max-width: 680px) {
   .workspace {
     grid-template-columns: 1fr;
-    min-height: 540px;
-    max-height: calc(100vh - 175px);
     border-radius: 15px;
   }
 

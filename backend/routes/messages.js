@@ -8,9 +8,11 @@ const recordActivity = require('../utils/recordActivity');
 const { addClient, publishToAccount } = require('../utils/messageRealtime');
 const { protect } = require('../middleware/authMiddleware');
 const {
+  STAFF_MESSAGING_ROLES,
   getAccountIdentity,
   getMessageDirection,
   getUnreadCount,
+  canBroadcastMessages,
   validateMessageDraft
 } = require('../utils/messageWorkspace');
 
@@ -95,8 +97,13 @@ router.get('/workspace', async (req, res) => {
           { sender: identity.id, senderModel: identity.model },
           { receiver: identity.id, receiverModel: identity.model }
         ]
-      }).sort({ createdAt: -1 }).limit(250).lean(),
-      User.find(identity.model === 'User' ? { _id: { $ne: identity.id } } : {})
+      }).sort({ createdAt: -1 }).lean(),
+      User.find({
+        role: { $in: STAFF_MESSAGING_ROLES },
+        approvalStatus: { $in: ['Approved', null] },
+        isActive: { $ne: false },
+        ...(identity.model === 'User' ? { _id: { $ne: identity.id } } : {})
+      })
         .select('name email role')
         .sort({ name: 1 })
         .lean(),
@@ -130,7 +137,7 @@ router.get('/workspace', async (req, res) => {
       recipients,
       messages: normalizedMessages,
       unreadCount: getUnreadCount(normalizedMessages, identity),
-      permissions: { canBroadcast: identity.role === 'headmaster' }
+      permissions: { canBroadcast: canBroadcastMessages(identity) }
     });
   } catch (error) {
     res.status(500).json({ message: 'Unable to load messages.' });
@@ -154,8 +161,7 @@ router.get('/sent', async (req, res) => {
         recipientCount: { $sum: 1 },
         readCount: { $sum: { $cond: ['$isRead', 1, 0] } }
       } },
-      { $sort: { sentAt: -1 } },
-      { $limit: 100 }
+      { $sort: { sentAt: -1 } }
     ]);
     res.json(groups.map((group) => ({
       trackingId: group._id,
@@ -281,7 +287,12 @@ router.post('/', async (req, res) => {
 
     if (draft.receiverModel === 'All') {
       const [staff, students] = await Promise.all([
-        User.find({ _id: { $ne: identity.id } }).select('_id name').lean(),
+        User.find({
+          _id: { $ne: identity.id },
+          role: { $in: STAFF_MESSAGING_ROLES },
+          approvalStatus: { $in: ['Approved', null] },
+          isActive: { $ne: false }
+        }).select('_id name').lean(),
         Student.find().select('_id name').lean()
       ]);
       const targets = [
@@ -301,7 +312,15 @@ router.post('/', async (req, res) => {
       receiverName = 'All school accounts';
     } else {
       const Recipient = draft.receiverModel === 'Student' ? Student : User;
-      const recipient = await Recipient.findById(draft.receiverId).select('name').lean();
+      const recipientQuery = draft.receiverModel === 'User'
+        ? {
+            _id: draft.receiverId,
+            role: { $in: STAFF_MESSAGING_ROLES },
+            approvalStatus: { $in: ['Approved', null] },
+            isActive: { $ne: false }
+          }
+        : { _id: draft.receiverId };
+      const recipient = await Recipient.findOne(recipientQuery).select('name').lean();
       if (!recipient) {
         return res.status(404).json({ message: 'Recipient not found.', fields: { receiverId: 'Choose an available recipient.' } });
       }
