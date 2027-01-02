@@ -548,6 +548,109 @@ const StudentDirectoryContent = ({ students, onRefresh }) => {
   );
 };
 
+const getPerformanceAssessmentType = (result) => {
+  const configuredType = String(result.assessmentType || '').trim();
+  const label = configuredType || String(result.testName || '').trim();
+  if (/^cat(?:\b|\s)/i.test(label)) return 'CAT';
+  if (/^coca(?:\b|\s)/i.test(label)) return 'COCA';
+  return label || 'Other / legacy';
+};
+
+const buildStudentPerformancePreview = (student, position, classSize) => {
+  const subjects = new Map();
+  (student.results || []).forEach((result) => {
+    const subjectName = String(result.subject || 'Other').trim();
+    if (!subjects.has(subjectName)) {
+      subjects.set(subjectName, { name: subjectName, code: '', maximum: 0, obtained: 0, assessmentTypes: new Map() });
+    }
+    const subject = subjects.get(subjectName);
+    const maximum = Number(result.totalMarks);
+    const obtained = Number(result.marks);
+    if (!Number.isFinite(maximum) || maximum <= 0 || !Number.isFinite(obtained)) return;
+    subject.maximum += maximum;
+    subject.obtained += obtained;
+    const type = getPerformanceAssessmentType(result);
+    const typeTotals = subject.assessmentTypes.get(type) || { maximum: 0, obtained: 0 };
+    typeTotals.maximum += maximum;
+    typeTotals.obtained += obtained;
+    subject.assessmentTypes.set(type, typeTotals);
+  });
+
+  const rounded = (value) => Math.round(value * 10) / 10;
+  const subjectRows = [...subjects.values()].map((subject) => {
+    const typeTotals = [...subject.assessmentTypes.entries()].map(([type, totals]) => ({
+      type,
+      maximumMarks: rounded(totals.maximum),
+      obtainedMarks: rounded(totals.obtained)
+    }));
+    const totalsFor = (type, key) => typeTotals.find((assessment) => assessment.type === type)?.[key] ?? null;
+    return {
+      name: subject.name,
+      code: subject.code,
+      maximumMarks: rounded(subject.maximum),
+      obtainedMarks: rounded(subject.obtained),
+      percentage: subject.maximum ? rounded((subject.obtained / subject.maximum) * 100) : null,
+      assessmentTypes: typeTotals,
+      catMaximumMarks: totalsFor('CAT', 'maximumMarks'),
+      catObtainedMarks: totalsFor('CAT', 'obtainedMarks'),
+      cocaMaximumMarks: totalsFor('COCA', 'maximumMarks'),
+      cocaObtainedMarks: totalsFor('COCA', 'obtainedMarks'),
+      otherMaximumMarks: totalsFor('Other / legacy', 'maximumMarks'),
+      otherObtainedMarks: totalsFor('Other / legacy', 'obtainedMarks'),
+      formativeMaximumMarks: null,
+      formativeObtainedMarks: null,
+      integratedMaximumMarks: null,
+      integratedObtainedMarks: null,
+      comprehensiveMaximumMarks: null,
+      comprehensiveObtainedMarks: null,
+      reassessmentMaximumMarks: null,
+      reassessmentObtainedMarks: null,
+      grade: '',
+      remark: ''
+    };
+  }).sort((left, right) => left.name.localeCompare(right.name));
+  const totalObtainedMarks = rounded(subjectRows.reduce((total, subject) => total + subject.obtainedMarks, 0));
+  const totalMaximumMarks = rounded(subjectRows.reduce((total, subject) => total + subject.maximumMarks, 0));
+  const learner = {
+    name: student.name,
+    registrationNumber: student.schoolStudentId || '',
+    class: student.class || '',
+    stream: '',
+    subjects: subjectRows,
+    totalMaximumMarks: subjectRows.length ? totalMaximumMarks : null,
+    totalObtainedMarks: subjectRows.length ? totalObtainedMarks : null,
+    percentage: student.average,
+    position,
+    classSize,
+    attendance: { percentage: null, total: null },
+    conduct: null,
+    behaviorStatus: '',
+    grade: '',
+    remark: Number.isFinite(student.average) ? (student.average >= 50 ? 'Pass' : 'At risk') : 'No results'
+  };
+
+  return {
+    reportTypeLabel: 'Student Performance Details',
+    className: student.class || '',
+    generatedBy: 'Current assessment records',
+    isPerformancePreview: true,
+    payload: {
+      kind: 'student-periodic',
+      performancePreview: true,
+      title: `Student Performance - ${student.name}`,
+      className: student.class || '',
+      assessmentCount: (student.results || []).length,
+      school: { name: 'Mubuga Technical Secondary School' },
+      student: {
+        name: student.name,
+        studentId: student.schoolStudentId || '',
+        class: student.class || ''
+      },
+      learner
+    }
+  };
+};
+
 const PerformanceContent = ({ students }) => {
   const [query, setQuery] = useState('');
   const [classFilter, setClassFilter] = useState('');
@@ -555,8 +658,6 @@ const PerformanceContent = ({ students }) => {
   const [sortBy, setSortBy] = useState('average-desc');
   const [performanceView, setPerformanceView] = useState('class');
   const [viewingReport, setViewingReport] = useState(null);
-  const [viewLoadingId, setViewLoadingId] = useState('');
-  const [viewError, setViewError] = useState('');
   const studentList = Array.isArray(students) ? students : [];
   const classes = [...new Set(studentList.map((student) => student.class).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right));
@@ -616,17 +717,16 @@ const PerformanceContent = ({ students }) => {
       if (sortBy === 'name-desc') return right.name.localeCompare(left.name);
       return (right.average ?? -Infinity) - (left.average ?? -Infinity) || left.name.localeCompare(right.name);
     });
-  const viewStudentReport = async (student) => {
-    setViewLoadingId(student.studentId);
-    setViewError('');
-    try {
-      const { data } = await api.get(`/headmaster/performance/${student.studentId}/report-card`);
-      setViewingReport(data.report);
-    } catch (requestError) {
-      setViewError(requestError.response?.data?.message || `Unable to load ${student.name}'s report card.`);
-    } finally {
-      setViewLoadingId('');
-    }
+  const viewStudentReport = (student) => {
+    const classStudents = assessedStudents
+      .filter((candidate) => candidate.class === student.class)
+      .sort((left, right) => right.average - left.average || left.name.localeCompare(right.name));
+    const studentPosition = classStudents.findIndex((candidate) => candidate.studentId === student.studentId);
+    setViewingReport(buildStudentPerformancePreview(
+      student,
+      studentPosition >= 0 ? studentPosition + 1 : null,
+      classStudents.length
+    ));
   };
 
   const downloadStudentReport = (report) => {
@@ -817,9 +917,8 @@ const PerformanceContent = ({ students }) => {
                       type="button"
                       className={styles.performanceDetailsButton}
                       onClick={() => viewStudentReport(student)}
-                      disabled={Boolean(viewLoadingId)}
                     >
-                      {viewLoadingId === student.studentId ? 'Loading…' : 'View'}
+                      View
                     </button>
                   </td>
                 </tr>
@@ -827,14 +926,15 @@ const PerformanceContent = ({ students }) => {
             </table>
           </div>
         ) : <EmptyState>{studentList.length ? 'No students match these filters.' : 'No students have been registered yet.'}</EmptyState>}
-        {viewError && <p className={styles.error} role="alert">{viewError}</p>}
         </>}
       </div>
       {viewingReport && (
         <StudentPublishedReport
           report={viewingReport}
           onClose={() => setViewingReport(null)}
-          onDownload={() => downloadStudentReport(viewingReport)}
+          onDownload={viewingReport.isPerformancePreview ? undefined : () => downloadStudentReport(viewingReport)}
+          sourceLabel={viewingReport.isPerformancePreview ? 'Current assessment records' : undefined}
+          downloadLabel="Download report"
         />
       )}
     </>

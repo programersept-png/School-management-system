@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FaPrint, FaTimes } from 'react-icons/fa';
+import { FaDownload, FaTimes } from 'react-icons/fa';
 import {
   AssessmentReportCard,
   DEFAULT_REPORT_COLUMNS,
@@ -8,10 +8,13 @@ import {
 } from './LearnerAssessmentReport';
 import reportStyles from './LearnerAssessmentReport.module.css';
 import styles from './StudentAssessmentReportModal.module.css';
+import { downloadFlattenedPdf, getLearnerReportPdfFilename } from '../utils/flattenedPdf';
 
 const StudentAssessmentReportModal = ({ report, columns: suppliedColumns, title = "My learner's assessment report", onClose }) => {
   const workspaceRef = useRef(null);
   const [portalRoot, setPortalRoot] = useState(null);
+  const [pdfGenerating, setPdfGenerating] = useState(false);
+  const [pdfError, setPdfError] = useState('');
   const columns = getReportColumns(suppliedColumns || DEFAULT_REPORT_COLUMNS);
 
   useEffect(() => {
@@ -22,84 +25,27 @@ const StudentAssessmentReportModal = ({ report, columns: suppliedColumns, title 
     return () => root.remove();
   }, []);
 
-  const printReport = () => {
-    if (!workspaceRef.current) return;
-    const reportPage = 'student-report';
-    const previousTitle = document.title;
-    const studentName = report.student?.name || 'Learner';
-    const reportPeriod = report.reportType === 'annual' ? 'Annual' : `${report.term || 'Midterm'} Midterm`;
-    document.title = `${studentName} - ${reportPeriod} Report Card`;
-    const reportElement = workspaceRef.current.querySelector('[data-print-report]');
-    const tableWidth = reportElement?.querySelector('table')?.scrollWidth || 0;
-    const reportWidth = Math.max(reportElement?.scrollWidth || 0, tableWidth, 1);
-    const printScale = reportElement
-      ? Math.min(1, 1080 / Math.max(reportElement.scrollHeight, 1), 750 / reportWidth)
-      : 1;
-    const previousStyles = [];
-    for (let element = workspaceRef.current; element; element = element.parentElement) {
-      previousStyles.push({
-        element,
-        page: element.style.page,
-        position: element.style.position,
-        top: element.style.top,
-        left: element.style.left,
-        width: element.style.width,
-        printScale: element.style.getPropertyValue('--learner-report-print-scale'),
-        printScalePriority: element.style.getPropertyPriority('--learner-report-print-scale'),
-        printWidth: element.style.getPropertyValue('--learner-report-print-width'),
-        printWidthPriority: element.style.getPropertyPriority('--learner-report-print-width')
-      });
-      element.style.page = reportPage;
-      if (element === workspaceRef.current) {
-        element.style.position = 'absolute';
-        element.style.top = '0';
-        element.style.left = '0';
-        element.style.width = '100%';
-        element.style.setProperty('--learner-report-print-scale', String(printScale));
-        element.style.setProperty('--learner-report-print-width', `${100 / printScale}%`);
-      } else {
-        element.style.position = 'static';
-      }
+  const downloadPdf = useCallback(async () => {
+    const reportElement = workspaceRef.current?.querySelector('[data-print-report]');
+    if (!reportElement) {
+      setPdfError('The report card is not ready to download.');
+      return;
     }
 
-    const restorePrintLayout = () => {
-      document.body.classList.remove('learner-report-printing');
-      document.title = previousTitle;
-      previousStyles.forEach(({
-        element,
-        page,
-        position,
-        top,
-        left,
-        width,
-        printScale,
-        printScalePriority,
-        printWidth,
-        printWidthPriority
-      }) => {
-        element.style.page = page;
-        element.style.position = position;
-        element.style.top = top;
-        element.style.left = left;
-        element.style.width = width;
-        if (printScale) {
-          element.style.setProperty('--learner-report-print-scale', printScale, printScalePriority);
-        } else {
-          element.style.removeProperty('--learner-report-print-scale');
-        }
-        if (printWidth) {
-          element.style.setProperty('--learner-report-print-width', printWidth, printWidthPriority);
-        } else {
-          element.style.removeProperty('--learner-report-print-width');
-        }
+    setPdfGenerating(true);
+    setPdfError('');
+    try {
+      await downloadFlattenedPdf([reportElement], getLearnerReportPdfFilename(report), {
+        fitSinglePage: true,
+        singleReportCardLayout: true
       });
-      window.removeEventListener('afterprint', restorePrintLayout);
-    };
-
-    document.body.classList.add('learner-report-printing');
-    window.addEventListener('afterprint', restorePrintLayout);
-    window.print();
-  };
+    } catch (error) {
+      const detail = error instanceof Error ? ` ${error.message}` : '';
+      setPdfError(`Unable to generate the flattened PDF.${detail}`);
+    } finally {
+      setPdfGenerating(false);
+    }
+  }, [report]);
 
   if (!portalRoot) return null;
 
@@ -118,10 +64,15 @@ const StudentAssessmentReportModal = ({ report, columns: suppliedColumns, title 
             <p>{report.reportType === 'annual' ? 'Annual report' : `${report.term} midterm`} · {report.academicYear}</p>
           </div>
           <div className={styles.actions}>
-            <button type="button" className={styles.printButton} onClick={printReport}><FaPrint /> Print / Save PDF</button>
+            <button type="button" className={styles.printButton} onClick={downloadPdf} disabled={pdfGenerating}>
+              <FaDownload /> {pdfGenerating ? 'Generating PDF…' : 'Download flattened PDF'}
+            </button>
             <button type="button" className={styles.closeButton} onClick={onClose} aria-label="Close assessment report"><FaTimes /></button>
           </div>
         </header>
+        <p className={styles.pdfNote}>Image-only PDF: text is not selectable or editable in normal PDF viewers. It is not tamper-proof.</p>
+        {pdfError && <p className={styles.pdfError} role="alert">{pdfError}</p>}
+        {pdfGenerating && <p className={styles.pdfStatus} role="status">Preparing the flattened report PDF…</p>}
         <div className={styles.reportScroll}>
           <div ref={workspaceRef} className={reportStyles.workspace} data-testid="assessment-report-workspace">
             <AssessmentReportCard report={report} columns={columns} compact />

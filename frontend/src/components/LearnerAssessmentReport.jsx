@@ -398,7 +398,8 @@ const CompactAssessmentReportCard = ({ report }) => {
               <th scope="row">Reg. No / ID</th><td colSpan="2">{report.student.studentId || '—'}</td>
             </tr>
             <tr>
-              <th scope="row">Academic Year</th><td colSpan="5">{academicYearLabel}</td>
+              <th scope="row">Academic Year</th><td colSpan="2">{academicYearLabel}</td>
+              <th scope="row">Class</th><td colSpan="2">{report.student.class || '—'}</td>
             </tr>
           </tbody>
         </table>
@@ -757,6 +758,7 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms 
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState('');
+  const [historyClass, setHistoryClass] = useState('');
   const [historySearch, setHistorySearch] = useState('');
   const [pendingHistoryDeletion, setPendingHistoryDeletion] = useState(null);
   const [pendingHistoryClear, setPendingHistoryClear] = useState(false);
@@ -819,12 +821,17 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms 
   );
   const visibleReportColumns = useMemo(() => getReportColumns(reportColumns), [reportColumns]);
   const displayReportColumns = visibleReportColumns;
+  const historyClasses = useMemo(
+    () => [...new Set(history.map((item) => String(item.className || '').trim()).filter(Boolean))]
+      .sort((first, second) => first.localeCompare(second)),
+    [history]
+  );
   const visibleHistory = useMemo(() => {
     const query = historySearch.trim().toLowerCase();
-    if (!query) return history;
-    return history.filter((item) => [item.studentName, item.studentId, item.className, item.term, item.generatedBy]
-      .some((value) => String(value || '').toLowerCase().includes(query)));
-  }, [history, historySearch]);
+    return history.filter((item) => (!historyClass || item.className === historyClass)
+      && (!query || [item.studentName, item.studentId, item.className, item.term, item.generatedBy]
+        .some((value) => String(value || '').toLowerCase().includes(query))));
+  }, [history, historyClass, historySearch]);
 
   const downloadStructureTemplate = () => {
     const csv = [['Column label', 'Field key'], ...DEFAULT_REPORT_COLUMNS.map(({ field, label }) => [label, field])]
@@ -1446,13 +1453,24 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms 
 
       <section className={styles.historyPanel} aria-labelledby="learner-report-history-title">
         <div className={styles.historyHeader}>
-          <div><span className={styles.eyebrow}>Saved snapshots</span><h2 id="learner-report-history-title">Report card history</h2><p>Each generation creates a fixed snapshot. Open it to review or print/save it as a PDF; later mark changes create a new report card.</p></div>
+          <div><span className={styles.eyebrow}>Saved snapshots</span><h2 id="learner-report-history-title">Report card history</h2><p>Each generation creates a fixed snapshot. Generate a PDF copy of any saved report card; later mark changes create a new report card.</p></div>
           <div className={styles.historyHeaderActions}>
             <button type="button" className={styles.historyDeleteButton} onClick={() => setPendingHistoryClear(true)} disabled={historyLoading || history.length === 0}><FaTrash /> Delete all</button>
             <button type="button" className={styles.secondaryButton} onClick={refreshHistory} disabled={historyLoading}><FaSyncAlt className={historyLoading ? styles.spinning : ''} /> Refresh</button>
           </div>
         </div>
-        <label className={styles.historySearch}><input aria-label="Search report card history" type="search" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="Search learner, class, or term" /></label>
+        <div className={styles.historyFilters}>
+          <label className={styles.historyClassFilter}>
+            <span className={styles.srOnly}>Filter report card history by class</span>
+            <select aria-label="Filter report card history by class" value={historyClass} onChange={(event) => setHistoryClass(event.target.value)}>
+              <option value="">All classes</option>
+              {historyClasses.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <label className={styles.historySearch}>
+            <input aria-label="Search report card history" type="search" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="Search learner, class, or term" />
+          </label>
+        </div>
         {historyError && <p className={styles.error} role="alert"><FaExclamationTriangle /> {historyError}</p>}
         {historyLoading ? <p className={styles.historyEmpty}>Loading report card history…</p> : visibleHistory.length ? (
           <div className={styles.historyList}>
@@ -1461,13 +1479,13 @@ const LearnerAssessmentReport = ({ endpoint, refreshKey = 0, onPrepareParentSms 
                 <div className={styles.historyStudent}><strong>{item.studentName}</strong><span>{item.studentId || 'Learner'} · {item.className}</span></div>
                 <div className={styles.historyMeta}><span>{item.term === 'Annual' ? 'Annual report' : `${item.term} midterm`}</span><time dateTime={item.generatedAt}>{formatDate(item.generatedAt)}</time><small>{item.generatedBy ? `Generated by ${item.generatedBy}` : 'Generated report card'}</small></div>
                 <div className={styles.historyActions}>
-                  <button type="button" className={styles.secondaryButton} onClick={() => openSavedReport(item)}><FaPrint /> View / Save PDF</button>
+                  <button type="button" className={styles.secondaryButton} onClick={() => openSavedReport(item)}><FaFileAlt /> Generated report</button>
                   <button type="button" className={styles.historyDeleteButton} onClick={() => setPendingHistoryDeletion(item)} aria-label={`Delete ${item.studentName}'s ${item.term} report card`}><FaTrash /> Delete</button>
                 </div>
               </article>
             ))}
           </div>
-        ) : <p className={styles.historyEmpty}>{history.length ? 'No saved report cards match this search.' : 'No report cards have been saved yet. Generate a report card to add it to history.'}</p>}
+        ) : <p className={styles.historyEmpty}>{history.length ? 'No saved report cards match these filters.' : 'No report cards have been saved yet. Generate a report card to add it to history.'}</p>}
       </section>
 
       <div id="learner-report-preview">

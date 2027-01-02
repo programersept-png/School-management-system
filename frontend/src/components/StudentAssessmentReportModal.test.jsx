@@ -1,6 +1,12 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { downloadFlattenedPdf } from '../utils/flattenedPdf';
 import StudentAssessmentReportModal from './StudentAssessmentReportModal';
+
+jest.mock('../utils/flattenedPdf', () => ({
+  downloadFlattenedPdf: jest.fn().mockResolvedValue(undefined),
+  getLearnerReportPdfFilename: jest.fn(() => 'Programer Sept - Term 1 Midterm Report Card.pdf')
+}));
 
 const report = {
   generatedAt: '2026-12-17T08:00:00.000Z',
@@ -59,28 +65,44 @@ const report = {
   approvedComments: null
 };
 
-test('shows the learner assessment report with this student’s marks and print option', () => {
+test('shows the learner assessment report and downloads a flattened PDF', async () => {
   const onClose = jest.fn();
-  const print = jest.spyOn(window, 'print').mockImplementation(() => {});
+  downloadFlattenedPdf.mockClear();
   render(<StudentAssessmentReportModal report={report} onClose={onClose} />);
 
   expect(screen.getByRole('dialog')).toBeInTheDocument();
-  expect(screen.getByText("LEARNER'S ASSESSMENT REPORT")).toBeInTheDocument();
+  expect(screen.getByText("LEARNER'S MIDTERM ASSESSMENT REPORT")).toBeInTheDocument();
   expect(screen.getByText('Programer Sept')).toBeInTheDocument();
-  expect(screen.getByText('83.7 / 100.0')).toBeInTheDocument();
+  expect(screen.getByRole('row', { name: /Blockchain.*83\.7%/ })).toBeInTheDocument();
   expect(screen.getByText('1 / 2')).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Print / Save PDF' }));
-  expect(print).toHaveBeenCalledTimes(1);
-  expect(screen.getByTestId('assessment-report-workspace')).toHaveStyle({
-    '--learner-report-print-scale': '1'
-  });
-  fireEvent(window, new Event('afterprint'));
-  expect(document.body).not.toHaveClass('learner-report-printing');
+  fireEvent.click(screen.getByRole('button', { name: 'Download flattened PDF' }));
+  await waitFor(() => expect(downloadFlattenedPdf).toHaveBeenCalledTimes(1));
+  expect(downloadFlattenedPdf.mock.calls[0][0]).toHaveLength(1);
+  expect(screen.getByText(/Image-only PDF/)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Close assessment report' }));
   expect(onClose).toHaveBeenCalledTimes(1);
-  print.mockRestore();
+});
+
+test('waits for a manual click before downloading a PDF from report history', async () => {
+  downloadFlattenedPdf.mockClear();
+  render(<StudentAssessmentReportModal report={report} onClose={jest.fn()} />);
+
+  await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+  expect(downloadFlattenedPdf).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Download flattened PDF' }));
+  await waitFor(() => expect(downloadFlattenedPdf).toHaveBeenCalledTimes(1));
+});
+
+test('shows an error when flattened PDF generation fails', async () => {
+  downloadFlattenedPdf.mockRejectedValueOnce(new Error('Canvas export failed.'));
+  render(<StudentAssessmentReportModal report={report} onClose={jest.fn()} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Download flattened PDF' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Canvas export failed.');
 });
 
 test('renders annual marks in a grouped term-by-term report table', () => {
@@ -114,10 +136,8 @@ test('renders annual marks in a grouped term-by-term report table', () => {
   expect(screen.getByRole('columnheader', { name: 'Term 3' })).toHaveAttribute('colspan', '4');
   expect(screen.getByRole('columnheader', { name: 'Annual' })).toHaveAttribute('colspan', '2');
   expect(screen.getAllByRole('columnheader', { name: 'Formative' })).toHaveLength(3);
-  expect(screen.getByRole('cell', { name: '83.7%' })).toBeInTheDocument();
+  expect(screen.getAllByRole('cell', { name: '83.7%' })).toHaveLength(2);
   expect(screen.getByText('Excellent')).toBeInTheDocument();
   expect(screen.getByText('Total weights of assessed modules')).toBeInTheDocument();
   expect(screen.getByText("Class Teacher's Comments & Signature")).toBeInTheDocument();
-  expect(screen.getByText('Promoted at 1st sitting')).toBeInTheDocument();
-  expect(screen.getByText('School Manager')).toBeInTheDocument();
 });

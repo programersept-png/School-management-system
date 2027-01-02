@@ -595,6 +595,24 @@ test('separates CAT, COCA, and legacy marks and includes recorded conduct on rep
   });
 });
 
+test('uses the configured class trade level when it differs from the class name', () => {
+  const payload = buildReportPayload({
+    request: request(),
+    settings,
+    students,
+    trades: [{
+      name: 'SOFTWARE DEVELOPMENT',
+      department: 'ICT AND MULTIMEDIA',
+      levels: ['L4'],
+      classes: ['L5 SOD']
+    }]
+  });
+
+  assert.equal(payload.school.trade, 'SOFTWARE DEVELOPMENT');
+  assert.equal(payload.school.sector, 'ICT AND MULTIMEDIA');
+  assert.equal(payload.school.rqfLevel, 'Level 4');
+});
+
 test('aggregates annual conduct across terms and keeps term cards term-specific', () => {
   const conductMarks = [
     {

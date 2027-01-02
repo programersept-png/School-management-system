@@ -27,6 +27,25 @@ const StudentPublishedReport = ({ report, onClose, onDownload, sourceLabel = 'Pu
   const learner = card?.learner;
   const student = card?.student || payload.student || {};
   const subjects = learner?.subjects || [];
+  const displayClassName = report.className || learner?.class || payload.className || student.class || '';
+  const classLevel = displayClassName.match(/^L\s*(\d+)/i)?.[1];
+  const rqfLevel = classLevel ? `Level ${classLevel}` : payload.school?.rqfLevel;
+  const hasDynamicAssessmentTypes = subjects.some((subject) => Array.isArray(subject.assessmentTypes));
+  const assessmentTypeColumns = hasDynamicAssessmentTypes
+    ? [...new Set(subjects.flatMap((subject) => (subject.assessmentTypes || []).map((assessment) => assessment.type).filter(Boolean)))].sort((left, right) => left.localeCompare(right))
+    : ['CAT', 'COCA', 'Other / legacy'].filter((type) => {
+      const prefix = type === 'CAT' ? 'cat' : type === 'COCA' ? 'coca' : 'other';
+      return subjects.some((subject) => Number.isFinite(subject[`${prefix}MaximumMarks`])
+        || Number.isFinite(subject[`${prefix}ObtainedMarks`]));
+    });
+  const assessmentCountKnown = payload.performancePreview
+    || Number.isFinite(learner?.assessmentCount)
+    || subjects.some((subject) => Number.isFinite(subject.assessmentCount));
+  const assessmentCount = payload.performancePreview
+    ? payload.assessmentCount || 0
+    : Number.isFinite(learner?.assessmentCount)
+      ? learner.assessmentCount
+      : subjects.reduce((total, subject) => total + (Number.isFinite(subject.assessmentCount) ? subject.assessmentCount : 0), 0);
   const columns = card?.columns || payload.columns || [];
   const rows = card?.rows || payload.rows || [];
   const remarks = payload.classTeacherRemarks
@@ -64,10 +83,10 @@ const StudentPublishedReport = ({ report, onClose, onDownload, sourceLabel = 'Pu
             </div>
           </div>
 
-          <dl className={styles.reportMeta}>
+          <dl className={`${styles.reportMeta} ${payload.performancePreview ? styles.performancePreviewMeta : ''}`}>
             <div><dt>Student</dt><dd>{student.name || learner?.name || '—'}</dd></div>
             <div><dt>Student ID</dt><dd>{student.studentId || learner?.registrationNumber || '—'}</dd></div>
-            <div><dt>Class</dt><dd>{report.className || learner?.class || payload.className || '—'}</dd></div>
+            <div><dt>Class</dt><dd>{displayClassName || '—'}{rqfLevel && <small>RQF {rqfLevel}</small>}</dd></div>
             <div><dt>Academic year</dt><dd>{report.academicYear || payload.academicYear || '—'}</dd></div>
             <div><dt>Term</dt><dd>{report.term || payload.term || '—'}</dd></div>
             <div><dt>{report.publishedAt ? 'Published' : 'Generated'}</dt><dd>{report.publishedAt || report.generatedAt ? new Date(report.publishedAt || report.generatedAt).toLocaleDateString() : '—'}</dd></div>
@@ -87,18 +106,31 @@ const StudentPublishedReport = ({ report, onClose, onDownload, sourceLabel = 'Pu
                 <div><span>Position</span><strong>{learner.position ? `${learner.position} / ${learner.classSize}` : '—'}</strong></div>
                 <div><span>Overall remark</span><strong>{formatValue(learner.remark)}</strong></div>
                 <div><span>Behaviour</span><strong>{formatValue(learner.behaviorStatus)}</strong></div>
+                {assessmentCountKnown && <div><span>Assessments</span><strong>{assessmentCount}</strong></div>}
               </section>
 
               <div className={styles.tableWrap}>
                 <table>
-                  <thead><tr><th>Subject / module</th><th>CAT</th><th>COCA</th><th>Other / legacy</th><th>Formative</th><th>Integrated</th><th>Comprehensive</th><th>Re-assessment</th><th>Marks</th><th>Average</th><th>Grade</th><th>Remark</th></tr></thead>
+                  <thead><tr>
+                    <th>Subject / module</th>
+                    {assessmentTypeColumns.map((type) => <th key={type}>{type}</th>)}
+                    <th>Formative</th><th>Integrated</th><th>Comprehensive</th><th>Re-assessment</th><th>Marks</th><th>Average</th><th>Grade</th><th>Remark</th>
+                  </tr></thead>
                   <tbody>
                     {subjects.length ? subjects.map((subject) => (
                       <tr key={subject.code || subject.name}>
                         <td><strong>{subject.name}</strong>{subject.code && <small>{subject.code}</small>}</td>
-                        <td>{formatValue(subject.catObtainedMarks)} / {formatValue(subject.catMaximumMarks)}</td>
-                        <td>{formatValue(subject.cocaObtainedMarks)} / {formatValue(subject.cocaMaximumMarks)}</td>
-                        <td>{formatValue(subject.otherObtainedMarks)} / {formatValue(subject.otherMaximumMarks)}</td>
+                        {assessmentTypeColumns.map((type) => {
+                          const configuredType = (subject.assessmentTypes || []).find((assessment) => assessment.type === type);
+                          const legacyValues = type === 'CAT'
+                            ? [subject.catObtainedMarks, subject.catMaximumMarks]
+                            : type === 'COCA'
+                              ? [subject.cocaObtainedMarks, subject.cocaMaximumMarks]
+                              : [subject.otherObtainedMarks, subject.otherMaximumMarks];
+                          const obtained = hasDynamicAssessmentTypes ? configuredType?.obtainedMarks : legacyValues[0];
+                          const maximum = hasDynamicAssessmentTypes ? configuredType?.maximumMarks : legacyValues[1];
+                          return <td key={type}>{formatValue(obtained)} / {formatValue(maximum)}</td>;
+                        })}
                         <td>{formatValue(subject.formativeObtainedMarks)} / {formatValue(subject.formativeMaximumMarks)}</td>
                         <td>{formatValue(subject.integratedObtainedMarks)} / {formatValue(subject.integratedMaximumMarks)}</td>
                         <td>{formatValue(subject.comprehensiveObtainedMarks)} / {formatValue(subject.comprehensiveMaximumMarks)}</td>
@@ -108,7 +140,7 @@ const StudentPublishedReport = ({ report, onClose, onDownload, sourceLabel = 'Pu
                         <td>{formatValue(subject.grade)}</td>
                         <td>{formatValue(subject.remark)}</td>
                       </tr>
-                    )) : <tr><td colSpan="12">No subject marks are available in this report.</td></tr>}
+                    )) : <tr><td colSpan={assessmentTypeColumns.length + 9}>{payload.performancePreview ? 'No assessment results have been recorded for this student yet.' : 'No subject marks are available in this report.'}</td></tr>}
                   </tbody>
                 </table>
               </div>
@@ -139,7 +171,7 @@ const StudentPublishedReport = ({ report, onClose, onDownload, sourceLabel = 'Pu
         </div>
 
         <footer className={styles.dialogFooter}>
-          <span>{report.generatedBy ? `Generated by ${report.generatedBy}` : 'Official school report'}</span>
+          <span>{payload.performancePreview ? 'Based on current assessment records' : report.generatedBy ? `Generated by ${report.generatedBy}` : 'Official school report'}</span>
           <div className={styles.footerActions}>
             {onDownload && <button type="button" className={styles.downloadAction} onClick={onDownload}><FaDownload /> {downloadLabel}</button>}
             <button type="button" className={styles.closeAction} onClick={onClose}>Close</button>

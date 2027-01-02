@@ -36,7 +36,11 @@
 .actions { display: flex; align-items: center; gap: 8px; }
 .printButton, .closeButton { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; padding: 7px 11px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #1d4ed8; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
 .printButton:hover, .closeButton:hover { background: #eff6ff; }
+.printButton:disabled { cursor: wait; opacity: .65; }
 .closeButton { width: 34px; padding: 0; color: #475569; }
+.pdfNote, .pdfStatus, .pdfError { margin: 0; padding: 7px 16px; background: #fff; color: #64748b; font-size: 11px; }
+.pdfError { color: #b91c1c; }
+.pdfStatus { color: #1d4ed8; }
 .reportScroll { overflow: auto; padding: 16px; }
 
 :global(html[data-theme='dark']) .dialog,
@@ -45,6 +49,9 @@
 :global(html[data-theme='dark']) .header p { color: var(--text-muted); }
 :global(html[data-theme='dark']) .printButton,
 :global(html[data-theme='dark']) .closeButton { border-color: var(--border-subtle); background: var(--surface-raised); color: var(--text-primary); }
+:global(html[data-theme='dark']) .pdfNote,
+:global(html[data-theme='dark']) .pdfStatus,
+:global(html[data-theme='dark']) .pdfError { background: var(--surface); }
 
 @media (max-width: 640px) {
   .backdrop { padding: 5px; }

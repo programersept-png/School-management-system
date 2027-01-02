@@ -204,9 +204,10 @@
 .historyHeaderActions { display: flex; align-items: center; gap: 8px; }
 .historyHeader h2 { margin: 3px 0 4px; color: #172b49; font-size: 1.05rem; }
 .historyHeader p { margin: 0; color: #64748b; font-size: .8rem; line-height: 1.5; }
-.historySearch { display: block; margin-bottom: 12px; }
-.historySearch input { width: 100%; min-height: 40px; padding: 9px 12px; border: 1px solid #d5dfed; border-radius: 9px; background: #fff; color: #233752; font: inherit; font-size: .85rem; }
-.historySearch input:focus { outline: 3px solid rgba(37, 99, 235, .16); border-color: #5685ce; }
+.historyFilters { display: grid; grid-template-columns: minmax(180px, .35fr) minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
+.historyClassFilter, .historySearch { display: block; min-width: 0; }
+.historyClassFilter select, .historySearch input { width: 100%; min-height: 40px; padding: 9px 12px; border: 1px solid #d5dfed; border-radius: 9px; background: #fff; color: #233752; font: inherit; font-size: .85rem; }
+.historyClassFilter select:focus, .historySearch input:focus { outline: 3px solid rgba(37, 99, 235, .16); border-color: #5685ce; }
 .historyList { display: grid; gap: 8px; max-height: 360px; overflow: auto; overscroll-behavior: contain; }
 .historyItem { display: grid; grid-template-columns: minmax(140px, 1.2fr) minmax(150px, 1fr) auto; align-items: center; gap: 14px; padding: 11px 12px; border: 1px solid #e3eaf3; border-radius: 10px; background: #fbfcfe; }
 .historyStudent, .historyMeta { display: grid; min-width: 0; gap: 3px; }
@@ -1400,6 +1401,7 @@
 
 @media (max-width: 700px) {
   .historyPanel { padding: 16px; }
+  .historyFilters { grid-template-columns: 1fr; gap: 8px; }
   .reportSelectionSummary { align-items: stretch; flex-direction: column; gap: 11px; }
   .reportSelectionSummary button { width: 100%; }
   .selectionDialogBackdrop { padding: 12px; }
@@ -1858,6 +1860,7 @@
 :global(html[data-theme='dark']) .historyMeta small { color: var(--text-muted); }
 :global(html[data-theme='dark']) .historyItem,
 :global(html[data-theme='dark']) .historyEmpty,
+:global(html[data-theme='dark']) .historyClassFilter select,
 :global(html[data-theme='dark']) .historySearch input {
   border-color: var(--border-subtle);
   background: var(--input-bg);
